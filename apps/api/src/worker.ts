@@ -8,12 +8,15 @@ import { INBOX_DISPATCHER, InboxDispatcher, InboxService } from './integration/i
 import { BullOutboundPublisher, INBOX_QUEUE, redisConnection } from './integration/queue';
 import { OutboxService } from './outbox/outbox.service';
 import { inboxProcessed } from './health/metrics';
+import { CollectionsService } from './ar/collections.service';
+import { PrismaService } from './prisma/prisma.service';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
 
 /**
- * Background worker: consumes the inbox queue, sweeps stuck/retry-due inbox rows and relays the outbox.
+ * Background worker: consumes the inbox queue, sweeps stuck/retry-due inbox rows, relays the outbox and
+ * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page.
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
 async function main() {
@@ -50,8 +53,20 @@ async function main() {
     }
   }, Number(process.env.SWEEP_INTERVAL_MS ?? 5000));
 
+  const collections = app.get(CollectionsService);
+  const prisma = app.get(PrismaService);
+  const promiseSweep = setInterval(async () => {
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      for (const c of await prisma.company.findMany({ where: { active: true }, select: { id: true } })) await collections.evaluatePromisesInternal(c.id, today);
+    } catch (err) {
+      log.error(err);
+    }
+  }, Number(process.env.PROMISE_SWEEP_INTERVAL_MS ?? 3_600_000));
+
   const stop = async () => {
     clearInterval(sweep);
+    clearInterval(promiseSweep);
     await worker.close();
     await app.close();
     process.exit(0);

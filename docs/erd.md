@@ -1,4 +1,4 @@
-# Entity-relationship model (Increment 1)
+# Entity-relationship model
 
 Source of truth: `apps/api/prisma/schema.prisma`. Later increments add sub-ledger entities that link to `journals`.
 
@@ -70,3 +70,60 @@ erDiagram
 Key uniqueness rules: `journals(company_id, idempotency_key)`, `journals(company_id, journal_no)`, `inbox_events(source_system, event_id)`,
 `source_entity_versions(source_system, source_entity_type, source_entity_id, source_version)`, `accounts(company_id, code)`,
 `fiscal_periods(company_id, code)`.
+
+## Receivables, claims & collections (Increment 3)
+
+```mermaid
+erDiagram
+  ar_payers ||--o{ ar_invoices : "billed to"
+  ar_invoices ||--|{ ar_invoice_lines : has
+  ar_invoice_lines ||--|{ ar_items : "split by party"
+  ar_items ||--o{ ar_items : "transferred to patient"
+  ar_invoices ||--o{ ar_claims : claimed
+  ar_claims ||--|{ ar_claim_lines : has
+  ar_claim_lines }o--|| ar_items : "claims payer share"
+  ar_remittances ||--o{ ar_remittance_lines : "advice"
+  ar_remittances ||--o{ ar_allocations : "applies cash"
+  ar_allocations }o--|| ar_items : settles
+  ar_invoices ||--o{ ar_credit_notes : credited
+  ar_credit_notes ||--|{ ar_credit_note_lines : has
+  ar_credit_note_lines }o--|| ar_items : reduces
+  ar_items ||--o{ ar_write_offs : "written off"
+  ar_invoices ||--o{ ar_disputes : disputed
+  ar_items {
+    uuid id PK
+    enum party "PAYER|PATIENT"
+    enum debtor_type "SHA|PRIVATE_INSURER|CORPORATE|GOVERNMENT|DONOR|STAFF|PATIENT"
+    uuid payer_id "set when party = PAYER"
+    string patient_ref "pseudonymous, set when party = PATIENT"
+    numeric amount
+    numeric amount_settled
+    numeric amount_credited
+    numeric amount_written_off
+    numeric amount_transferred "CHECK sum of reductions <= amount"
+    enum control_state "NONE|DISPUTED|ON_HOLD"
+    date due_date
+  }
+  ar_claims {
+    string claim_number "unique per company"
+    enum status "SUBMITTED ... CLOSED (payer decision only)"
+    numeric claimed_amount
+    numeric approved_amount
+    numeric rejected_amount
+  }
+  ar_remittances {
+    enum party "PAYER|PATIENT"
+    string reference "unique per company + party"
+    numeric amount
+    numeric amount_allocated "CHECK <= amount"
+    uuid journal_id "DR bank / CR unapplied"
+  }
+  ar_allocations {
+    uuid item_id FK
+    numeric amount "CHECK > 0"
+    uuid journal_id "DR unapplied / CR debtors"
+    timestamptz reversed_at
+  }
+```
+
+Also: `ar_promises` (promise to pay, KEPT/BROKEN), `ar_collection_activities` (contact log), `ar_provision_rates` (ECL matrix), `ar_provision_runs` (snapshot + movement journal).

@@ -26,11 +26,14 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
 
   const defs: [string, string, AccountType, ControlAccountType?][] = [
     ['1000', 'Bank - Operating (KES)', 'ASSET', 'BANK'],
+    ['1010', 'Cash Office - Cashiers', 'ASSET', 'BANK'],
     ['1050', 'M-PESA Paybill Clearing', 'ASSET', 'BANK'],
+    ['1060', 'Card Settlement Clearing', 'ASSET', 'BANK'],
     ['1100', 'Debtors - SHA', 'ASSET', 'AR_CONTROL'],
     ['1110', 'Debtors - Private Insurers', 'ASSET', 'AR_CONTROL'],
     ['1120', 'Debtors - Corporate', 'ASSET', 'AR_CONTROL'],
     ['1130', 'Debtors - Patients', 'ASSET', 'AR_CONTROL'],
+    ['1190', 'Allowance for Doubtful Debts', 'ASSET', 'AR_ALLOWANCE'],
     ['1400', 'VAT Input Recoverable', 'ASSET'],
     ['1500', 'Prepayments', 'ASSET'],
     ['1999', 'Suspense', 'ASSET', 'SUSPENSE'],
@@ -40,6 +43,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['2120', 'Withholding Tax Payable', 'LIABILITY', 'STATUTORY_CONTROL'],
     ['2200', 'Doctors Fund Payable', 'LIABILITY', 'DOCTOR_FUND_CONTROL'],
     ['2300', 'Accrued Expenses', 'LIABILITY'],
+    ['2400', 'Unapplied Receipts and Patient Deposits', 'LIABILITY', 'UNAPPLIED_RECEIPTS'],
     ['3000', 'Retained Earnings', 'EQUITY'],
     ['4000', 'Revenue - Consultation', 'REVENUE'],
     ['4010', 'Revenue - Laboratory', 'REVENUE'],
@@ -47,11 +51,12 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['5000', 'Salaries and Wages', 'EXPENSE'],
     ['6000', 'Medical Supplies', 'EXPENSE'],
     ['6100', 'Utilities', 'EXPENSE'],
+    ['6500', 'Bad and Doubtful Debts', 'EXPENSE'],
   ];
   const accounts: Record<string, string> = {};
   for (const [code, name, type, controlType] of defs) {
     const a = await prisma.account.create({
-      data: { companyId: company.id, code, name, type, controlType: controlType ?? 'NONE', normalBalance: type === 'ASSET' || type === 'EXPENSE' ? 'DEBIT' : 'CREDIT' },
+      data: { companyId: company.id, code, name, type, controlType: controlType ?? 'NONE', normalBalance: (type === 'ASSET' && controlType !== 'AR_ALLOWANCE') || type === 'EXPENSE' ? 'DEBIT' : 'CREDIT' },
     });
     accounts[code] = a.id;
   }
@@ -74,8 +79,29 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['AP_EXPENSE:UTILITIES', '6100'],
     ['BANK:DEFAULT', '1000'],
     ['BANK:MPESA', '1050'],
+    ['BANK:CASH', '1010'],
+    ['BANK:CARD', '1060'],
+    ['AR_UNAPPLIED', '2400'],
+    ['AR_ALLOWANCE', '1190'],
+    ['BAD_DEBT_EXPENSE', '6500'],
   ];
   await prisma.accountMapping.createMany({ data: maps.map(([mappingKey, code]) => ({ companyId: company.id, mappingKey, accountId: accounts[code] })) });
+
+  // Third-party payers. Codes are what CliniTrack sends as payer_code.
+  const payerDefs: [string, string, 'SHA' | 'PRIVATE_INSURER' | 'CORPORATE' | 'GOVERNMENT' | 'DONOR' | 'STAFF', number][] = [
+    ['SHA', 'Social Health Authority', 'SHA', 90],
+    ['AAR', 'AAR Insurance', 'PRIVATE_INSURER', 30],
+    ['JUBILEE', 'Jubilee Health Insurance', 'PRIVATE_INSURER', 45],
+    ['KPC', 'Kenya Pipeline Company (staff scheme)', 'CORPORATE', 60],
+    ['MOH', 'Ministry of Health', 'GOVERNMENT', 90],
+    ['AMREF', 'Amref Health Africa (donor programme)', 'DONOR', 60],
+    ['STAFF', 'Hospital staff medical scheme', 'STAFF', 30],
+  ];
+  const payers: Record<string, string> = {};
+  for (const [code, name, type, creditTermsDays] of payerDefs) {
+    const p = await prisma.payer.create({ data: { companyId: company.id, code, name, type, creditTermsDays } });
+    payers[code] = p.id;
+  }
 
   const periods: Record<string, string> = {};
   for (let m = 1; m <= 12; m++) {
@@ -98,10 +124,13 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     auditor: await mk('auditor@demo.fintrack.local', 'Dan Internal Auditor', 'AUDITOR'),
     apOfficer: await mk('ap.officer@demo.fintrack.local', 'Faith AP Officer', 'AP_OFFICER'),
     treasury: await mk('treasury@demo.fintrack.local', 'George Treasury Officer', 'TREASURY_OFFICER'),
+    arOfficer: await mk('ar.officer@demo.fintrack.local', 'Hassan AR Officer', 'AR_OFFICER'),
+    claimsOfficer: await mk('claims@demo.fintrack.local', 'Irene Claims Officer', 'CLAIMS_OFFICER'),
+    debtManager: await mk('debt.manager@demo.fintrack.local', 'James Debt Manager', 'DEBT_MANAGER'),
     ksmAccountant: await mk('ksm.accountant@demo.fintrack.local', 'Esther KSM Accountant', 'ACCOUNTANT', ksm.id),
   };
 
-  return { company, facilities: { nbo, ksm }, accounts, periods, users };
+  return { company, facilities: { nbo, ksm }, accounts, payers, periods, users };
 }
 
 export type Reference = Awaited<ReturnType<typeof seedReference>>;

@@ -66,3 +66,77 @@ export interface PaymentRunRow {
   items: { id?: string; amount: string; status: string; withholding?: string; netPaid?: string; bankReference?: string | null; failureReason?: string | null; invoice?: { invoiceNumber: string; supplier: SupplierRef } }[];
 }
 export interface AgeingRow { supplier: { id: string; code: string; name: string }; currency: string; current: string; d1_30: string; d31_60: string; d61_90: string; d90_plus: string; total: string }
+
+// ───────────── Receivables & claims ─────────────
+export type Party = 'PAYER' | 'PATIENT';
+export interface PayerRef { id?: string; code: string; name: string }
+export interface Payer extends Required<PayerRef> { type: string; creditTermsDays: number; active: boolean }
+export interface ArSummary {
+  totalOpen: string; overdue: string; disputed: string; unapplied: string;
+  byDebtorType: { type: string; amount: string }[];
+  buckets: { bucket: string; amount: string }[];
+  claims: { status: string; count: number; claimed: string; approved: string; rejected: string }[];
+}
+export interface ArAgeingRow {
+  key: string; party: Party; debtorType: string; payer: Required<PayerRef> | null; patientRef: string | null; currency: string;
+  current: string; d1_30: string; d31_60: string; d61_90: string; d91_180: string; d180_plus: string; total: string; disputed: string;
+}
+export interface ArInvoiceRow {
+  id: string; invoiceNumber: string; invoiceDate: string; currency: string; debtorType: string; total: string; status: string;
+  sourceEntityId: string; sourceVersion: number; patientRef: string | null; payer: PayerRef | null;
+  payerShare: string; patientShare: string; open: string; disputed: boolean; claims: { claimNumber: string; status: string }[];
+}
+export interface ArItemRow {
+  id: string; lineId: string; party: Party; debtorType: string; payerId: string | null; patientRef: string | null; currency: string;
+  amount: string; amountSettled: string; amountCredited: string; amountWrittenOff: string; amountTransferred: string; open: string;
+  status: string; controlState: string; dueDate: string; transferredFromId: string | null;
+  allocations: { id: string; amount: string; createdAt: string; reversedAt: string | null; remittance: { reference: string; receivedDate: string; party: Party } }[];
+  claimLines: { id: string; claimedAmount: string; approvedAmount: string; rejectedAmount: string; status: string; reasonCode: string | null; claim: { claimNumber: string; status: string } }[];
+  writeOffs: { id: string; amount: string; status: string; reason: string }[];
+}
+export interface ArInvoiceDetail extends Omit<ArInvoiceRow, 'payerShare' | 'patientShare' | 'disputed' | 'claims'> {
+  memberRef: string | null; encounterRef: string | null; journalId: string | null;
+  payer: Payer | null;
+  lines: { id: string; lineNo: number; sourceLineId: string; serviceLine: string; revenueKey: string; amount: string; doctorRef: string | null }[];
+  items: ArItemRow[];
+  claims: { id: string; claimNumber: string; status: string; claimedAmount: string; approvedAmount: string; rejectedAmount: string }[];
+  creditNotes: { id: string; creditNumber: string; creditDate: string; reason: string; total: string; journalId: string }[];
+  disputes: { id: string; party: Party; reason: string; amount: string; status: string; resolution: string | null; createdAt: string }[];
+  versions: { id: string; sourceVersion: number; status: string; total: string }[];
+}
+export interface ClaimRow {
+  id: string; claimNumber: string; status: string; submittedDate: string; adjudicatedAt: string | null; payerReference: string | null;
+  claimedAmount: string; approvedAmount: string; rejectedAmount: string; lastNote: string | null; lineCount: number;
+  settled: string; open: string; settlementStatus: 'UNSETTLED' | 'PARTIALLY_SETTLED' | 'SETTLED';
+  payer: PayerRef; invoice: { id: string; invoiceNumber: string; invoiceDate: string };
+}
+export interface RemittanceRow {
+  id: string; companyId: string; party: Party; payerId: string | null; patientRef: string | null; reference: string; receivedDate: string; currency: string;
+  amount: string; amountAllocated: string; unallocated: string; method: string; status: string; journalId: string | null; sourceSystem: string | null;
+  payer: PayerRef | null; _count?: { lines: number; allocations: number };
+}
+export interface RemittanceDetail extends RemittanceRow {
+  lines: { id: string; lineNo: number; invoiceNumber: string; sourceLineId: string | null; claimNumber: string | null; amount: string; matchedAmount: string; matchNote: string | null }[];
+  allocations: { id: string; amount: string; createdAt: string; reversedAt: string | null; reversalReason: string | null; journalId: string; item: { id: string; party: Party; invoice: { id: string; invoiceNumber: string }; line: { sourceLineId: string; serviceLine: string } } }[];
+}
+export interface OpenItem { id: string; party: Party; open: string; dueDate: string; invoice: { invoiceNumber: string }; line: { lineNo: number; sourceLineId: string }; controlState: string }
+export interface WorklistRow {
+  party: Party; payer: Required<PayerRef> | null; patientRef: string | null; debtorType: string; open: string; overdue: string; disputed: string; oldestDays: number; bucket: string;
+  promise: { id: string; amount: string; promisedDate: string; collected: string } | null;
+  lastActivity: { type: string; note: string; at: string; nextActionDate: string | null } | null;
+}
+export interface PromiseRow { id: string; currency?: string; party: Party; payer: PayerRef | null; patientRef: string | null; amount: string; collected: string; promisedDate: string; status: string; note: string | null; createdAt: string }
+export interface WriteOffRow { id: string; amount: string; reason: string; status: string; requestedBy: string; decidedBy: string | null; decisionNote: string | null; createdAt: string; journalId: string | null; item: { id: string; party: Party; patientRef: string | null; invoice: { id: string; invoiceNumber: string }; payer: PayerRef | null } }
+export interface ProvisionRun { id: string; asOfDate: string; status: string; required: string; existing: string; delta: string; createdBy: string; approvedBy: string | null; journalId: string | null; createdAt: string; details: { debtorType: string; bucket: string; exposure: string; rate: string; provision: string }[] }
+export interface ReconRow { accountId: string; code: string; name: string; glBalance: string; subledgerBalance: string; difference: string; mappingKeys: string[] }
+
+export const AR_BUCKETS = [
+  ['current', 'Current'],
+  ['d1_30', '1–30'],
+  ['d31_60', '31–60'],
+  ['d61_90', '61–90'],
+  ['d91_180', '91–180'],
+  ['d180_plus', '180+'],
+] as const;
+
+export const debtorLabel = (r: { party: Party; payer?: PayerRef | null; patientRef?: string | null }) => (r.party === 'PAYER' ? r.payer?.name ?? 'Payer' : `Patient ${r.patientRef ?? ''}`);
