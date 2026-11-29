@@ -29,6 +29,8 @@ services:
       INTEGRATION_SECRET_CLINITRACK: ${INTEGRATION_SECRET_CLINITRACK:-dev-clinitrack-secret}
       INTEGRATION_SECRET_SUPPLYTRACK: ${INTEGRATION_SECRET_SUPPLYTRACK:-dev-supplytrack-secret}
       INTEGRATION_SECRET_PEOPLETRACK: ${INTEGRATION_SECRET_PEOPLETRACK:-dev-peopletrack-secret}
+      # Dev-only default; production must supply a real 32-byte key from KMS (the API refuses to start without one).
+      PII_ENCRYPTION_KEY: ${PII_ENCRYPTION_KEY:-ZmludHJhY2stZGV2LW9ubHktcGlpLWtleS0wMDAwMDA=}
       CORS_ORIGINS: http://localhost:3000
     depends_on:
       postgres: { condition: service_healthy }

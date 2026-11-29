@@ -10,6 +10,7 @@ import { OutboxService } from './outbox/outbox.service';
 import { inboxProcessed } from './health/metrics';
 import { CollectionsService } from './ar/collections.service';
 import { PrismaService } from './prisma/prisma.service';
+import { assertPiiKey } from './common/pii';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
@@ -20,6 +21,7 @@ class WorkerExtras {}
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
 async function main() {
+  assertPiiKey();
   const app = await NestFactory.createApplicationContext(
     { module: class WorkerRoot {}, imports: [AppModule.register({ queue: true }), WorkerExtras] } as never,
     { bufferLogs: true },

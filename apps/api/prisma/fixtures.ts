@@ -34,6 +34,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['1120', 'Debtors - Corporate', 'ASSET', 'AR_CONTROL'],
     ['1130', 'Debtors - Patients', 'ASSET', 'AR_CONTROL'],
     ['1190', 'Allowance for Doubtful Debts', 'ASSET', 'AR_ALLOWANCE'],
+    ['1300', 'Staff Advances and Loans', 'ASSET', 'STAFF_RECEIVABLE'],
     ['1400', 'VAT Input Recoverable', 'ASSET'],
     ['1500', 'Prepayments', 'ASSET'],
     ['1999', 'Suspense', 'ASSET', 'SUSPENSE'],
@@ -41,6 +42,10 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['2100', 'Net Salaries Payable', 'LIABILITY', 'PAYROLL_CONTROL'],
     ['2110', 'PAYE Payable', 'LIABILITY', 'STATUTORY_CONTROL'],
     ['2120', 'Withholding Tax Payable', 'LIABILITY', 'STATUTORY_CONTROL'],
+    ['2130', 'NSSF Payable', 'LIABILITY', 'STATUTORY_CONTROL'],
+    ['2140', 'SHIF Payable', 'LIABILITY', 'STATUTORY_CONTROL'],
+    ['2150', 'Affordable Housing Levy Payable', 'LIABILITY', 'STATUTORY_CONTROL'],
+    ['2160', 'Payroll Third-party Deductions Payable', 'LIABILITY', 'PAYROLL_CONTROL'],
     ['2200', 'Doctors Fund Payable', 'LIABILITY', 'DOCTOR_FUND_CONTROL'],
     ['2300', 'Accrued Expenses', 'LIABILITY'],
     ['2400', 'Unapplied Receipts and Patient Deposits', 'LIABILITY', 'UNAPPLIED_RECEIPTS'],
@@ -49,6 +54,9 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['4010', 'Revenue - Laboratory', 'REVENUE'],
     ['4020', 'Revenue - Pharmacy', 'REVENUE'],
     ['5000', 'Salaries and Wages', 'EXPENSE'],
+    ['5010', 'Staff Allowances', 'EXPENSE'],
+    ['5020', 'Employer Statutory Contributions', 'EXPENSE'],
+    ['5030', 'Staff Reimbursements', 'EXPENSE'],
     ['6000', 'Medical Supplies', 'EXPENSE'],
     ['6100', 'Utilities', 'EXPENSE'],
     ['6500', 'Bad and Doubtful Debts', 'EXPENSE'],
@@ -84,6 +92,17 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['AR_UNAPPLIED', '2400'],
     ['AR_ALLOWANCE', '1190'],
     ['BAD_DEBT_EXPENSE', '6500'],
+    ['PAYROLL_NET', '2100'],
+    ['STAFF_ADVANCES', '1300'],
+    ['PAYROLL_EXPENSE:BASIC', '5000'],
+    ['PAYROLL_EXPENSE:ALLOWANCES', '5010'],
+    ['PAYROLL_EXPENSE:EMPLOYER_STATUTORY', '5020'],
+    ['PAYROLL_EXPENSE:REIMBURSEMENTS', '5030'],
+    ['PAYROLL_LIAB:PAYE', '2110'],
+    ['PAYROLL_LIAB:NSSF', '2130'],
+    ['PAYROLL_LIAB:SHIF', '2140'],
+    ['PAYROLL_LIAB:AHL', '2150'],
+    ['PAYROLL_LIAB:THIRD_PARTY', '2160'],
   ];
   await prisma.accountMapping.createMany({ data: maps.map(([mappingKey, code]) => ({ companyId: company.id, mappingKey, accountId: accounts[code] })) });
 
@@ -101,6 +120,21 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
   for (const [code, name, type, creditTermsDays] of payerDefs) {
     const p = await prisma.payer.create({ data: { companyId: company.id, code, name, type, creditTermsDays } });
     payers[code] = p.id;
+  }
+
+  // Payroll creditors. Codes are what PeopleTrack sends as creditor_code. Statutory amounts fall due on the 9th.
+  const creditorDefs: [string, string, 'STATUTORY' | 'THIRD_PARTY', string, number | null][] = [
+    ['KRA_PAYE', 'Kenya Revenue Authority - PAYE', 'STATUTORY', 'PAYROLL_LIAB:PAYE', null],
+    ['NSSF', 'National Social Security Fund', 'STATUTORY', 'PAYROLL_LIAB:NSSF', null],
+    ['SHIF', 'Social Health Insurance Fund', 'STATUTORY', 'PAYROLL_LIAB:SHIF', null],
+    ['AHL', 'Affordable Housing Levy (KRA)', 'STATUTORY', 'PAYROLL_LIAB:AHL', null],
+    ['SACCO', 'Staff SACCO', 'THIRD_PARTY', 'PAYROLL_LIAB:THIRD_PARTY', 15],
+    ['HELB', 'Higher Education Loans Board', 'THIRD_PARTY', 'PAYROLL_LIAB:THIRD_PARTY', 15],
+  ];
+  const creditors: Record<string, string> = {};
+  for (const [code, name, kind, mappingKey, dueDay] of creditorDefs) {
+    const c = await prisma.payrollCreditor.create({ data: { companyId: company.id, code, name, kind, mappingKey, dueDay } });
+    creditors[code] = c.id;
   }
 
   const periods: Record<string, string> = {};
@@ -127,10 +161,11 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     arOfficer: await mk('ar.officer@demo.fintrack.local', 'Hassan AR Officer', 'AR_OFFICER'),
     claimsOfficer: await mk('claims@demo.fintrack.local', 'Irene Claims Officer', 'CLAIMS_OFFICER'),
     debtManager: await mk('debt.manager@demo.fintrack.local', 'James Debt Manager', 'DEBT_MANAGER'),
+    payrollAccountant: await mk('payroll@demo.fintrack.local', 'Kevin Payroll Accountant', 'PAYROLL_ACCOUNTANT'),
     ksmAccountant: await mk('ksm.accountant@demo.fintrack.local', 'Esther KSM Accountant', 'ACCOUNTANT', ksm.id),
   };
 
-  return { company, facilities: { nbo, ksm }, accounts, payers, periods, users };
+  return { company, facilities: { nbo, ksm }, accounts, payers, creditors, periods, users };
 }
 
 export type Reference = Awaited<ReturnType<typeof seedReference>>;

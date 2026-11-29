@@ -140,3 +140,36 @@ export const AR_BUCKETS = [
 ] as const;
 
 export const debtorLabel = (r: { party: Party; payer?: PayerRef | null; patientRef?: string | null }) => (r.party === 'PAYER' ? r.payer?.name ?? 'Payer' : `Patient ${r.patientRef ?? ''}`);
+
+// ───────────── Payroll liabilities (Increment 4) ─────────────
+export interface PayrollSummary {
+  openNetPay: string; employeesOwed: number; failedPayments: number; openStatutory: string; overdueStatutory: string; openThirdParty: string;
+  batchesAwaitingApproval: number; activePayRuns: number; latestPeriod: string | null; reconciliationDifferences: number;
+}
+export interface PayrollScheduleRow { creditorId: string; code: string; name: string; kind: 'STATUTORY' | 'THIRD_PARTY'; accrued: string; remitted: string; offset: string; open: string; overdue: string; scheduled: string; nextDue: string | null }
+export interface StatutoryAgeingRow { creditorId: string; code: string; name: string; kind: string; total: string; notDue: string; d1_30: string; d31_60: string; d61_90: string; d90_plus: string }
+export const STATUTORY_BUCKETS: [keyof StatutoryAgeingRow, string][] = [['notDue', 'Not yet due'], ['d1_30', '1–30'], ['d31_60', '31–60'], ['d61_90', '61–90'], ['d90_plus', '90+']];
+export interface PayrollPeriodRow { id: string; periodCode: string; status: 'OPEN' | 'LOCKED'; lockedAt: string | null; batches: number; awaitingApproval: number; gross: string; net: string }
+export interface PayrollBatchRow {
+  id: string; companyId: string; batchRef: string; sourceVersion: number; batchType: 'REGULAR' | 'SUPPLEMENTARY' | 'ADJUSTMENT'; adjustsBatchRef: string | null; periodCode: string; payDate: string; currency: string;
+  employeeCount: number; grossTotal: string; deductionsTotal: string; employerTotal: string; netTotal: string; status: string; journalId: string | null; approvedAt: string | null; createdAt: string; contentHash: string;
+}
+export interface PayrollCreditorRef { code: string; name: string; kind: string }
+export interface PayrollLiabilityRow { id: string; creditorId: string; periodCode: string; employeeAmount: string; employerAmount: string; amount: string; settled: string; open: string; dueDate: string; creditor: PayrollCreditorRef; scheduled?: string; daysOverdue?: number; batch?: { batchRef: string; batchType: string } }
+export interface PayrollBatchDetail extends PayrollBatchRow {
+  approvedUpstreamBy: string | null;
+  components: { id: string; code: string; name: string; kind: string; department: string | null; creditorCode: string | null; mappingKey: string | null; amount: string }[];
+  liabilities: PayrollLiabilityRow[];
+  lines: { id: string; employeeRef: string; department: string | null; method: string; netPay: string; paidAmount: string; status: string; payee: string | null }[];
+  versions: { id: string; sourceVersion: number; status: string; createdAt: string }[];
+}
+export interface PayRunRow { id: string; runNo: string; payDate: string; currency: string; method: string; status: string; itemCount: number; total: string; paid: string; failed: number; pending: number; createdAt: string }
+export interface PayRunDetail {
+  id: string; companyId: string; runNo: string; payDate: string; currency: string; method: string; bankMappingKey: string; status: string; createdBy: string; approvedBy: string | null; releasedAt: string | null;
+  items: { id: string; lineId: string; amount: string; status: string; reference: string | null; failureReason: string | null; journalId: string | null; returnJournalId: string | null; payee: string | null; line: { employeeRef: string; netPay: string; batch: { batchRef: string; periodCode: string } } }[];
+  results: { id: string; fileRef: string; paid: number; failed: number; journalId: string | null; createdAt: string }[];
+}
+export interface PaymentInstruction { itemId: string; employeeRef: string; method: string; account: string; bankCode: string | null; amount: string; currency: string; reference: string }
+export interface OpenNetPayRow { lineId: string; employeeRef: string; method: string; batch: { id: string; batchRef: string; periodCode: string; payDate: string }; netPay: string; open: string; onRun: boolean; lastFailure: string | null }
+export interface PayrollCreditor { id: string; code: string; name: string; kind: 'STATUTORY' | 'THIRD_PARTY'; mappingKey: string; dueDay: number | null; active: boolean }
+export interface PayrollRemittanceRow { id: string; creditorId: string; reference: string; payDate: string; currency: string; amount: string; method: string; status: string; bankReference: string | null; failureReason: string | null; journalId: string | null; createdAt: string; creditor: PayrollCreditorRef }
