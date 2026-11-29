@@ -1,6 +1,6 @@
 'use client';
 
-// Dev-mode session: a JWT pasted in Settings (production uses the SynergyOne IdP via OIDC).
+// Browser session: the access token from SynergyOne single sign-on (or, in development, a seeded JWT).
 const TOKEN_KEY = 'fintrack.token';
 const COMPANY_KEY = 'fintrack.companyId';
 
@@ -25,7 +25,16 @@ export const session = {
   setToken: (t: string | null) => safeSet(TOKEN_KEY, t),
   companyId: () => safeGet(COMPANY_KEY),
   setCompanyId: (id: string | null) => safeSet(COMPANY_KEY, id),
-  claims(): { sub?: string; roles?: { role: string }[] } | null {
+  /** A token is present and not past its expiry. */
+  isValid() {
+    const c = session.claims();
+    return !!c && (!c.exp || c.exp * 1000 > Date.now());
+  },
+  signOut(reason?: 'expired') {
+    safeSet(TOKEN_KEY, null);
+    if (typeof window !== 'undefined') window.location.href = reason ? `/login?reason=${reason}` : '/login';
+  },
+  claims(): { sub?: string; exp?: number; roles?: { role: string }[] } | null {
     const t = safeGet(TOKEN_KEY);
     if (!t) return null;
     try {

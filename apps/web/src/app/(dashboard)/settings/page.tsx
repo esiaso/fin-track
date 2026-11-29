@@ -21,7 +21,7 @@ export default function SettingsPage() {
           <textarea className="input min-h-[120px] font-mono text-xs" value={token} onChange={(e) => { setToken(e.target.value.trim()); setSaved(false); }} placeholder="eyJhbGciOi…" />
           <div className="flex items-center gap-3">
             <Button onClick={() => { session.setToken(token || null); session.setCompanyId(null); qc.clear(); setSaved(true); window.location.href = '/'; }}>Save token</Button>
-            <Button variant="outline" onClick={() => { session.setToken(null); setToken(''); qc.clear(); }}>Sign out</Button>
+            <Button variant="outline" onClick={() => { qc.clear(); session.signOut(); }}>Sign out</Button>
             {saved && <span className="text-sm text-green">Saved</span>}
           </div>
         </CardBody>

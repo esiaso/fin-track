@@ -1,6 +1,6 @@
 'use client';
 
-import { Menu, Search, Bell } from 'lucide-react';
+import { Menu, Search, Bell, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, Company } from '@/lib/api';
@@ -52,8 +52,11 @@ export function Header({ onMenu, title }: { onMenu: () => void; title: string })
           <span className="grid h-11 w-11 place-items-center rounded-full bg-primary text-sm font-semibold uppercase text-white">{initials}</span>
           <span className="hidden text-left xl:block">
             <span className="block text-sm font-medium capitalize text-dark dark:text-white">{role}</span>
-            <span className="block text-xs text-dark-5 dark:text-dark-6">{claims?.sub ? claims.sub.slice(0, 8) : 'Settings → add token'}</span>
+            <span className="block text-xs text-dark-5 dark:text-dark-6">{claims?.sub ? claims.sub.slice(0, 8) : ''}</span>
           </span>
+          <button onClick={() => session.signOut()} className="grid h-10 w-10 place-items-center rounded-full border border-stroke bg-gray-2 text-dark hover:text-primary dark:border-stroke-dark dark:bg-[#020D1A] dark:text-white" aria-label="Sign out" title="Sign out">
+            <LogOut size={18} />
+          </button>
         </div>
       </div>
     </header>

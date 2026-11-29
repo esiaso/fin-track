@@ -30,7 +30,7 @@ pnpm --filter @fintrack/api test   # unit + integration against real PostgreSQL
 * **Redis 7** with persistence (AOF) for BullMQ; loss of Redis is tolerated (the worker sweeper re-queues from the DB).
 * **api**: ≥2 replicas behind ingress with TLS; `/api/v1/integration/events` exposed only on the private network or via mTLS.
 * **worker**: ≥2 replicas; safe to scale (SKIP LOCKED + advisory locks).
-* **web**: ≥2 replicas (Next.js standalone).
+* **web**: ≥2 replicas (Next.js standalone). Build args: `NEXT_PUBLIC_API_URL`, and `NEXT_PUBLIC_SSO_LOGIN_URL` (SynergyOne sign-in entry point; when empty the sign-in page offers development token sign-in only). Brand assets (`public/brand`) and fonts (Inter, Montserrat, SIL OFL) are bundled; the app loads nothing from third-party hosts.
 * Secrets from a vault/KMS: `JWT_SECRET` (or JWKS for the SynergyOne IdP), `INTEGRATION_SECRET_*`, `PII_ENCRYPTION_KEY`, DB credentials.
 * Backups: daily full + WAL; quarterly restore test; run `GET /api/v1/audit/verify` after restore.
 

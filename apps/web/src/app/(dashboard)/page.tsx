@@ -12,7 +12,7 @@ import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { formatAmount, formatDate } from '@/lib/utils';
 
-const TYPE_COLORS: Record<string, string> = { ASSET: '#5750F1', LIABILITY: '#0ABEF9', EQUITY: '#8099EC', REVENUE: '#22AD5C', EXPENSE: '#F59E0B' };
+const TYPE_COLORS: Record<string, string> = { ASSET: '#BE185D', LIABILITY: '#0B65B9', EQUITY: '#F472B6', REVENUE: '#22AD5C', EXPENSE: '#F59E0B' };
 
 function Stat({ icon: Icon, label, value, hint, tone }: { icon: typeof Inbox; label: string; value: string; hint: string; tone: string }) {
   return (
@@ -57,7 +57,7 @@ export default function DashboardPage() {
     <div className="space-y-6">
       {error ? <ErrorNotice error={error} /> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:gap-7">
-        <Stat icon={BookOpenCheck} tone="#5750F1" label="Posted journals" value={String(posted.data?.total ?? '—')} hint={`${pending.data?.total ?? 0} awaiting posting`} />
+        <Stat icon={BookOpenCheck} tone="#BE185D" label="Posted journals" value={String(posted.data?.total ?? '—')} hint={`${pending.data?.total ?? 0} awaiting posting`} />
         <Stat icon={Inbox} tone="#22AD5C" label="Events processed" value={processed.data ? String(processed.data.length) : '—'} hint="latest 50" />
         <Stat icon={AlertTriangle} tone="#F23030" label="Dead-lettered events" value={dead.data ? String(dead.data.length) : '—'} hint="needs review" />
         <Stat icon={CalendarCheck2} tone="#F59E0B" label="Current period" value={openPeriod?.code ?? '—'} hint={openPeriod ? 'open' : 'no open period'} />
@@ -73,9 +73,9 @@ export default function DashboardPage() {
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E6EBF1" />
                   <XAxis dataKey="type" tickLine={false} axisLine={false} fontSize={12} />
                   <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
-                  <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2))} cursor={{ fill: 'rgba(87,80,241,0.06)' }} />
+                  <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2))} cursor={{ fill: 'rgba(190,24,93,0.06)' }} />
                   <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={48}>
-                    {byType.map((d) => <Cell key={d.type} fill={TYPE_COLORS[d.type] ?? '#5750F1'} />)}
+                    {byType.map((d) => <Cell key={d.type} fill={TYPE_COLORS[d.type] ?? '#BE185D'} />)}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>

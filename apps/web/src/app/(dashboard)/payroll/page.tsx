@@ -40,8 +40,8 @@ export default function PayrollOverview() {
       <PageTitle title="Payroll liabilities" crumbs={[{ label: 'Payroll liabilities' }]} action={<input type="date" className="input w-auto" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />} />
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:gap-7">
-        <Stat icon={Banknote} tone="#5750F1" label="Net pay owed" value={s ? formatAmount(s.openNetPay) : '—'} hint={s ? `${s.employeesOwed} employees · ${s.failedPayments} failed payments` : undefined} />
-        <Stat icon={Landmark} tone="#0ABEF9" label="Statutory payable" value={s ? formatAmount(s.openStatutory) : '—'} hint="PAYE, NSSF, SHIF, housing levy" />
+        <Stat icon={Banknote} tone="#BE185D" label="Net pay owed" value={s ? formatAmount(s.openNetPay) : '—'} hint={s ? `${s.employeesOwed} employees · ${s.failedPayments} failed payments` : undefined} />
+        <Stat icon={Landmark} tone="#0B65B9" label="Statutory payable" value={s ? formatAmount(s.openStatutory) : '—'} hint="PAYE, NSSF, SHIF, housing levy" />
         <Stat icon={AlarmClock} tone="#F23030" label="Statutory overdue" value={s ? formatAmount(s.overdueStatutory) : '—'} hint={`past due date as of ${asOf}`} />
         <Stat icon={ClipboardCheck} tone="#F59E0B" label="Awaiting approval" value={s ? String(s.batchesAwaitingApproval) : '—'} hint={s ? `${s.activePayRuns} pay runs in progress` : undefined} />
       </div>
@@ -110,7 +110,7 @@ export default function PayrollOverview() {
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E6EBF1" />
               <XAxis dataKey="code" tickLine={false} axisLine={false} fontSize={12} />
               <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={kfmt} />
-              <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2))} cursor={{ fill: 'rgba(87,80,241,0.06)' }} />
+              <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2))} cursor={{ fill: 'rgba(190,24,93,0.06)' }} />
               <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
               {STATUTORY_BUCKETS.map(([k, label], i) => <Bar key={k} dataKey={k} name={label} stackId="a" fill={BUCKET_COLORS[i]} maxBarSize={52} />)}
             </BarChart>

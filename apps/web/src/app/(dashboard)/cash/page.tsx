@@ -44,9 +44,9 @@ export default function CashOverview() {
       <PageTitle title="Cash position" crumbs={[{ label: 'Cash & bank' }]} />
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:gap-7">
-        <Stat icon={Landmark} tone="#5750F1" label="Cash per GL" value={formatAmount(base?.glBalance ?? '0', base?.currency ?? 'KES')} hint={`${rows.length} accounts · book balance today`} />
+        <Stat icon={Landmark} tone="#BE185D" label="Cash per GL" value={formatAmount(base?.glBalance ?? '0', base?.currency ?? 'KES')} hint={`${rows.length} accounts · book balance today`} />
         <Stat icon={BadgeCheck} tone="#22AD5C" label="Reconciled to last statement" value={`${reconciled} of ${rows.filter((r) => r.statement).length}`} hint="approved reconciliation at the latest statement date" />
-        <Stat icon={ListChecks} tone="#0ABEF9" label="Statement lines to match" value={String(unmatched)} hint="bank lines with no ledger match yet" />
+        <Stat icon={ListChecks} tone="#0B65B9" label="Statement lines to match" value={String(unmatched)} hint="bank lines with no ledger match yet" />
         <Stat icon={TriangleAlert} tone={exItems.length ? '#FF9C55' : '#22AD5C'} label="Exceptions" value={String(exItems.length)} hint="see the queue below" />
       </div>
 
@@ -59,10 +59,10 @@ export default function CashOverview() {
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E6EBF1" />
                 <XAxis dataKey="code" tickLine={false} axisLine={false} fontSize={12} />
                 <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={kfmt} />
-                <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2))} cursor={{ fill: 'rgba(87,80,241,0.06)' }} />
+                <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2))} cursor={{ fill: 'rgba(190,24,93,0.06)' }} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="Book (GL)" fill="#5750F1" radius={[4, 4, 0, 0]} maxBarSize={36} />
-                <Bar dataKey="Last statement" fill="#0ABEF9" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                <Bar dataKey="Book (GL)" fill="#BE185D" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                <Bar dataKey="Last statement" fill="#0B65B9" radius={[4, 4, 0, 0]} maxBarSize={36} />
               </BarChart>
             </ResponsiveContainer>
           </CardBody>
