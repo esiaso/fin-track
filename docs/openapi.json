@@ -2755,6 +2755,1306 @@
         ]
       }
     },
+    "/api/v1/cash/position": {
+      "get": {
+        "operationId": "CashController_position",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cash position per bank account: GL balance, last statement, last reconciliation, open items",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/exceptions": {
+      "get": {
+        "operationId": "CashController_exceptions",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reconciliation exception queue: unmatched statement lines, stale ledger items, drafts, gaps, overdue sign-offs",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/bank-accounts": {
+      "get": {
+        "operationId": "CashController_listAccounts",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      },
+      "post": {
+        "operationId": "CashController_createAccount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Register a bank / M-PESA / cash / card account against its GL bank account",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/bank-accounts/candidates": {
+      "get": {
+        "operationId": "CashController_candidates",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "GL bank accounts not yet registered",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/bank-accounts/{id}": {
+      "patch": {
+        "operationId": "CashController_updateAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankAccountUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/rules": {
+      "get": {
+        "operationId": "CashController_listRules",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      },
+      "post": {
+        "operationId": "CashController_createRule",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a matching rule (reference, group, amount/date) or a bank-charge rule that drafts entries",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/rules/{id}/deactivate": {
+      "post": {
+        "operationId": "CashController_deactivateRule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/statements": {
+      "post": {
+        "operationId": "CashController_importStatement",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportStatementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Import a bank statement (CSV, M-PESA CSV, MT940 or JSON lines); re-importing the same file is a no-op",
+        "tags": [
+          "cash"
+        ]
+      },
+      "get": {
+        "operationId": "CashController_listStatements",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bankAccountId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/statements/{id}": {
+      "get": {
+        "operationId": "CashController_getStatement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/bank-accounts/{id}/workbench": {
+      "get": {
+        "operationId": "CashController_workbench",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Open statement lines, open GL lines and suggested matches for one account",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/bank-accounts/{id}/auto-match": {
+      "post": {
+        "operationId": "CashController_autoMatch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Run matching rules and bank-charge rules over the open items",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/bank-accounts/{id}/matches": {
+      "post": {
+        "operationId": "CashController_manualMatch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualMatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Match statement lines to GL lines by hand (totals must be equal; one-to-one, one-to-many or many-to-many)",
+        "tags": [
+          "cash"
+        ]
+      },
+      "get": {
+        "operationId": "CashController_listMatches",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "PROPOSED",
+                "CONFIRMED",
+                "REJECTED",
+                "UNMATCHED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/bank-accounts/{id}/opening-clearance": {
+      "post": {
+        "operationId": "CashController_clearOpening",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningClearanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark GL lines dated before the first statement as already in its opening balance",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/matches/{id}/confirm": {
+      "post": {
+        "operationId": "CashController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/matches/{id}/reject": {
+      "post": {
+        "operationId": "CashController_rejectMatch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/matches/{id}/unmatch": {
+      "post": {
+        "operationId": "CashController_unmatch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo a confirmed match (refused once an approved reconciliation covers it)",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/bank-entries": {
+      "get": {
+        "operationId": "CashController_listEntries",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bankAccountId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "DRAFT",
+                "POSTED",
+                "REJECTED",
+                "CANCELLED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      },
+      "post": {
+        "operationId": "CashController_createEntry",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Draft a GL entry for bank-originated statement lines (charges, interest, unidentified receipts to suspense)",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/bank-entries/{id}/approve": {
+      "post": {
+        "operationId": "CashController_approveEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve and post a bank entry (not by its preparer; BANK_ENTRY approval limit)",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/bank-entries/{id}/reject": {
+      "post": {
+        "operationId": "CashController_rejectEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reject a draft (checker) or withdraw it (its preparer)",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/transfers": {
+      "get": {
+        "operationId": "CashController_listTransfers",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      },
+      "post": {
+        "operationId": "CashController_createTransfer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Draft a transfer between two of the company’s own accounts",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/transfers/{id}/approve": {
+      "post": {
+        "operationId": "CashController_approveTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/transfers/{id}/reject": {
+      "post": {
+        "operationId": "CashController_rejectTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/bank-accounts/{id}/reconciliation-preview": {
+      "get": {
+        "operationId": "CashController_preview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": true,
+            "in": "query",
+            "description": "A statement end date",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/reconciliations": {
+      "get": {
+        "operationId": "CashController_listRecons",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bankAccountId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      },
+      "post": {
+        "operationId": "CashController_prepare",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareReconDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Prepare a bank reconciliation at a statement end date and submit it for approval",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/reconciliations/{id}": {
+      "get": {
+        "operationId": "CashController_getRecon",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/reconciliations/{id}/approve": {
+      "post": {
+        "operationId": "CashController_approveRecon",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve (not by the preparer); needs a nil difference and no changes since preparation",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/reconciliations/{id}/reject": {
+      "post": {
+        "operationId": "CashController_rejectRecon",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/refunds": {
+      "get": {
+        "operationId": "CashController_listRefunds",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      },
+      "post": {
+        "operationId": "CashController_createRefund",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Raise a refund of unapplied cash (overpayment or deposit)",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/refunds/candidates": {
+      "get": {
+        "operationId": "CashController_refundCandidates",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Receipts with unapplied cash available to refund",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/refunds/{id}/approve": {
+      "post": {
+        "operationId": "CashController_approveRefund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/refunds/{id}/reject": {
+      "post": {
+        "operationId": "CashController_rejectRefund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/refunds/{id}/result": {
+      "post": {
+        "operationId": "CashController_refundResult",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundResultDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Treasury records the bank result: PAID posts DR unapplied / CR bank; RETURNED reverses",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "HealthController_live",
@@ -6246,66 +7546,50 @@
             "type": "string",
             "format": "uuid"
           },
-          "voteHeadId": {
+          "bankAccountId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Omit for all accounts"
           },
           "name": {
             "type": "string",
-            "example": "Drugs: 30% of collections"
+            "example": "Bank ledger fees"
           },
-          "method": {
+          "kind": {
             "type": "string",
             "enum": [
-              "PERCENTAGE",
-              "FIXED",
-              "PRIORITY"
+              "REFERENCE",
+              "GROUP",
+              "AMOUNT_DATE",
+              "BANK_CHARGE"
             ]
           },
           "priority": {
             "type": "number",
-            "example": 10,
-            "description": "Lower runs first within its phase"
+            "example": 10
           },
-          "pct": {
+          "dateWindowDays": {
+            "type": "number",
+            "example": 5
+          },
+          "autoConfirm": {
+            "type": "boolean"
+          },
+          "keywords": {
             "type": "string",
-            "example": "0.3",
-            "description": "PERCENTAGE"
+            "example": "LEDGER FEE|CHARGES|EXCISE DUTY",
+            "description": "BANK_CHARGE: words separated by |"
           },
-          "capAmount": {
-            "type": "string",
-            "example": "500000.00",
-            "description": "FIXED: amount per run; PRIORITY: optional cap per run"
-          },
-          "payerId": {
+          "offsetAccountId": {
             "type": "string",
             "format": "uuid",
-            "description": "Payer-restricted: only receipts from this payer"
-          },
-          "serviceLine": {
-            "type": "string",
-            "example": "LAB",
-            "description": "Service-line restricted"
-          },
-          "facilityId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "effectiveFrom": {
-            "type": "string",
-            "example": "2026-01-01"
-          },
-          "effectiveTo": {
-            "type": "string",
-            "example": "2026-12-31"
+            "description": "BANK_CHARGE: account to post against"
           }
         },
         "required": [
           "companyId",
-          "voteHeadId",
           "name",
-          "method",
-          "effectiveFrom"
+          "kind"
         ]
       },
       "ManualLineDto": {
@@ -6391,6 +7675,362 @@
           "reason",
           "effectiveDate",
           "lines"
+        ]
+      },
+      "BankAccountDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "GL account of control type BANK"
+          },
+          "code": {
+            "type": "string",
+            "example": "EQ-OPS"
+          },
+          "name": {
+            "type": "string",
+            "example": "Equity Bank operating account"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "BANK",
+              "MPESA",
+              "CASH",
+              "CARD"
+            ]
+          },
+          "bankName": {
+            "type": "string",
+            "example": "Equity Bank Kenya"
+          },
+          "branch": {
+            "type": "string",
+            "example": "Upper Hill"
+          },
+          "accountNoLast4": {
+            "type": "string",
+            "example": "9012",
+            "description": "Last four characters of the account number (the full number is not stored)"
+          },
+          "currency": {
+            "type": "string",
+            "example": "KES"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "staleDays": {
+            "type": "number",
+            "example": 30
+          }
+        },
+        "required": [
+          "companyId",
+          "accountId",
+          "code",
+          "name"
+        ]
+      },
+      "BankAccountUpdateDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "accountNoLast4": {
+            "type": "string"
+          },
+          "staleDays": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StatementLineDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "valueDate": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "example": "-84000.00",
+            "description": "Positive = money in, negative = money out"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "counterparty": {
+            "type": "string"
+          },
+          "bankTxnId": {
+            "type": "string"
+          },
+          "balance": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "amount",
+          "description"
+        ]
+      },
+      "ImportStatementDto": {
+        "type": "object",
+        "properties": {
+          "bankAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "CSV",
+              "MPESA_CSV",
+              "MT940",
+              "JSON"
+            ]
+          },
+          "content": {
+            "type": "string",
+            "description": "File content (CSV, MPESA_CSV, MT940), at most 5 MB"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "lines": {
+            "description": "JSON format only",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementLineDto"
+            }
+          },
+          "statementRef": {
+            "type": "string",
+            "example": "EQ-OPS/2026-11"
+          },
+          "openingBalance": {
+            "type": "string",
+            "description": "Needed when the file has no running balance"
+          },
+          "closingBalance": {
+            "type": "string"
+          },
+          "periodFrom": {
+            "type": "string"
+          },
+          "periodTo": {
+            "type": "string"
+          },
+          "autoMatch": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "bankAccountId",
+          "format"
+        ]
+      },
+      "ManualMatchDto": {
+        "type": "object",
+        "properties": {
+          "statementLineIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "glLineIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "statementLineIds",
+          "glLineIds"
+        ]
+      },
+      "OpeningClearanceDto": {
+        "type": "object",
+        "properties": {
+          "glLineIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "all": {
+            "type": "boolean",
+            "description": "Clear every open GL line dated before the first statement"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "BankEntryDto": {
+        "type": "object",
+        "properties": {
+          "bankAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "statementLineIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "offsetAccountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Expense, income or suspense account (not a sub-ledger control account)"
+          },
+          "description": {
+            "type": "string",
+            "example": "Bank ledger fees November"
+          },
+          "entryDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bankAccountId",
+          "statementLineIds",
+          "offsetAccountId",
+          "description"
+        ]
+      },
+      "TransferDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "example": "500.00"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "patientRef": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "reason"
+        ]
+      },
+      "PrepareReconDto": {
+        "type": "object",
+        "properties": {
+          "bankAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asOfDate": {
+            "type": "string",
+            "example": "2026-11-30",
+            "description": "A statement end date"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bankAccountId",
+          "asOfDate"
+        ]
+      },
+      "RefundDto": {
+        "type": "object",
+        "properties": {
+          "remittanceId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The receipt (remittance) holding the unapplied cash"
+          },
+          "amount": {
+            "type": "string",
+            "example": "1500.00"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Overpayment on discharge"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "MPESA",
+              "CASH",
+              "CHEQUE",
+              "CARD"
+            ]
+          },
+          "bankMappingKey": {
+            "type": "string",
+            "example": "BANK:DEFAULT"
+          }
+        },
+        "required": [
+          "remittanceId",
+          "amount",
+          "reason"
+        ]
+      },
+      "RefundResultDto": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "PAID",
+              "FAILED",
+              "RETURNED"
+            ]
+          },
+          "bankReference": {
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
         ]
       },
       "ControlDto": {
@@ -6570,25 +8210,6 @@
         },
         "required": [
           "resolution"
-        ]
-      },
-      "TransferDto": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "string",
-            "example": "500.00"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "patientRef": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "amount",
-          "reason"
         ]
       },
       "RemittanceLineDto": {

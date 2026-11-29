@@ -493,7 +493,7 @@ export class ReceivablesService {
     if (unappliedAcc) {
       const rem = await this.prisma.remittance.findMany({ where: { companyId } });
       // Liability: the sub-ledger balance is shown as a negative (credit) figure to compare with the GL debit-credit.
-      sub.set(unappliedAcc, sumDec(rem, (r) => dec(r.amount).minus(dec(r.amountAllocated))).neg());
+      sub.set(unappliedAcc, sumDec(rem, (r) => dec(r.amount).minus(dec(r.amountAllocated)).minus(dec(r.amountRefunded))).neg());
     }
     return accountIds.map((id) => {
       const a = maps.find((m) => m.accountId === id)!.account;
@@ -516,7 +516,7 @@ export class ReceivablesService {
       totalOpen: s4(ageing.reduce((a, r) => a.plus(d(r.total)), d(0))),
       overdue: s4(overdue),
       disputed: s4(ageing.reduce((a, r) => a.plus(d(r.disputed)), d(0))),
-      unapplied: s4(sumDec(rem, (r) => dec(r.amount).minus(dec(r.amountAllocated)))),
+      unapplied: s4(sumDec(rem, (r) => dec(r.amount).minus(dec(r.amountAllocated)).minus(dec(r.amountRefunded)))),
       byDebtorType: [...byType.entries()].map(([type, amount]) => ({ type, amount: s4(amount) })).sort((a, b) => d(b.amount).comparedTo(d(a.amount))),
       buckets: AGEING_BUCKETS.map((b) => ({ bucket: b, amount: s4(ageing.reduce((a, r) => a.plus(d(r[b])), d(0))) })),
       claims: claims.map((c) => ({ status: c.status, count: c._count._all, claimed: s4(dec(c._sum.claimedAmount)), approved: s4(dec(c._sum.approvedAmount)), rejected: s4(dec(c._sum.rejectedAmount)) })),

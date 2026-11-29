@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ArItem, InboxEvent, PaymentMethod, Remittance } from '@prisma/client';
+import { ArItem, InboxEvent, PaymentMethod, Prisma, Remittance } from '@prisma/client';
 import { PatientPaymentPayload, d, Decimal, Permission } from '@fintrack/shared';
 import { randomUUID } from 'crypto';
 import { PrismaService, Tx } from '../prisma/prisma.service';
@@ -141,7 +141,7 @@ export class ReceiptsService {
         onHold: i.controlState === 'ON_HOLD',
         approvedUnpaid: Object.fromEntries(i.claimLines.filter((c) => c.claim.adjudicatedAt).map((c) => [c.claim.claimNumber, s4(Decimal.max(d(0), dec(c.approvedAmount).minus(dec(i.amountSettled))))])),
       })),
-      s4(dec(rem.amount).minus(dec(rem.amountAllocated))),
+      s4(dec(rem.amount).minus(dec(rem.amountAllocated)).minus(dec(rem.amountRefunded)).minus(await pendingRefunds(tx, rem.id))),
     );
     const lineIdByNo = new Map(advice.map((a) => [a.lineNo, a.id]));
     if (plan.allocations.length) {
@@ -172,7 +172,8 @@ export class ReceiptsService {
   private async applyAllocations(tx: Tx, rem: Remittance, allocs: { itemId: string; amount: Decimal; remittanceLineId?: string }[], actorId: string, date: string) {
     if (!allocs.length) return;
     const fresh = await tx.remittance.findUniqueOrThrow({ where: { id: rem.id } });
-    const unallocated = dec(fresh.amount).minus(dec(fresh.amountAllocated));
+    // cash already refunded, or in a refund awaiting payment, cannot also be allocated
+    const unallocated = dec(fresh.amount).minus(dec(fresh.amountAllocated)).minus(dec(fresh.amountRefunded)).minus(await pendingRefunds(tx, fresh.id));
     const total = sumDec(allocs, (a) => a.amount);
     if (allocs.some((a) => a.amount.lte(0))) throw new DomainError('INVALID_AMOUNT', 'Allocation amounts must be positive');
     if (total.gt(unallocated)) throw new DomainError('OVER_ALLOCATION', `Allocating ${total.toFixed(2)} but only ${unallocated.toFixed(2)} of ${fresh.reference} is unallocated`, 409, { unallocated: s4(unallocated) });
@@ -227,9 +228,7 @@ export class ReceiptsService {
 
   private async bumpRemittance(tx: Tx, id: string, delta: Decimal) {
     const r = await tx.remittance.update({ where: { id }, data: { amountAllocated: { increment: s4(delta) } } });
-    const alloc = dec(r.amountAllocated);
-    const status = alloc.isZero() ? 'UNALLOCATED' : alloc.gte(dec(r.amount)) ? 'ALLOCATED' : 'PARTIALLY_ALLOCATED';
-    if (status !== r.status) await tx.remittance.update({ where: { id }, data: { status } });
+    await refreshRemittanceStatus(tx, r);
   }
 
   /** Undo a wrong allocation (needs ar:approve). The cash returns to unapplied; the item reopens. */
@@ -316,7 +315,7 @@ export class ReceiptsService {
     if (!r) throw NotFound('Remittance', id);
     assertScope(user, Permission.AR_READ, r.companyId);
     const payer = r.payerId ? await this.prisma.payer.findUnique({ where: { id: r.payerId }, select: { id: true, code: true, name: true } }) : null;
-    return { ...r, payer, unallocated: s4(dec(r.amount).minus(dec(r.amountAllocated))) };
+    return { ...r, payer, unallocated: s4(dec(r.amount).minus(dec(r.amountAllocated)).minus(dec(r.amountRefunded))) };
   }
 
   async list(user: AuthUser, q: { companyId: string; status?: string; party?: string; payerId?: string; take?: number }) {
@@ -328,6 +327,19 @@ export class ReceiptsService {
       take: Math.min(q.take ?? 200, 500),
     });
     const payers = new Map((await this.prisma.payer.findMany({ where: { companyId: q.companyId }, select: { id: true, code: true, name: true } })).map((p) => [p.id, p]));
-    return rows.map((r) => ({ ...r, payer: r.payerId ? payers.get(r.payerId) ?? null : null, unallocated: s4(dec(r.amount).minus(dec(r.amountAllocated))) }));
+    return rows.map((r) => ({ ...r, payer: r.payerId ? payers.get(r.payerId) ?? null : null, unallocated: s4(dec(r.amount).minus(dec(r.amountAllocated)).minus(dec(r.amountRefunded))) }));
   }
+}
+
+/** Refunds raised against a receipt but not yet paid (draft or approved): that cash is reserved. */
+export async function pendingRefunds(tx: Tx, remittanceId: string): Promise<Decimal> {
+  const r = await tx.arRefund.aggregate({ where: { remittanceId, status: { in: ['DRAFT', 'APPROVED'] } }, _sum: { amount: true } });
+  return dec(r._sum.amount);
+}
+
+/** Allocated or refunded in full = ALLOCATED (nothing unapplied is left). */
+export async function refreshRemittanceStatus(tx: Tx, r: { id: string; amount: Prisma.Decimal; amountAllocated: Prisma.Decimal; amountRefunded: Prisma.Decimal; status: string }) {
+  const applied = dec(r.amountAllocated).plus(dec(r.amountRefunded));
+  const status = applied.isZero() ? 'UNALLOCATED' : applied.gte(dec(r.amount)) ? 'ALLOCATED' : 'PARTIALLY_ALLOCATED';
+  if (status !== r.status) await tx.remittance.update({ where: { id: r.id }, data: { status } });
 }

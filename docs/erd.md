@@ -273,3 +273,51 @@ erDiagram
     decimal amount "signed, memo only"
   }
 ```
+
+## Cash, bank & reconciliation (Increment 7)
+
+```mermaid
+erDiagram
+  accounts ||--o| cb_bank_accounts : "GL account of control type BANK"
+  cb_bank_accounts ||--o{ cb_statements : "imported"
+  cb_statements ||--o{ cb_statement_lines : ""
+  cb_bank_accounts ||--o{ cb_match_rules : "optional scope"
+  cb_matches ||--o{ cb_match_items : "statement and GL sides"
+  cb_statement_lines ||--o{ cb_match_items : "STATEMENT"
+  journal_lines ||--o{ cb_match_items : "GL"
+  cb_bank_entries ||--o| cb_matches : "BANK_ENTRY match"
+  cb_bank_accounts ||--o{ cb_transfers : "from / to"
+  cb_bank_accounts ||--o{ cb_reconciliations : "signed off"
+  cb_statements ||--o{ cb_reconciliations : "as of its end date"
+  ar_remittances ||--o{ ar_refunds : "unapplied cash refunded"
+
+  cb_statements {
+    string statement_ref
+    string file_hash "unique per account"
+    date period_from
+    date period_to
+    decimal opening_balance
+    decimal closing_balance
+    decimal continuity_diff "gap to previous closing"
+  }
+  cb_matches {
+    enum kind "AUTO MANUAL BANK_ENTRY OPENING"
+    enum status "PROPOSED CONFIRMED REJECTED UNMATCHED"
+    decimal statement_total
+    decimal gl_total
+    date cleared_on
+  }
+  cb_reconciliations {
+    date as_of_date
+    decimal statement_balance
+    decimal gl_balance
+    decimal difference "must be 0 to approve"
+    enum status "SUBMITTED APPROVED REJECTED (also when superseded)"
+    json snapshot
+  }
+  ar_refunds {
+    decimal amount
+    enum status "DRAFT APPROVED PAID FAILED (incl. returned) REJECTED"
+    string bank_reference
+  }
+```

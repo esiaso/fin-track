@@ -273,3 +273,43 @@ export interface AllocationRunDetail extends Omit<AllocationRunRow, '_count'> {
   lineCount: number;
 }
 export const EXCEPTION_LABEL: Record<string, string> = { OVER_BUDGET: 'Over budget', UNMAPPED: 'No vote head', NO_BUDGET: 'No approved budget', FOREIGN_CURRENCY: 'Foreign currency' };
+
+// ── cash, bank & reconciliation ──
+export interface BankAccountRow { id: string; accountId: string; code: string; name: string; kind: 'BANK' | 'MPESA' | 'CASH' | 'CARD'; bankName: string | null; branch: string | null; accountNoLast4: string | null; currency: string; facilityId: string | null; staleDays: number; active: boolean; account: { id: string; code: string; name: string } | null }
+export interface CashPositionRow {
+  id: string; code: string; name: string; kind: string; bankName: string | null; accountNoLast4: string | null; currency: string; active: boolean; account: { code: string; name: string } | null;
+  glBalance: string; statement: { id: string; statementRef: string; periodTo: string; closingBalance: string } | null; lastReconciled: { id: string; asOfDate: string; statementBalance: string } | null;
+  awaitingApproval: { id: string; asOfDate: string; difference: string } | null; unmatchedStatement: { count: number; amount: string }; openGl: { count: number; amount: string; oldest: string | null }; proposedMatches: number; draftEntries: number;
+}
+export interface CashPosition { asOf: string; accounts: CashPositionRow[]; totals: { currency: string; glBalance: string }[] }
+export interface CashException { type: string; bankAccountId: string | null; bankAccount: string | null; count: number; amount: string | null; oldest: string | null; message: string }
+export const CASH_EXCEPTION_LABEL: Record<string, string> = {
+  STATEMENT_UNMATCHED: 'Unmatched statement lines',
+  GL_STALE: 'Stale ledger items',
+  PROPOSED_MATCH: 'Matches to confirm',
+  DRAFT_ENTRY: 'Bank entries to approve',
+  DRAFT_TRANSFER: 'Transfers to approve',
+  CONTINUITY_GAP: 'Statement balance gap',
+  RECON_OVERDUE: 'Reconciliation overdue',
+  RECON_AWAITING_APPROVAL: 'Reconciliation to approve',
+  NO_STATEMENT: 'No statement yet',
+};
+export interface StatementRow { id: string; bankAccountId: string; statementRef: string; format: string; fileName: string | null; periodFrom: string; periodTo: string; openingBalance: string; closingBalance: string; totalIn: string; totalOut: string; lineCount: number; continuityDiff: string | null; importedAt: string; bankAccount: { code: string; name: string }; matched: number; proposed: number; unmatched: number }
+export interface StatementLine { id: string; lineNo: number; txnDate: string; amount: string; reference: string | null; description: string; counterparty: string | null; bankTxnId: string | null; balance: string | null; status: 'UNMATCHED' | 'PROPOSED' | 'MATCHED'; match?: { id: string; kind: string; status: string } | null }
+export interface StatementDetail extends Omit<StatementRow, 'bankAccount' | 'matched' | 'proposed' | 'unmatched'> { bankAccount: BankAccountRow; lines: StatementLine[] }
+export interface ImportResult { statement: StatementRow; duplicate: boolean; warnings: string[]; autoMatch: { confirmed: number; proposed: number; skipped: number; openStatementLines: number; bankEntriesDrafted: number } | null }
+export interface WbGlLine { id: string; journalId: string; journalNo: string | null; date: string; amount: string; description: string; sourceEntityType: string | null; beforeStatements: boolean }
+export interface WbProposal { id: string; kind: string; matchKey: string | null; clearedOn: string; total: string; statementLines: { id: string; txnDate: string; amount: string; reference: string | null; description: string }[]; glLines: { id: string; date: string; amount: string; journalNo: string | null; description: string }[] }
+export interface Workbench { bankAccount: BankAccountRow; firstStatementFrom: string | null; lastApprovedAsOf: string | null; statementLines: StatementLine[]; glLines: WbGlLine[]; proposals: WbProposal[] }
+export interface MatchRow extends Omit<WbProposal, 'total'> { status: string; statementTotal: string; glTotal: string; note: string | null; createdAt: string; closeReason: string | null }
+export interface MatchRule { id: string; bankAccountId: string | null; name: string; kind: 'REFERENCE' | 'GROUP' | 'AMOUNT_DATE' | 'BANK_CHARGE'; priority: number; dateWindowDays: number; autoConfirm: boolean; keywords: string | null; offsetAccountId: string | null; active: boolean }
+export interface RulesResponse { rules: MatchRule[]; defaultsInUse: boolean; defaults: { name: string; kind: string; dateWindowDays: number; autoConfirm: boolean; priority: number }[] }
+export interface BankEntryRow { id: string; entryNo: string; entryDate: string; amount: string; description: string; status: string; ruleId: string | null; journalId: string | null; createdBy: string; rejectReason: string | null; offsetAccount: { code: string; name: string } | null; bankAccount: { id: string; code: string; name: string } | null; statementLines: { id: string; txnDate: string; reference: string | null; description: string; amount: string }[] }
+export interface TransferRow { id: string; transferNo: string; transferDate: string; amount: string; reference: string; description: string | null; status: string; journalId: string | null; createdBy: string; rejectReason: string | null; from: { code: string; name: string } | null; to: { code: string; name: string } | null }
+export interface ReconItem { id: string; date: string; amount: string; ref: string | null; description: string }
+export interface ReconFigures { statementBalance: string; glBalance: string; depositsInTransit: string; unpresentedPayments: string; unrecordedCredits: string; unrecordedDebits: string; adjustedBank: string; adjustedBook: string; difference: string }
+export interface ReconPreview extends ReconFigures { asOfDate: string; statementRef: string; unclearedGl: ReconItem[]; unrecordedStatement: ReconItem[]; continuityGaps: { statementRef: string; difference: string }[] }
+export interface BankReconRow extends ReconFigures { id: string; bankAccountId: string; asOfDate: string; status: 'SUBMITTED' | 'APPROVED' | 'REJECTED'; note: string | null; preparedBy: string; preparedAt: string; decidedBy: string | null; decidedAt: string | null; rejectReason: string | null; bankAccount: { code: string; name: string } | null }
+export interface BankReconDetail extends Omit<BankReconRow, 'bankAccount'> { bankAccount: BankAccountRow; snapshot: { unclearedGl: ReconItem[]; unrecordedStatement: ReconItem[]; continuityGaps: { statementRef: string; difference: string }[] }; preparedByName: string | null; decidedByName: string | null; statement: { statementRef: string; periodFrom: string; periodTo: string } | null }
+export interface RefundCandidate { id: string; reference: string; party: string; payerId: string | null; patientRef: string | null; receivedDate: string; currency: string; available: string }
+export interface RefundRow { id: string; refundNo: string; amount: string; currency: string; reason: string; method: string; status: string; createdBy: string; bankReference: string | null; failureReason: string | null; createdAt: string; journalId: string | null; receipt: { reference: string; party: string; patientRef: string | null; amount: string } | null }

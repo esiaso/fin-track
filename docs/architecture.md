@@ -199,12 +199,33 @@ flowchart LR
 * **Concurrency.** Budget and revision approval, commitment refresh and allocation runs take a per-company advisory lock (`budgets:<company>`); partial unique indexes allow one live budget per year and one allocation run in preparation per company; `bg_allocation_sources (ar_allocation_id, kind)` is unique, so a receipt is never earmarked twice.
 * **Reports**: `GET /budgets/:id/position` (per vote head: original, revisions, current, pre-committed, committed, received-not-invoiced, actual, available, utilisation, allocated, plus unmapped GL expense, unassigned commitments and GL bank cash shown separately) and `GET /budgets/:id/vote-heads/:voteHeadId` (drill-down to revisions, commitments, GL lines and allocations).
 
+## Cash, bank & reconciliation (Increment 7)
+
+```mermaid
+flowchart LR
+  FILE[bank CSV / M-PESA CSV / MT940] -->|parse, must add up,<br/>no overlap, hash idempotent| ST[(cb_statements<br/>+ lines)]
+  GL[(posted journal lines<br/>on BANK GL accounts)] --> MATCH
+  ST --> MATCH{matching<br/>REFERENCE / GROUP auto<br/>AMOUNT_DATE proposed<br/>manual}
+  MATCH --> M[(cb_matches + items)]
+  ST -->|charges, interest,<br/>unidentified| BE[bank entry<br/>maker-checker] -->|posts, then matches| M
+  TR[transfer between own accounts<br/>maker-checker] -->|posts DR to / CR from| GL
+  RF[AR refund<br/>raise, approve, pay] -->|PAID: DR unapplied / CR bank| GL
+  M --> REC[reconciliation statement<br/>difference must be 0] -->|approve by second person| FREEZE[matches up to as-of date frozen]
+```
+
+* **Pure engine.** Parsing (`parseStatement`, `completeStatement`), matching (`proposeMatches`) and the reconciliation figures (`reconciliationFigures`) live in `@fintrack/shared` (`bank.ts`) and are unit-tested without a database. The API feeds them the statement lines and the open GL lines (`glItems`) and writes the results.
+* **Matches are records, not flags.** `cb_matches` + `cb_match_items` link statement lines and journal lines (1:1, 1:N, N:1, N:M). Partial unique indexes allow one live match per statement line and per journal line, and a CHECK requires confirmed matches to balance (except OPENING clearance). A match's cleared date is its latest item date.
+* **Reconciliation** computes the statement both ways at a statement end date, stores the figures and an item snapshot, and on approval recomputes and refuses (`RECON_STALE`) if anything moved. Approval freezes every match cleared on or before the as-of date (`PERIOD_RECONCILED`); one approved reconciliation per account and date, one awaiting approval per account.
+* **Postings** use the same journal service as every other sub-ledger with idempotency keys `CASH_BANK_ENTRY:<id>`, `CASH_TRANSFER:<id>` and `AR_REFUND:<id>`. Bank GL accounts stay control accounts: only these flows and the AP/AR/payroll/doctor sub-ledgers post to them.
+* **Concurrency.** Import, matching, bank entries and reconciliation take a per-account advisory lock (`cash:<bankAccountId>`); transfers and refunds lock their own rows and the receipt `FOR UPDATE`.
+* **Reports**: `GET /cash/position` (book vs latest statement per account, reconciled-to date, open items) and `GET /cash/exceptions` (the exception queue).
+
 ## Concurrency
 
 * Read Committed + explicit locks. Journal state changes `SELECT … FOR UPDATE` the journal row.
 * Postings take `FOR SHARE` on the period; period close/lock takes `FOR UPDATE`, so closing waits for in-flight postings.
 * Journal numbers come from `document_sequences` via `UPDATE … RETURNING` (row lock, gap-free within committed transactions).
-* Settlement locks the open item rows (`ap_invoices`, `ar_items`, `pr_lines`, `pr_liabilities`); the doctor sub-ledger and budgets each serialise on a per-company advisory lock and the paying document (`ar_remittances`, `pr_pay_runs`, `pr_remittances`) `FOR UPDATE` in a deterministic order, so concurrent settlements serialise without deadlocks and cannot over-settle.
+* Settlement locks the open item rows (`ap_invoices`, `ar_items`, `pr_lines`, `pr_liabilities`); the doctor sub-ledger and budgets each serialise on a per-company advisory lock, cash on a per-bank-account one, and the paying document (`ar_remittances`, `pr_pay_runs`, `pr_remittances`) `FOR UPDATE` in a deterministic order, so concurrent settlements serialise without deadlocks and cannot over-settle.
 
 ## Security
 
@@ -230,5 +251,5 @@ flowchart LR
 4. **Payroll liabilities** (delivered in Increment 4): signed versioned batches, expense/liability split, pay runs (bank/M-PESA), statutory remittances, replay protection, period locks, adjustments, liability schedule and statutory ageing.
 5. **Doctors' fees** (delivered in Increment 5): effective-dated contracts, five fee models, collection-backed entitlements, advances within approved limits, guaranteed minimums, settlement runs with WHT, fund statements, exposure and reconciliation.
 6. **Budgets & vote heads** (delivered in Increment 6): vote heads mapped to GL accounts, maker-checker budgets and revisions, requisition and PO commitments relieved on GRN or invoice, allocations of verified receipts, budget vs commitment vs actual with drill-down.
-7. **Cash/bank & reconciliation**: statement import, matching rules, exceptions.
-8. **KPIs & scorecards**, **reporting packs** (PDF/Excel, schedules), full UI.
+7. **Cash/bank & reconciliation** (delivered in Increment 7): bank/M-PESA/cash register, CSV, M-PESA and MT940 statement import, rule-based and manual matching, bank entries and transfers with maker-checker, reconciliation statements with sign-off, refunds of unapplied cash, cash position and exception queue.
+8. **KPIs & scorecards**, **reporting packs** (PDF/Excel, schedules), cash forecasting, full UI.

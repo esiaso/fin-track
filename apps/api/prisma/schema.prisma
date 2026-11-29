@@ -998,6 +998,8 @@ model Remittance {
   currency        String           @db.Char(3)
   amount          Decimal          @db.Decimal(20, 4)
   amountAllocated Decimal          @default(0) @map("amount_allocated") @db.Decimal(20, 4)
+  /// Unapplied cash paid back to the payer or patient (paid refunds only; pending refunds are reserved separately).
+  amountRefunded  Decimal          @default(0) @map("amount_refunded") @db.Decimal(20, 4)
   method          PaymentMethod    @default(BANK_TRANSFER)
   bankMappingKey  String           @default("BANK:DEFAULT") @map("bank_mapping_key")
   status          RemittanceStatus @default(UNALLOCATED)
@@ -2209,4 +2211,322 @@ model BgAllocationLine {
   @@index([runId])
   @@index([voteHeadId])
   @@map("bg_allocation_lines")
+}
+
+// ───────────────────────────── Cash, bank & reconciliation ─────────────────────────────
+// Statement lines are matched to GL lines posted on bank accounts. The GL stays the book of record; the bank
+// statement is evidence. Bank-originated items (charges, interest, unidentified receipts) enter the GL only through a
+// maker-checker bank entry.
+
+enum BankAccountKind {
+  BANK
+  MPESA
+  CASH
+  CARD
+}
+
+enum StatementFormat {
+  CSV
+  MPESA_CSV
+  MT940
+  JSON
+}
+
+enum StatementLineStatus {
+  UNMATCHED
+  PROPOSED
+  MATCHED
+}
+
+enum CbMatchKind {
+  AUTO
+  MANUAL
+  BANK_ENTRY
+  OPENING
+}
+
+enum CbMatchStatus {
+  PROPOSED
+  CONFIRMED
+  REJECTED
+  UNMATCHED
+}
+
+enum CbRuleKind {
+  REFERENCE
+  GROUP
+  AMOUNT_DATE
+  BANK_CHARGE
+}
+
+enum CbDocStatus {
+  DRAFT
+  POSTED
+  REJECTED
+  CANCELLED
+}
+
+enum CbReconStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum RefundStatus {
+  DRAFT
+  APPROVED
+  PAID
+  FAILED
+  REJECTED
+}
+
+/// A bank, M-PESA, cash office or card-settlement account, tied one-to-one to a GL account of control type BANK.
+model BankAccount {
+  id             String          @id @default(uuid()) @db.Uuid
+  companyId      String          @map("company_id") @db.Uuid
+  accountId      String          @unique @map("account_id") @db.Uuid
+  code           String
+  name           String
+  kind           BankAccountKind @default(BANK)
+  bankName       String?         @map("bank_name")
+  branch         String?
+  /// Only the last four digits are kept; full numbers live with the bank.
+  accountNoLast4 String?         @map("account_no_last4")
+  currency       String          @db.Char(3)
+  facilityId     String?         @map("facility_id") @db.Uuid
+  /// GL items not cleared by the bank after this many days are reported as stale.
+  staleDays      Int             @default(30) @map("stale_days")
+  active         Boolean         @default(true)
+  createdBy      String          @map("created_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  statements BankStatement[]
+
+  @@unique([companyId, code])
+  @@map("cb_bank_accounts")
+}
+
+model BankStatement {
+  id             String          @id @default(uuid()) @db.Uuid
+  companyId      String          @map("company_id") @db.Uuid
+  bankAccountId  String          @map("bank_account_id") @db.Uuid
+  statementRef   String          @map("statement_ref")
+  format         StatementFormat
+  fileName       String?         @map("file_name")
+  /// SHA-256 of the imported content: importing the same file twice returns the first import.
+  fileHash       String          @map("file_hash")
+  periodFrom     DateTime        @map("period_from") @db.Date
+  periodTo       DateTime        @map("period_to") @db.Date
+  openingBalance Decimal         @map("opening_balance") @db.Decimal(20, 4)
+  closingBalance Decimal         @map("closing_balance") @db.Decimal(20, 4)
+  totalIn        Decimal         @map("total_in") @db.Decimal(20, 4)
+  totalOut       Decimal         @map("total_out") @db.Decimal(20, 4)
+  lineCount      Int             @map("line_count")
+  /// Opening balance less the previous statement's closing balance; null for the first statement. Non-zero is a gap.
+  continuityDiff Decimal?        @map("continuity_diff") @db.Decimal(20, 4)
+  importedBy     String          @map("imported_by") @db.Uuid
+  importedAt     DateTime        @default(now()) @map("imported_at") @db.Timestamptz(6)
+
+  bankAccount BankAccount         @relation(fields: [bankAccountId], references: [id])
+  lines       BankStatementLine[]
+
+  @@unique([bankAccountId, statementRef])
+  @@unique([bankAccountId, fileHash])
+  @@index([bankAccountId, periodTo])
+  @@map("cb_statements")
+}
+
+model BankStatementLine {
+  id            String              @id @default(uuid()) @db.Uuid
+  statementId   String              @map("statement_id") @db.Uuid
+  bankAccountId String              @map("bank_account_id") @db.Uuid
+  lineNo        Int                 @map("line_no")
+  txnDate       DateTime            @map("txn_date") @db.Date
+  valueDate     DateTime?           @map("value_date") @db.Date
+  /// Positive = money in, negative = money out.
+  amount        Decimal             @db.Decimal(20, 4)
+  reference     String?
+  description   String
+  counterparty  String?
+  bankTxnId     String?             @map("bank_txn_id")
+  balance       Decimal?            @db.Decimal(20, 4)
+  status        StatementLineStatus @default(UNMATCHED)
+
+  statement BankStatement @relation(fields: [statementId], references: [id])
+
+  @@unique([statementId, lineNo])
+  @@index([bankAccountId, status, txnDate])
+  @@map("cb_statement_lines")
+}
+
+model CbMatchRule {
+  id              String     @id @default(uuid()) @db.Uuid
+  companyId       String     @map("company_id") @db.Uuid
+  /// Null = all bank accounts of the company.
+  bankAccountId   String?    @map("bank_account_id") @db.Uuid
+  name            String
+  kind            CbRuleKind
+  priority        Int        @default(100)
+  dateWindowDays  Int        @default(5) @map("date_window_days")
+  autoConfirm     Boolean    @default(true) @map("auto_confirm")
+  /// BANK_CHARGE: '|'-separated words, any of which in the statement text selects the line (case-insensitive).
+  keywords        String?
+  /// BANK_CHARGE: GL account the draft bank entry posts against.
+  offsetAccountId String?    @map("offset_account_id") @db.Uuid
+  active          Boolean    @default(true)
+  createdBy       String     @map("created_by") @db.Uuid
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([companyId, active])
+  @@map("cb_match_rules")
+}
+
+/// Statement lines and GL lines that clear each other. Amounts on both sides always add up to the same total.
+model CbMatch {
+  id             String        @id @default(uuid()) @db.Uuid
+  companyId      String        @map("company_id") @db.Uuid
+  bankAccountId  String        @map("bank_account_id") @db.Uuid
+  kind           CbMatchKind
+  status         CbMatchStatus
+  ruleId         String?       @map("rule_id") @db.Uuid
+  matchKey       String?       @map("match_key")
+  /// Latest date among the items: the match clears on this date for reconciliations.
+  clearedOn      DateTime      @map("cleared_on") @db.Date
+  statementTotal Decimal       @map("statement_total") @db.Decimal(20, 4)
+  glTotal        Decimal       @map("gl_total") @db.Decimal(20, 4)
+  note           String?
+  createdBy      String        @map("created_by") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  confirmedBy    String?       @map("confirmed_by") @db.Uuid
+  confirmedAt    DateTime?     @map("confirmed_at") @db.Timestamptz(6)
+  closedBy       String?       @map("closed_by") @db.Uuid
+  closedAt       DateTime?     @map("closed_at") @db.Timestamptz(6)
+  closeReason    String?       @map("close_reason")
+
+  items CbMatchItem[]
+
+  @@index([bankAccountId, status])
+  @@map("cb_matches")
+}
+
+model CbMatchItem {
+  id              String  @id @default(uuid()) @db.Uuid
+  matchId         String  @map("match_id") @db.Uuid
+  statementLineId String? @map("statement_line_id") @db.Uuid
+  journalLineId   String? @map("journal_line_id") @db.Uuid
+  amount          Decimal @db.Decimal(20, 4)
+  /// False once the match is rejected or undone; an item can be in one active match only.
+  active          Boolean @default(true)
+
+  match CbMatch @relation(fields: [matchId], references: [id])
+
+  @@index([matchId])
+  @@map("cb_match_items")
+}
+
+/// A bank-originated item (charge, interest, unidentified receipt) recorded in the GL from statement lines.
+model CbBankEntry {
+  id              String      @id @default(uuid()) @db.Uuid
+  companyId       String      @map("company_id") @db.Uuid
+  bankAccountId   String      @map("bank_account_id") @db.Uuid
+  entryNo         String      @map("entry_no")
+  entryDate       DateTime    @map("entry_date") @db.Date
+  offsetAccountId String      @map("offset_account_id") @db.Uuid
+  /// As the bank sees it: positive = money in.
+  amount          Decimal     @db.Decimal(20, 4)
+  description     String
+  status          CbDocStatus @default(DRAFT)
+  ruleId          String?     @map("rule_id") @db.Uuid
+  matchId         String      @unique @map("match_id") @db.Uuid
+  journalId       String?     @unique @map("journal_id") @db.Uuid
+  createdBy       String      @map("created_by") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy       String?     @map("decided_by") @db.Uuid
+  decidedAt       DateTime?   @map("decided_at") @db.Timestamptz(6)
+  rejectReason    String?     @map("reject_reason")
+
+  @@unique([companyId, entryNo])
+  @@index([companyId, status])
+  @@map("cb_bank_entries")
+}
+
+/// Movement of cash between two of the company's own accounts (e.g. M-PESA sweep to the operating account).
+model CbTransfer {
+  id                String      @id @default(uuid()) @db.Uuid
+  companyId         String      @map("company_id") @db.Uuid
+  transferNo        String      @map("transfer_no")
+  fromBankAccountId String      @map("from_bank_account_id") @db.Uuid
+  toBankAccountId   String      @map("to_bank_account_id") @db.Uuid
+  transferDate      DateTime    @map("transfer_date") @db.Date
+  amount            Decimal     @db.Decimal(20, 4)
+  reference         String
+  description       String?
+  status            CbDocStatus @default(DRAFT)
+  journalId         String?     @unique @map("journal_id") @db.Uuid
+  createdBy         String      @map("created_by") @db.Uuid
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy         String?     @map("decided_by") @db.Uuid
+  decidedAt         DateTime?   @map("decided_at") @db.Timestamptz(6)
+  rejectReason      String?     @map("reject_reason")
+
+  @@unique([companyId, transferNo])
+  @@unique([companyId, reference])
+  @@index([companyId, status])
+  @@map("cb_transfers")
+}
+
+/// Signed-off bank reconciliation at a statement end date. The snapshot keeps the reconciling items as approved.
+model CbReconciliation {
+  id                  String        @id @default(uuid()) @db.Uuid
+  companyId           String        @map("company_id") @db.Uuid
+  bankAccountId       String        @map("bank_account_id") @db.Uuid
+  statementId         String        @map("statement_id") @db.Uuid
+  asOfDate            DateTime      @map("as_of_date") @db.Date
+  statementBalance    Decimal       @map("statement_balance") @db.Decimal(20, 4)
+  glBalance           Decimal       @map("gl_balance") @db.Decimal(20, 4)
+  depositsInTransit   Decimal       @map("deposits_in_transit") @db.Decimal(20, 4)
+  unpresentedPayments Decimal       @map("unpresented_payments") @db.Decimal(20, 4)
+  unrecordedCredits   Decimal       @map("unrecorded_credits") @db.Decimal(20, 4)
+  unrecordedDebits    Decimal       @map("unrecorded_debits") @db.Decimal(20, 4)
+  adjustedBank        Decimal       @map("adjusted_bank") @db.Decimal(20, 4)
+  adjustedBook        Decimal       @map("adjusted_book") @db.Decimal(20, 4)
+  difference          Decimal       @db.Decimal(20, 4)
+  snapshot            Json
+  status              CbReconStatus @default(SUBMITTED)
+  note                String?
+  preparedBy          String        @map("prepared_by") @db.Uuid
+  preparedAt          DateTime      @default(now()) @map("prepared_at") @db.Timestamptz(6)
+  decidedBy           String?       @map("decided_by") @db.Uuid
+  decidedAt           DateTime?     @map("decided_at") @db.Timestamptz(6)
+  rejectReason        String?       @map("reject_reason")
+
+  @@index([bankAccountId, asOfDate])
+  @@map("cb_reconciliations")
+}
+
+/// Refund of unapplied cash (overpayment, deposit) to a payer or patient. Maker, checker, then treasury pays.
+model ArRefund {
+  id             String        @id @default(uuid()) @db.Uuid
+  companyId      String        @map("company_id") @db.Uuid
+  remittanceId   String        @map("remittance_id") @db.Uuid
+  refundNo       String        @map("refund_no")
+  amount         Decimal       @db.Decimal(20, 4)
+  currency       String        @db.Char(3)
+  reason         String
+  method         PaymentMethod @default(BANK_TRANSFER)
+  bankMappingKey String        @default("BANK:DEFAULT") @map("bank_mapping_key")
+  status         RefundStatus  @default(DRAFT)
+  createdBy      String        @map("created_by") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  approvedBy     String?       @map("approved_by") @db.Uuid
+  approvedAt     DateTime?     @map("approved_at") @db.Timestamptz(6)
+  paidBy         String?       @map("paid_by") @db.Uuid
+  paidAt         DateTime?     @map("paid_at") @db.Timestamptz(6)
+  bankReference  String?       @map("bank_reference")
+  journalId      String?       @unique @map("journal_id") @db.Uuid
+  failureReason  String?       @map("failure_reason")
+
+  @@unique([companyId, refundNo])
+  @@index([remittanceId])
+  @@map("ar_refunds")
 }
