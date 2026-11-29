@@ -178,3 +178,54 @@ erDiagram
     enum status "DRAFT APPROVED PAID FAILED CANCELLED"
   }
 ```
+
+## Doctors' professional fees (Increment 5)
+
+```mermaid
+erDiagram
+  dr_doctors ||--o{ dr_contracts : "effective-dated"
+  dr_contracts ||--o{ dr_contract_rates : "fee schedule"
+  dr_doctors ||--o{ dr_fee_lines : "earns on"
+  ar_invoice_lines ||--|| dr_fee_lines : "doctor_ref line"
+  dr_doctors ||--o{ dr_advances : "advances / guarantee top-ups"
+  dr_advances ||--o{ dr_advance_allocations : "allocated to"
+  dr_fee_lines ||--o{ dr_advance_allocations : "recovers"
+  dr_fee_lines ||--o{ dr_fund_movements : "accrual / recovery"
+  dr_fee_syncs ||--o{ dr_fund_movements : "posted by"
+  dr_settlement_runs ||--o{ dr_settlement_lines : "pays"
+
+  dr_contracts {
+    enum model "RETENTION_ADVANCE FULL_COLLECTED REVENUE_SHARE GUARANTEED_MINIMUM HYBRID_ADVANCE"
+    date effective_from
+    date effective_to
+    decimal share_pct
+    decimal advance_pct
+    enum guarantee_unit "SESSION|PROCEDURE"
+    decimal guarantee_rate
+    enum status "DRAFT APPROVED CANCELLED"
+  }
+  dr_fee_lines {
+    uuid ar_line_id "unique"
+    decimal billed "line - credit notes"
+    decimal collected "sum of matched settlements"
+    decimal accrued "share x collected (posted)"
+    decimal advance_allocated
+    decimal recovered
+    decimal recovery_base "accrued at last allocation"
+    enum status "OPEN CLOSED REVERSED UNCONTRACTED"
+  }
+  dr_fund_movements {
+    enum kind "ACCRUAL RECOVERY TOP_UP DISBURSEMENT"
+    decimal amount "signed effect on fund (2200)"
+    uuid journal_id
+  }
+  dr_settlement_lines {
+    decimal balance
+    decimal top_up
+    decimal top_up_recoverable
+    decimal gross
+    decimal withholding
+    decimal net
+    enum status "PENDING PAID FAILED"
+  }
+```

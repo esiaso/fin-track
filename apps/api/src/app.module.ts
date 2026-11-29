@@ -10,6 +10,7 @@ import { LedgerModule } from './ledger/ledger.module';
 import { IntegrationModule } from './integration/integration.module';
 import { ReportsModule } from './reports/reports.module';
 import { HealthModule } from './health/health.module';
+import { DoctorsModule } from './doctors/doctors.module';
 import { DomainExceptionFilter } from './common/domain-exception.filter';
 
 @Module({})
@@ -34,6 +35,7 @@ export class AppModule {
         LedgerModule,
         IntegrationModule.register(opts),
         ReportsModule,
+        DoctorsModule,
         HealthModule,
       ],
       providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],

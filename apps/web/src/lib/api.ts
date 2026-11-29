@@ -173,3 +173,53 @@ export interface PaymentInstruction { itemId: string; employeeRef: string; metho
 export interface OpenNetPayRow { lineId: string; employeeRef: string; method: string; batch: { id: string; batchRef: string; periodCode: string; payDate: string }; netPay: string; open: string; onRun: boolean; lastFailure: string | null }
 export interface PayrollCreditor { id: string; code: string; name: string; kind: 'STATUTORY' | 'THIRD_PARTY'; mappingKey: string; dueDay: number | null; active: boolean }
 export interface PayrollRemittanceRow { id: string; creditorId: string; reference: string; payDate: string; currency: string; amount: string; method: string; status: string; bankReference: string | null; failureReason: string | null; journalId: string | null; createdAt: string; creditor: PayrollCreditorRef }
+
+// ───────────── Doctors' fees ─────────────
+export type DoctorFeeModel = 'RETENTION_ADVANCE' | 'FULL_COLLECTED' | 'REVENUE_SHARE' | 'GUARANTEED_MINIMUM' | 'HYBRID_ADVANCE';
+export const FEE_MODELS: [DoctorFeeModel, string, string][] = [
+  ['REVENUE_SHARE', 'Revenue share', 'Share of what is collected (default)'],
+  ['RETENTION_ADVANCE', 'Retention + advance', 'Hospital retains a %, part of the earned share advanced before collection'],
+  ['FULL_COLLECTED', '100% of collected', 'Everything collected on the doctor’s lines'],
+  ['GUARANTEED_MINIMUM', 'Guaranteed minimum', 'At least sessions / procedures × rate per month'],
+  ['HYBRID_ADVANCE', 'Hybrid advance', 'Revenue share plus an approved advance, settled from collections'],
+];
+export const modelLabel = (m: string | null) => FEE_MODELS.find((x) => x[0] === m)?.[1] ?? 'No contract';
+export interface DoctorContract {
+  id: string; doctorId: string; model: DoctorFeeModel; effectiveFrom: string; effectiveTo: string | null; sharePct: string; retentionPct: string | null; advancePct: string;
+  guaranteeUnit: 'SESSION' | 'PROCEDURE' | null; guaranteeRate: string | null; status: string; notes: string | null; createdBy: string; approvedBy: string | null; rates: { id: string; serviceLine: string; sharePct: string }[];
+}
+export interface Doctor { id: string; code: string; name: string; specialty: string | null; withholdingRate: string; advanceLimit: string; payeeMethod: string; payeeAccountMasked: string | null; active: boolean; contracts: DoctorContract[] }
+export interface DoctorPosition {
+  doctorId: string; code: string; name: string; specialty: string | null; model: DoctorFeeModel | null; active: boolean; feeLines: number;
+  billed: string; collected: string; earned: string; accrued: string; topUps: string; recovered: string; payable: string; eligibleSettlement: string; eligibleAdvance: string; advanceLimit: string;
+  disbursedNet: string; withholding: string; exposureAdvances: string; exposureGuarantee: string; exposure: string; overpaid: boolean;
+}
+export interface DoctorPositions { doctors: DoctorPosition[]; uncontracted: { doctorRef: string; lines: number; knownDoctor: boolean }[] }
+export interface DoctorSummary {
+  doctors: number; earned: string; collected: string; accrued: string; payable: string; eligibleSettlement: string; eligibleAdvance: string; disbursedNet: string; withholding: string;
+  exposure: string; exposureAdvances: string; exposureGuarantee: string; overpaidDoctors: number; uncontractedLines: number; activeRuns: number; pendingAdvances: number; draftContracts: number;
+  lastSyncAt: string | null; reconciliationDifferences: number; byModel: { model: string; doctors: number; payable: string; exposure: string; earned: string }[];
+}
+export interface DoctorRecon { accountId: string; code: string; name: string; mappingKey: string; glBalance: string; subledgerBalance: string; difference: string }
+export interface DoctorFeeLineRow {
+  id: string; doctorId: string | null; doctorRef: string; invoiceNumber: string; invoiceDate: string; serviceLine: string; sharePct: string; advancePct: string; gross: string; billed: string; collected: string; writtenOff: string;
+  accrued: string; advanceAllocated: string; recovered: string; status: string; earned: string; exposure: string; doctor: { code: string; name: string } | null;
+}
+export interface DoctorEligibility { doctorId: string; lineCapacity: string; advanceLimit: string; outstanding: string; pendingApproved: string; eligible: string; lines: { id: string; invoiceNumber: string; invoiceDate: string; capacity: string }[] }
+export interface DoctorAdvanceRow {
+  id: string; doctorId: string; kind: 'ADVANCE' | 'GUARANTEE'; periodCode: string | null; amount: string; withholding: string; recovered: string; released: string; status: string; reference: string | null; reason: string | null;
+  journalId: string | null; createdBy: string; approvedBy: string | null; paidAt: string | null; createdAt: string; doctor: { code: string; name: string }; allocations: { feeLineId: string; amount: string }[];
+}
+export interface DoctorStatement {
+  doctor: { id: string; code: string; name: string; specialty: string | null; withholdingRate: string }; from: string; to: string; opening: string; closing: string;
+  totals: { accrued: string; topUps: string; recovered: string; disbursed: string };
+  movements: { id: string; date: string; kind: string; amount: string; balance: string; invoiceNumber: string | null; serviceLine: string | null; invoiceDate: string | null; journalId: string }[];
+  payments: { kind: string; date: string | null; reference: string; gross: string; withholding: string; net: string }[];
+  feeLines: { id: string; invoiceNumber: string; invoiceDate: string; serviceLine: string; status: string; billed: string; sharePct: string; earned: string; collected: string; accrued: string; advanceAllocated: string; recovered: string }[];
+}
+export interface DoctorRunRow { id: string; runNo: string; periodCode: string; payDate: string; status: string; doctors: number; gross: string; withholding: string; net: string; topUps: string; paid: number; failed: number; createdAt: string }
+export interface DoctorRunDetail {
+  id: string; companyId: string; runNo: string; periodCode: string; payDate: string; status: string; createdBy: string; approvedBy: string | null;
+  totals: { gross: string; withholding: string; net: string; topUps: string };
+  lines: { id: string; doctorId: string; balance: string; topUp: string; topUpRecoverable: string; guaranteeUnits: number; gross: string; withholding: string; net: string; status: string; reference: string | null; failureReason: string | null; journalId: string | null; doctor?: { code: string; name: string; payeeMethod: string; payeeLast4: string | null } }[];
+}

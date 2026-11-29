@@ -35,6 +35,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['1130', 'Debtors - Patients', 'ASSET', 'AR_CONTROL'],
     ['1190', 'Allowance for Doubtful Debts', 'ASSET', 'AR_ALLOWANCE'],
     ['1300', 'Staff Advances and Loans', 'ASSET', 'STAFF_RECEIVABLE'],
+    ['1310', 'Doctor Advances and Guarantee Top-ups', 'ASSET', 'DOCTOR_FUND_CONTROL'],
     ['1400', 'VAT Input Recoverable', 'ASSET'],
     ['1500', 'Prepayments', 'ASSET'],
     ['1999', 'Suspense', 'ASSET', 'SUSPENSE'],
@@ -57,6 +58,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['5010', 'Staff Allowances', 'EXPENSE'],
     ['5020', 'Employer Statutory Contributions', 'EXPENSE'],
     ['5030', 'Staff Reimbursements', 'EXPENSE'],
+    ['5100', "Doctors' Professional Fees", 'EXPENSE'],
     ['6000', 'Medical Supplies', 'EXPENSE'],
     ['6100', 'Utilities', 'EXPENSE'],
     ['6500', 'Bad and Doubtful Debts', 'EXPENSE'],
@@ -103,6 +105,9 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['PAYROLL_LIAB:SHIF', '2140'],
     ['PAYROLL_LIAB:AHL', '2150'],
     ['PAYROLL_LIAB:THIRD_PARTY', '2160'],
+    ['DOCTOR_FUND', '2200'],
+    ['DOCTOR_ADVANCES', '1310'],
+    ['DOCTOR_FEE_EXPENSE', '5100'],
   ];
   await prisma.accountMapping.createMany({ data: maps.map(([mappingKey, code]) => ({ companyId: company.id, mappingKey, accountId: accounts[code] })) });
 
@@ -162,6 +167,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     claimsOfficer: await mk('claims@demo.fintrack.local', 'Irene Claims Officer', 'CLAIMS_OFFICER'),
     debtManager: await mk('debt.manager@demo.fintrack.local', 'James Debt Manager', 'DEBT_MANAGER'),
     payrollAccountant: await mk('payroll@demo.fintrack.local', 'Kevin Payroll Accountant', 'PAYROLL_ACCOUNTANT'),
+    feesAccountant: await mk('doctor.fees@demo.fintrack.local', 'Lucy Doctor Fees Accountant', 'ACCOUNTANT'),
     ksmAccountant: await mk('ksm.accountant@demo.fintrack.local', 'Esther KSM Accountant', 'ACCOUNTANT', ksm.id),
   };
 
