@@ -1,0 +1,333 @@
+import { Injectable } from '@nestjs/common';
+import { ArItem, InboxEvent, PaymentMethod, Remittance } from '@prisma/client';
+import { PatientPaymentPayload, d, Decimal, Permission } from '@fintrack/shared';
+import { randomUUID } from 'crypto';
+import { PrismaService, Tx } from '../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { OutboxService } from '../outbox/outbox.service';
+import { JournalsService, LineInput } from '../ledger/journals.service';
+import { DomainError, NotFound } from '../common/errors';
+import { SYSTEM_ACTOR_ID } from '../common/system-actor';
+import { AuthUser } from '../auth/auth.types';
+import { assertScope } from '../auth/scope';
+import { HandlerResult } from '../integration/handlers/handler';
+import { arControlKey, bumpItem, dec, iso, itemOpen, lockItems, resolveAccounts, s4, sumDec } from './ar-common';
+import { planAllocations } from './remittance-matching';
+import { ReceivablesService } from './receivables.service';
+
+export interface RemittanceInput {
+  companyId: string;
+  payerId: string;
+  reference: string;
+  receivedDate: string;
+  currency: string;
+  amount: string;
+  method?: PaymentMethod;
+  bankMappingKey?: string;
+  autoMatch?: boolean;
+  lines: { invoiceNumber: string; sourceLineId?: string; claimNumber?: string; amount: string }[];
+}
+
+const BANK_FOR_METHOD: Record<string, string> = { CASH: 'BANK:CASH', MPESA: 'BANK:MPESA', CARD: 'BANK:CARD', BANK_TRANSFER: 'BANK:DEFAULT', CHEQUE: 'BANK:DEFAULT' };
+
+/**
+ * Cash receipts and their allocation to receivable items.
+ *  receipt:     DR Bank / M-PESA / cash office          CR Unapplied receipts
+ *  allocation:  DR Unapplied receipts                   CR AR control (item debtor type)
+ *  reversal:    DR AR control                           CR Unapplied receipts
+ * Cash is never lost or double-applied: remittance.amount_allocated <= amount and each item's settled amount
+ * <= its open balance are enforced under row locks and again by DB CHECK constraints.
+ */
+@Injectable()
+export class ReceiptsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ar: ReceivablesService,
+    private readonly journals: JournalsService,
+    private readonly audit: AuditService,
+    private readonly outbox: OutboxService,
+  ) {}
+
+  /** Record a payer remittance (bank credit + advice), post it to unapplied receipts and optionally auto-match. */
+  async createRemittance(user: AuthUser, input: RemittanceInput) {
+    assertScope(user, Permission.AR_MANAGE, input.companyId);
+    const amount = d(input.amount);
+    if (amount.lte(0)) throw new DomainError('INVALID_AMOUNT', 'Remittance amount must be positive');
+    const adviceTotal = sumDec(input.lines, (l) => d(l.amount));
+    if (adviceTotal.gt(amount)) throw new DomainError('ADVICE_EXCEEDS_CASH', `Advice lines total ${adviceTotal.toFixed(2)} but only ${amount.toFixed(2)} was received`);
+    return this.prisma.tx(async (tx) => {
+      const payer = await tx.payer.findUnique({ where: { id: input.payerId } });
+      if (!payer || payer.companyId !== input.companyId) throw NotFound('Payer', input.payerId);
+      const company = await tx.company.findUniqueOrThrow({ where: { id: input.companyId } });
+      if (input.currency !== company.baseCurrency) throw new DomainError('CURRENCY', 'Foreign-currency receipts need an FX rate source (A-FX-01)');
+      const dup = await tx.remittance.findUnique({ where: { companyId_party_reference: { companyId: input.companyId, party: 'PAYER', reference: input.reference } } });
+      if (dup) throw new DomainError('DUPLICATE_REMITTANCE', `Remittance ${input.reference} was already recorded`, 409, { id: dup.id });
+      const rem = await this.postReceipt(tx, user.id, {
+        companyId: input.companyId, party: 'PAYER', payerId: payer.id, reference: input.reference, receivedDate: input.receivedDate, currency: input.currency, amount,
+        method: input.method ?? 'BANK_TRANSFER', bankMappingKey: input.bankMappingKey ?? BANK_FOR_METHOD[input.method ?? 'BANK_TRANSFER'], description: `Remittance ${input.reference} from ${payer.name}`,
+        lines: input.lines,
+      });
+      if (input.autoMatch ?? true) await this.autoMatchInTx(tx, rem.id, user.id);
+      return this.load(tx, rem.id);
+    });
+  }
+
+  private async postReceipt(
+    tx: Tx,
+    actorId: string,
+    r: { companyId: string; facilityId?: string | null; party: 'PAYER' | 'PATIENT'; payerId?: string; patientRef?: string; reference: string; receivedDate: string; currency: string; amount: Decimal; method: PaymentMethod; bankMappingKey: string; description: string; lines?: RemittanceInput['lines']; source?: { system: string; entityId: string; eventId: string; correlationId: string; entityType: string; version: number } },
+  ): Promise<Remittance> {
+    const acct = await resolveAccounts(tx, r.companyId, [r.bankMappingKey, 'AR_UNAPPLIED']);
+    const dims = { remittance_reference: r.reference, party: r.party, payer_id: r.payerId ?? null, patient_ref: r.patientRef ?? null };
+    const { journal } = await this.journals.postSystemJournal(tx, actorId, {
+      companyId: r.companyId,
+      facilityId: r.facilityId ?? null,
+      journalDate: r.receivedDate,
+      description: r.description,
+      idempotencyKey: `AR_RECEIPT:${r.party}:${r.reference}`,
+      source: r.source ? 'CLINITRACK' : 'FINTRACK',
+      sourceEntityType: r.source?.entityType ?? 'ar_remittance',
+      sourceEntityId: r.source?.entityId ?? r.reference,
+      sourceVersion: r.source?.version,
+      sourceEventId: r.source?.eventId,
+      correlationId: r.source?.correlationId,
+      lines: [
+        { accountId: acct.get(r.bankMappingKey)!, currency: r.currency, debit: s4(r.amount), credit: '0', facilityId: r.facilityId ?? null, description: r.description, dimensions: dims },
+        { accountId: acct.get('AR_UNAPPLIED')!, currency: r.currency, debit: '0', credit: s4(r.amount), facilityId: r.facilityId ?? null, description: r.description, dimensions: dims },
+      ],
+    });
+    const rem = await tx.remittance.create({
+      data: {
+        companyId: r.companyId, facilityId: r.facilityId ?? null, party: r.party, payerId: r.payerId ?? null, patientRef: r.patientRef ?? null, reference: r.reference, receivedDate: new Date(r.receivedDate), currency: r.currency,
+        amount: s4(r.amount), method: r.method, bankMappingKey: r.bankMappingKey, journalId: journal.id, createdBy: actorId, sourceSystem: r.source?.system ?? null, sourceEntityId: r.source?.entityId ?? null,
+        lines: r.lines?.length ? { create: r.lines.map((l, i) => ({ lineNo: i + 1, invoiceNumber: l.invoiceNumber, sourceLineId: l.sourceLineId ?? null, claimNumber: l.claimNumber ?? null, amount: s4(d(l.amount)) })) } : undefined,
+      },
+    });
+    await this.audit.record(tx, { actorId, action: 'AR_RECEIPT_POSTED', entityType: 'ar_remittance', entityId: rem.id, companyId: r.companyId, data: { reference: r.reference, amount: s4(r.amount), journalId: journal.id } });
+    return rem;
+  }
+
+  /** Re-run advice matching for whatever is still unmatched (idempotent: matched amounts are tracked per advice line). */
+  async autoMatch(user: AuthUser, remittanceId: string) {
+    return this.prisma.tx(async (tx) => {
+      const rem = await tx.remittance.findUnique({ where: { id: remittanceId } });
+      if (!rem) throw NotFound('Remittance', remittanceId);
+      assertScope(user, Permission.AR_MANAGE, rem.companyId);
+      await this.autoMatchInTx(tx, remittanceId, user.id);
+      return this.load(tx, remittanceId);
+    });
+  }
+
+  private async autoMatchInTx(tx: Tx, remittanceId: string, actorId: string) {
+    await tx.$queryRaw`SELECT id FROM ar_remittances WHERE id = ${remittanceId}::uuid FOR UPDATE`;
+    const rem = await tx.remittance.findUniqueOrThrow({ where: { id: remittanceId }, include: { lines: { orderBy: { lineNo: 'asc' } } } });
+    if (rem.party !== 'PAYER' || !rem.payerId) return;
+    const advice = rem.lines.map((l) => ({ id: l.id, lineNo: l.lineNo, invoiceNumber: l.invoiceNumber, sourceLineId: l.sourceLineId, claimNumber: l.claimNumber, amount: s4(dec(l.amount).minus(dec(l.matchedAmount))) })).filter((l) => d(l.amount).gt(0));
+    if (!advice.length) return;
+    const numbers = [...new Set(advice.map((a) => a.invoiceNumber.trim()))];
+    const candidates = await tx.arItem.findMany({
+      where: { companyId: rem.companyId, party: 'PAYER', payerId: rem.payerId, status: { in: ['POSTED', 'PARTIALLY_SETTLED'] }, invoice: { invoiceNumber: { in: numbers, mode: 'insensitive' }, status: { not: 'REVERSED' } } },
+      select: { id: true },
+    });
+    await lockItems(tx, candidates.map((c) => c.id));
+    const items = await tx.arItem.findMany({
+      where: { id: { in: candidates.map((c) => c.id) } },
+      include: { invoice: { select: { invoiceNumber: true } }, line: { select: { lineNo: true, sourceLineId: true } }, claimLines: { include: { claim: { select: { claimNumber: true, status: true, adjudicatedAt: true } } } } },
+    });
+    const plan = planAllocations(
+      advice,
+      items.map((i) => ({ id: i.id, invoiceNumber: i.invoice.invoiceNumber, sourceLineId: i.line.sourceLineId, lineNo: i.line.lineNo, claimNumbers: i.claimLines.filter((c) => c.claim.status !== 'CLOSED').map((c) => c.claim.claimNumber),
+        open: s4(itemOpen(i)),
+        onHold: i.controlState === 'ON_HOLD',
+        approvedUnpaid: Object.fromEntries(i.claimLines.filter((c) => c.claim.adjudicatedAt).map((c) => [c.claim.claimNumber, s4(Decimal.max(d(0), dec(c.approvedAmount).minus(dec(i.amountSettled))))])),
+      })),
+      s4(dec(rem.amount).minus(dec(rem.amountAllocated))),
+    );
+    const lineIdByNo = new Map(advice.map((a) => [a.lineNo, a.id]));
+    if (plan.allocations.length) {
+      await this.applyAllocations(tx, rem, plan.allocations.map((a) => ({ itemId: a.itemId, amount: d(a.amount), remittanceLineId: lineIdByNo.get(a.lineNo)! })), actorId, iso(rem.receivedDate));
+    }
+    for (const a of advice) {
+      const res = plan.residues.filter((r) => r.lineNo === a.lineNo);
+      await tx.remittanceLine.update({ where: { id: a.id }, data: { matchNote: res.length ? res.map((r) => `${r.reason}: ${r.message} (${d(r.amount).toFixed(2)})`).join('; ') : null } });
+    }
+  }
+
+  /** Manual allocation by an AR officer, e.g. for advice-less remittances or residues. */
+  async allocate(user: AuthUser, remittanceId: string, allocations: { itemId: string; amount: string }[], date?: string) {
+    return this.prisma.tx(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM ar_remittances WHERE id = ${remittanceId}::uuid FOR UPDATE`;
+      const rem = await tx.remittance.findUnique({ where: { id: remittanceId } });
+      if (!rem) throw NotFound('Remittance', remittanceId);
+      assertScope(user, Permission.AR_MANAGE, rem.companyId);
+      await this.applyAllocations(tx, rem, allocations.map((a) => ({ itemId: a.itemId, amount: d(a.amount) })), user.id, date ?? iso(rem.receivedDate));
+      return this.load(tx, remittanceId);
+    });
+  }
+
+  /**
+   * Validate and apply allocations in one journal. Caller holds the remittance row lock.
+   * Items are locked here in id order, then every amount is re-checked against the freshly read open balance.
+   */
+  private async applyAllocations(tx: Tx, rem: Remittance, allocs: { itemId: string; amount: Decimal; remittanceLineId?: string }[], actorId: string, date: string) {
+    if (!allocs.length) return;
+    const fresh = await tx.remittance.findUniqueOrThrow({ where: { id: rem.id } });
+    const unallocated = dec(fresh.amount).minus(dec(fresh.amountAllocated));
+    const total = sumDec(allocs, (a) => a.amount);
+    if (allocs.some((a) => a.amount.lte(0))) throw new DomainError('INVALID_AMOUNT', 'Allocation amounts must be positive');
+    if (total.gt(unallocated)) throw new DomainError('OVER_ALLOCATION', `Allocating ${total.toFixed(2)} but only ${unallocated.toFixed(2)} of ${fresh.reference} is unallocated`, 409, { unallocated: s4(unallocated) });
+
+    await lockItems(tx, allocs.map((a) => a.itemId));
+    const items = new Map((await tx.arItem.findMany({ where: { id: { in: allocs.map((a) => a.itemId) } }, include: { invoice: { select: { invoiceNumber: true, facilityId: true } } } })).map((i) => [i.id, i]));
+    const perItem = new Map<string, Decimal>();
+    for (const a of allocs) {
+      const it = items.get(a.itemId);
+      if (!it || it.companyId !== rem.companyId) throw NotFound('Receivable item', a.itemId);
+      if (it.party !== rem.party || (rem.party === 'PAYER' ? it.payerId !== rem.payerId : it.patientRef !== rem.patientRef)) throw new DomainError('WRONG_DEBTOR', `Item on ${it.invoice.invoiceNumber} belongs to a different debtor`);
+      if (it.status === 'REVERSED' || it.status === 'SETTLED') throw new DomainError('NOT_OPEN', `Item on ${it.invoice.invoiceNumber} is ${it.status}`, 409);
+      if (it.currency !== rem.currency) throw new DomainError('CURRENCY_MISMATCH', `Item on ${it.invoice.invoiceNumber} is in ${it.currency}`);
+      perItem.set(it.id, (perItem.get(it.id) ?? d(0)).plus(a.amount));
+    }
+    for (const [id, amt] of perItem) {
+      const it = items.get(id)!;
+      const open = itemOpen(it);
+      if (amt.gt(open)) throw new DomainError('OVER_ALLOCATION', `${it.invoice.invoiceNumber}: ${amt.toFixed(2)} exceeds the open ${open.toFixed(2)}`, 409, { itemId: id, open: s4(open) });
+    }
+
+    const byType = new Map<string, Decimal>();
+    for (const a of allocs) {
+      const t = items.get(a.itemId)!.debtorType;
+      byType.set(t, (byType.get(t) ?? d(0)).plus(a.amount));
+    }
+    const acct = await resolveAccounts(tx, rem.companyId, ['AR_UNAPPLIED', ...[...byType.keys()].map(arControlKey)]);
+    const batch = randomUUID();
+    const dims = { remittance_reference: rem.reference, allocation_batch: batch };
+    const lines: LineInput[] = [{ accountId: acct.get('AR_UNAPPLIED')!, currency: rem.currency, debit: s4(total), credit: '0', facilityId: rem.facilityId, description: `Apply ${rem.reference}`, dimensions: dims }];
+    for (const [t, v] of byType) lines.push({ accountId: acct.get(arControlKey(t))!, currency: rem.currency, debit: '0', credit: s4(v), facilityId: rem.facilityId, description: `Apply ${rem.reference}`, dimensions: { ...dims, debtor_type: t } });
+    const { journal } = await this.journals.postSystemJournal(tx, actorId, {
+      companyId: rem.companyId,
+      facilityId: rem.facilityId,
+      journalDate: date,
+      description: `Allocate receipt ${rem.reference}`,
+      idempotencyKey: `AR_ALLOC:${batch}`,
+      source: 'FINTRACK',
+      sourceEntityType: 'ar_remittance',
+      sourceEntityId: rem.id,
+      lines,
+    });
+    for (const a of allocs) {
+      await tx.arAllocation.create({ data: { remittanceId: rem.id, remittanceLineId: a.remittanceLineId ?? null, itemId: a.itemId, amount: s4(a.amount), journalId: journal.id, createdBy: actorId } });
+      if (a.remittanceLineId) await tx.remittanceLine.update({ where: { id: a.remittanceLineId }, data: { matchedAmount: { increment: s4(a.amount) } } });
+    }
+    for (const [id, amt] of perItem) await bumpItem(tx, id, { amountSettled: amt });
+    await this.bumpRemittance(tx, rem.id, total);
+    await this.audit.record(tx, { actorId, action: 'AR_ALLOCATED', entityType: 'ar_remittance', entityId: rem.id, companyId: rem.companyId, data: { total: s4(total), items: allocs.length, journalId: journal.id } });
+    await this.outbox.add(tx, { aggregateType: 'ar_remittance', aggregateId: rem.id, eventType: 'fintrack.ar_receipt.allocated', payload: { remittanceId: rem.id, reference: rem.reference, total: s4(total), journalId: journal.id } });
+  }
+
+  private async bumpRemittance(tx: Tx, id: string, delta: Decimal) {
+    const r = await tx.remittance.update({ where: { id }, data: { amountAllocated: { increment: s4(delta) } } });
+    const alloc = dec(r.amountAllocated);
+    const status = alloc.isZero() ? 'UNALLOCATED' : alloc.gte(dec(r.amount)) ? 'ALLOCATED' : 'PARTIALLY_ALLOCATED';
+    if (status !== r.status) await tx.remittance.update({ where: { id }, data: { status } });
+  }
+
+  /** Undo a wrong allocation (needs ar:approve). The cash returns to unapplied; the item reopens. */
+  async reverseAllocation(user: AuthUser, allocationId: string, reason: string) {
+    return this.prisma.tx(async (tx) => {
+      const a0 = await tx.arAllocation.findUnique({ where: { id: allocationId }, include: { remittance: true } });
+      if (!a0) throw NotFound('Allocation', allocationId);
+      assertScope(user, Permission.AR_APPROVE, a0.remittance.companyId);
+      await tx.$queryRaw`SELECT id FROM ar_remittances WHERE id = ${a0.remittanceId}::uuid FOR UPDATE`;
+      await lockItems(tx, [a0.itemId]);
+      const a = await tx.arAllocation.findUniqueOrThrow({ where: { id: allocationId }, include: { item: true, remittance: true } });
+      if (a.reversedAt) throw new DomainError('ALREADY_REVERSED', 'Allocation already reversed', 409);
+      const acct = await resolveAccounts(tx, a.remittance.companyId, ['AR_UNAPPLIED', arControlKey(a.item.debtorType)]);
+      const dims = { remittance_reference: a.remittance.reference, ar_allocation_id: a.id };
+      const date = iso(new Date());
+      const { journal } = await this.journals.postSystemJournal(tx, user.id, {
+        companyId: a.remittance.companyId,
+        facilityId: a.remittance.facilityId,
+        journalDate: date,
+        description: `Reverse allocation of ${a.remittance.reference}: ${reason}`,
+        idempotencyKey: `AR_ALLOC_REV:${a.id}`,
+        source: 'FINTRACK',
+        sourceEntityType: 'ar_allocation',
+        sourceEntityId: a.id,
+        lines: [
+          { accountId: acct.get(arControlKey(a.item.debtorType))!, currency: a.remittance.currency, debit: s4(dec(a.amount)), credit: '0', facilityId: a.remittance.facilityId, description: reason, dimensions: dims },
+          { accountId: acct.get('AR_UNAPPLIED')!, currency: a.remittance.currency, debit: '0', credit: s4(dec(a.amount)), facilityId: a.remittance.facilityId, description: reason, dimensions: dims },
+        ],
+      });
+      await tx.arAllocation.update({ where: { id: a.id }, data: { reversedAt: new Date(), reversedBy: user.id, reversalReason: reason, reversalJournal: journal.id } });
+      await bumpItem(tx, a.itemId, { amountSettled: dec(a.amount).neg() });
+      if (a.remittanceLineId) await tx.remittanceLine.update({ where: { id: a.remittanceLineId }, data: { matchedAmount: { decrement: s4(dec(a.amount)) } } });
+      await this.bumpRemittance(tx, a.remittanceId, dec(a.amount).neg());
+      await this.audit.record(tx, { actorId: user.id, action: 'AR_ALLOCATION_REVERSED', entityType: 'ar_allocation', entityId: a.id, companyId: a.remittance.companyId, data: { amount: s4(dec(a.amount)), reason, journalId: journal.id } });
+      return tx.arAllocation.findUniqueOrThrow({ where: { id: a.id } });
+    });
+  }
+
+  /**
+   * clinitrack.payment.received: patient payment at the cashier. Posted to unapplied, then applied to the patient's
+   * open items (the named invoice first, then oldest due). Anything left is held as a patient deposit.
+   */
+  async ingestPatientPayment(tx: Tx, ev: InboxEvent, f: { id: string; companyId: string; company: { baseCurrency: string } }, p: PatientPaymentPayload): Promise<HandlerResult> {
+    if (p.currency !== f.company.baseCurrency) throw new DomainError('CURRENCY', 'Foreign-currency receipts need an FX rate source (A-FX-01)');
+    const amount = d(p.amount);
+    const rem = await this.postReceipt(tx, SYSTEM_ACTOR_ID, {
+      companyId: f.companyId, facilityId: f.id, party: 'PATIENT', patientRef: p.patient_ref, reference: p.receipt_number, receivedDate: p.received_date, currency: p.currency, amount,
+      method: p.method === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : p.method, bankMappingKey: BANK_FOR_METHOD[p.method], description: `Patient receipt ${p.receipt_number}`,
+      source: { system: ev.sourceSystem, entityId: ev.sourceEntityId, entityType: ev.sourceEntityType, eventId: ev.id, correlationId: ev.correlationId, version: ev.sourceVersion },
+    });
+    const traces: HandlerResult['traces'] = [{ targetType: 'JOURNAL', targetId: rem.journalId! }, { targetType: 'AR_REMITTANCE', targetId: rem.id }];
+
+    const key = { party: 'PATIENT' as const, patientRef: p.patient_ref };
+    let open: (ArItem & { invoice: { invoiceNumber: string } })[] = await this.ar.openItemsFor(tx, f.companyId, key);
+    if (p.invoice_number) open = [...open.filter((i) => i.invoice.invoiceNumber === p.invoice_number), ...open.filter((i) => i.invoice.invoiceNumber !== p.invoice_number)];
+    await lockItems(tx, open.map((i) => i.id));
+    const lockedById = new Map((await tx.arItem.findMany({ where: { id: { in: open.map((i) => i.id) } } })).map((i) => [i.id, i]));
+    let left = amount;
+    const allocs: { itemId: string; amount: Decimal }[] = [];
+    for (const it of open) {
+      if (left.lte(0)) break;
+      const o = itemOpen(lockedById.get(it.id)!);
+      const take = Decimal.min(o, left);
+      if (take.gt(0)) {
+        allocs.push({ itemId: it.id, amount: take });
+        left = left.minus(take);
+      }
+    }
+    if (allocs.length) await this.applyAllocations(tx, rem, allocs, SYSTEM_ACTOR_ID, p.received_date);
+    return { traces };
+  }
+
+  // ───────────── queries ─────────────
+
+  load(tx: Tx | PrismaService, id: string) {
+    return tx.remittance.findUniqueOrThrow({
+      where: { id },
+      include: { lines: { orderBy: { lineNo: 'asc' } }, allocations: { include: { item: { include: { invoice: { select: { id: true, invoiceNumber: true } }, line: { select: { sourceLineId: true, serviceLine: true } } } } }, orderBy: { createdAt: 'asc' } } },
+    });
+  }
+
+  async get(user: AuthUser, id: string) {
+    const r = await this.load(this.prisma, id).catch(() => null);
+    if (!r) throw NotFound('Remittance', id);
+    assertScope(user, Permission.AR_READ, r.companyId);
+    const payer = r.payerId ? await this.prisma.payer.findUnique({ where: { id: r.payerId }, select: { id: true, code: true, name: true } }) : null;
+    return { ...r, payer, unallocated: s4(dec(r.amount).minus(dec(r.amountAllocated))) };
+  }
+
+  async list(user: AuthUser, q: { companyId: string; status?: string; party?: string; payerId?: string; take?: number }) {
+    assertScope(user, Permission.AR_READ, q.companyId);
+    const rows = await this.prisma.remittance.findMany({
+      where: { companyId: q.companyId, status: q.status as Remittance['status'] | undefined, party: q.party as Remittance['party'] | undefined, payerId: q.payerId },
+      include: { _count: { select: { lines: true, allocations: true } } },
+      orderBy: [{ receivedDate: 'desc' }, { createdAt: 'desc' }],
+      take: Math.min(q.take ?? 200, 500),
+    });
+    const payers = new Map((await this.prisma.payer.findMany({ where: { companyId: q.companyId }, select: { id: true, code: true, name: true } })).map((p) => [p.id, p]));
+    return rows.map((r) => ({ ...r, payer: r.payerId ? payers.get(r.payerId) ?? null : null, unallocated: s4(dec(r.amount).minus(dec(r.amountAllocated))) }));
+  }
+}

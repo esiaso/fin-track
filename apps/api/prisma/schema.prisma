@@ -91,6 +91,8 @@ enum ControlAccountType {
   BANK
   SUSPENSE
   FX_CLEARING
+  UNAPPLIED_RECEIPTS
+  AR_ALLOWANCE
 }
 
 model Account {
@@ -693,6 +695,8 @@ enum PaymentMethod {
   BANK_TRANSFER
   MPESA
   CHEQUE
+  CASH
+  CARD
 }
 
 model PaymentRun {
@@ -766,4 +770,470 @@ model ApAllocation {
 
   @@index([invoiceId])
   @@map("ap_allocations")
+}
+
+// ═════════════════════════════ Increment 3: Receivables, claims & collections ═════════════════════════════
+//
+// No double counting: revenue is recognised once per CliniTrack invoice line. Each line's amount is split into
+// receivable items by responsible party (payer share + patient co-pay = line amount). Claims, remittances,
+// credit notes, transfers and write-offs all point at those items; none of them re-state the receivable.
+
+enum DebtorType {
+  SHA
+  PRIVATE_INSURER
+  CORPORATE
+  GOVERNMENT
+  PATIENT
+  DONOR
+  STAFF
+}
+
+enum ArParty {
+  PAYER
+  PATIENT
+}
+
+/// Third-party payer (SHA, insurer, corporate scheme, government, donor). Patients are not stored as payers:
+/// they are identified by a pseudonymous CliniTrack patient reference (no PII in FinTrack).
+model Payer {
+  id              String     @id @default(uuid()) @db.Uuid
+  companyId       String     @map("company_id") @db.Uuid
+  code            String
+  name            String
+  type            DebtorType
+  creditTermsDays Int        @default(30) @map("credit_terms_days")
+  active          Boolean    @default(true)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  invoices ArInvoice[]
+  items    ArItem[]
+  claims   Claim[]
+
+  @@unique([companyId, code])
+  @@map("ar_payers")
+}
+
+/// One version of a CliniTrack invoice. A newer version supersedes (REVERSED) the older one only if the older one
+/// has no settlement, credit, write-off or claim activity; otherwise corrections must come as credit notes.
+model ArInvoice {
+  id             String     @id @default(uuid()) @db.Uuid
+  companyId      String     @map("company_id") @db.Uuid
+  facilityId     String     @map("facility_id") @db.Uuid
+  invoiceNumber  String     @map("invoice_number")
+  sourceEntityId String     @map("source_entity_id")
+  sourceVersion  Int        @map("source_version")
+  invoiceDate    DateTime   @map("invoice_date") @db.Date
+  currency       String     @db.Char(3)
+  debtorType     DebtorType @map("debtor_type")
+  payerId        String?    @map("payer_id") @db.Uuid
+  /// Pseudonymous CliniTrack patient reference. Never a name, ID number or phone number.
+  patientRef     String?    @map("patient_ref")
+  /// Payer membership reference as sent by CliniTrack (already redacted upstream).
+  memberRef      String?    @map("member_ref")
+  encounterRef   String?    @map("encounter_ref")
+  total          Decimal    @db.Decimal(20, 4)
+  status         DocStatus  @default(POSTED)
+  journalId      String?    @unique @map("journal_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payer       Payer?          @relation(fields: [payerId], references: [id])
+  lines       ArInvoiceLine[]
+  items       ArItem[]
+  claims      Claim[]
+  creditNotes ArCreditNote[]
+  disputes    ArDispute[]
+
+  @@unique([companyId, sourceEntityId, sourceVersion])
+  @@index([companyId, invoiceNumber])
+  @@index([companyId, patientRef])
+  @@map("ar_invoices")
+}
+
+model ArInvoiceLine {
+  id           String  @id @default(uuid()) @db.Uuid
+  invoiceId    String  @map("invoice_id") @db.Uuid
+  lineNo       Int     @map("line_no")
+  sourceLineId String  @map("source_line_id")
+  serviceLine  String  @map("service_line")
+  revenueKey   String  @map("revenue_key")
+  departmentId String? @map("department_id") @db.Uuid
+  amount       Decimal @db.Decimal(20, 4)
+  doctorRef    String? @map("doctor_ref")
+
+  invoice ArInvoice @relation(fields: [invoiceId], references: [id])
+  items   ArItem[]
+
+  @@unique([invoiceId, sourceLineId])
+  @@unique([invoiceId, lineNo])
+  @@map("ar_invoice_lines")
+}
+
+/// The receivable open item: one invoice line's share owed by one party. This is the sub-ledger grain that
+/// claims, remittances and adjustments reference, so invoice-line-level matching is native.
+/// open = amount - settled - credited - written_off - transferred (DB CHECK keeps it within [0, amount]).
+model ArItem {
+  id                String       @id @default(uuid()) @db.Uuid
+  companyId         String       @map("company_id") @db.Uuid
+  invoiceId         String       @map("invoice_id") @db.Uuid
+  lineId            String       @map("line_id") @db.Uuid
+  party             ArParty
+  debtorType        DebtorType   @map("debtor_type")
+  payerId           String?      @map("payer_id") @db.Uuid
+  patientRef        String?      @map("patient_ref")
+  currency          String       @db.Char(3)
+  amount            Decimal      @db.Decimal(20, 4)
+  amountSettled     Decimal      @default(0) @map("amount_settled") @db.Decimal(20, 4)
+  amountCredited    Decimal      @default(0) @map("amount_credited") @db.Decimal(20, 4)
+  amountWrittenOff  Decimal      @default(0) @map("amount_written_off") @db.Decimal(20, 4)
+  /// Rejected payer share moved to the patient (or another payer); the receiving item has transferredFromId set.
+  amountTransferred Decimal      @default(0) @map("amount_transferred") @db.Decimal(20, 4)
+  transferredFromId String?      @map("transferred_from_id") @db.Uuid
+  status            DocStatus    @default(POSTED)
+  controlState      ControlState @default(NONE) @map("control_state")
+  dueDate           DateTime     @map("due_date") @db.Date
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  invoice         ArInvoice          @relation(fields: [invoiceId], references: [id])
+  line            ArInvoiceLine      @relation(fields: [lineId], references: [id])
+  payer           Payer?             @relation(fields: [payerId], references: [id])
+  transferredFrom ArItem?            @relation("ItemTransfer", fields: [transferredFromId], references: [id])
+  transfers       ArItem[]           @relation("ItemTransfer")
+  claimLines      ClaimLine[]
+  allocations     ArAllocation[]
+  creditLines     ArCreditNoteLine[]
+  writeOffs       ArWriteOff[]
+
+  @@index([companyId, party, payerId, status])
+  @@index([companyId, patientRef])
+  @@index([invoiceId])
+  @@map("ar_items")
+}
+
+// ───────────── Claims (lifecycle mirrors CliniTrack / payer portal; settlement is tracked on items) ─────────────
+
+enum ClaimStatus {
+  SUBMITTED
+  ACKNOWLEDGED
+  QUERIED
+  RESUBMITTED
+  APPROVED
+  PARTIALLY_APPROVED
+  REJECTED
+  CLOSED
+}
+
+enum ClaimLineStatus {
+  PENDING
+  APPROVED
+  PARTIALLY_APPROVED
+  REJECTED
+}
+
+model Claim {
+  id             String      @id @default(uuid()) @db.Uuid
+  companyId      String      @map("company_id") @db.Uuid
+  payerId        String      @map("payer_id") @db.Uuid
+  invoiceId      String      @map("invoice_id") @db.Uuid
+  claimNumber    String      @map("claim_number")
+  status         ClaimStatus @default(SUBMITTED)
+  submittedDate  DateTime    @map("submitted_date") @db.Date
+  adjudicatedAt  DateTime?   @map("adjudicated_at") @db.Date
+  payerReference String?     @map("payer_reference")
+  claimedAmount  Decimal     @map("claimed_amount") @db.Decimal(20, 4)
+  approvedAmount Decimal     @default(0) @map("approved_amount") @db.Decimal(20, 4)
+  rejectedAmount Decimal     @default(0) @map("rejected_amount") @db.Decimal(20, 4)
+  lastNote       String?     @map("last_note")
+  sourceVersion  Int         @map("source_version")
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  payer   Payer       @relation(fields: [payerId], references: [id])
+  invoice ArInvoice   @relation(fields: [invoiceId], references: [id])
+  lines   ClaimLine[]
+
+  @@unique([companyId, claimNumber])
+  @@index([companyId, status])
+  @@map("ar_claims")
+}
+
+model ClaimLine {
+  id             String          @id @default(uuid()) @db.Uuid
+  claimId        String          @map("claim_id") @db.Uuid
+  itemId         String          @map("item_id") @db.Uuid
+  claimedAmount  Decimal         @map("claimed_amount") @db.Decimal(20, 4)
+  approvedAmount Decimal         @default(0) @map("approved_amount") @db.Decimal(20, 4)
+  rejectedAmount Decimal         @default(0) @map("rejected_amount") @db.Decimal(20, 4)
+  status         ClaimLineStatus @default(PENDING)
+  reasonCode     String?         @map("reason_code")
+
+  claim Claim  @relation(fields: [claimId], references: [id])
+  item  ArItem @relation(fields: [itemId], references: [id])
+
+  @@unique([claimId, itemId])
+  @@map("ar_claim_lines")
+}
+
+// ───────────── Receipts: payer remittances and patient payments ─────────────
+
+enum RemittanceStatus {
+  UNALLOCATED
+  PARTIALLY_ALLOCATED
+  ALLOCATED
+}
+
+/// Cash received from a payer or a patient. Posted on receipt to Unapplied Receipts (DR bank / CR unapplied);
+/// each allocation then moves the amount to the debtor (DR unapplied / CR AR control). Unmatched cash stays visible.
+model Remittance {
+  id              String           @id @default(uuid()) @db.Uuid
+  companyId       String           @map("company_id") @db.Uuid
+  facilityId      String?          @map("facility_id") @db.Uuid
+  party           ArParty
+  payerId         String?          @map("payer_id") @db.Uuid
+  patientRef      String?          @map("patient_ref")
+  reference       String
+  receivedDate    DateTime         @map("received_date") @db.Date
+  currency        String           @db.Char(3)
+  amount          Decimal          @db.Decimal(20, 4)
+  amountAllocated Decimal          @default(0) @map("amount_allocated") @db.Decimal(20, 4)
+  method          PaymentMethod    @default(BANK_TRANSFER)
+  bankMappingKey  String           @default("BANK:DEFAULT") @map("bank_mapping_key")
+  status          RemittanceStatus @default(UNALLOCATED)
+  journalId       String?          @unique @map("journal_id") @db.Uuid
+  sourceSystem    String?          @map("source_system")
+  sourceEntityId  String?          @map("source_entity_id")
+  createdBy       String           @map("created_by") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lines       RemittanceLine[]
+  allocations ArAllocation[]
+
+  @@unique([companyId, party, reference])
+  @@index([companyId, status])
+  @@map("ar_remittances")
+}
+
+/// One line of a payer's remittance advice, at invoice or invoice-line grain.
+model RemittanceLine {
+  id            String  @id @default(uuid()) @db.Uuid
+  remittanceId  String  @map("remittance_id") @db.Uuid
+  lineNo        Int     @map("line_no")
+  invoiceNumber String  @map("invoice_number")
+  sourceLineId  String? @map("source_line_id")
+  claimNumber   String? @map("claim_number")
+  amount        Decimal @db.Decimal(20, 4)
+  matchedAmount Decimal @default(0) @map("matched_amount") @db.Decimal(20, 4)
+  matchNote     String? @map("match_note")
+
+  remittance  Remittance     @relation(fields: [remittanceId], references: [id])
+  allocations ArAllocation[]
+
+  @@unique([remittanceId, lineNo])
+  @@map("ar_remittance_lines")
+}
+
+/// Many-to-many link between receipts and receivable items. Reversal sets reversedAt (never deleted).
+model ArAllocation {
+  id               String    @id @default(uuid()) @db.Uuid
+  remittanceId     String    @map("remittance_id") @db.Uuid
+  remittanceLineId String?   @map("remittance_line_id") @db.Uuid
+  itemId           String    @map("item_id") @db.Uuid
+  amount           Decimal   @db.Decimal(20, 4)
+  journalId        String    @map("journal_id") @db.Uuid
+  createdBy        String    @map("created_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  reversedAt       DateTime? @map("reversed_at") @db.Timestamptz(6)
+  reversedBy       String?   @map("reversed_by") @db.Uuid
+  reversalReason   String?   @map("reversal_reason")
+  reversalJournal  String?   @map("reversal_journal_id") @db.Uuid
+
+  remittance     Remittance      @relation(fields: [remittanceId], references: [id])
+  remittanceLine RemittanceLine? @relation(fields: [remittanceLineId], references: [id])
+  item           ArItem          @relation(fields: [itemId], references: [id])
+
+  @@index([itemId])
+  @@index([remittanceId])
+  @@map("ar_allocations")
+}
+
+// ───────────── Adjustments ─────────────
+
+model ArCreditNote {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  invoiceId      String   @map("invoice_id") @db.Uuid
+  creditNumber   String   @map("credit_number")
+  creditDate     DateTime @map("credit_date") @db.Date
+  reason         String
+  total          Decimal  @db.Decimal(20, 4)
+  journalId      String   @unique @map("journal_id") @db.Uuid
+  sourceEntityId String   @map("source_entity_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  invoice ArInvoice          @relation(fields: [invoiceId], references: [id])
+  lines   ArCreditNoteLine[]
+
+  @@unique([companyId, creditNumber])
+  @@map("ar_credit_notes")
+}
+
+model ArCreditNoteLine {
+  id           String  @id @default(uuid()) @db.Uuid
+  creditNoteId String  @map("credit_note_id") @db.Uuid
+  itemId       String  @map("item_id") @db.Uuid
+  amount       Decimal @db.Decimal(20, 4)
+
+  creditNote ArCreditNote @relation(fields: [creditNoteId], references: [id])
+  item       ArItem       @relation(fields: [itemId], references: [id])
+
+  @@map("ar_credit_note_lines")
+}
+
+enum WriteOffStatus {
+  REQUESTED
+  POSTED
+  REJECTED
+}
+
+/// Write-off of an uncollectable item against the allowance for doubtful debts (A-AR-07). Maker-checker.
+model ArWriteOff {
+  id           String         @id @default(uuid()) @db.Uuid
+  companyId    String         @map("company_id") @db.Uuid
+  itemId       String         @map("item_id") @db.Uuid
+  amount       Decimal        @db.Decimal(20, 4)
+  reason       String
+  status       WriteOffStatus @default(REQUESTED)
+  requestedBy  String         @map("requested_by") @db.Uuid
+  decidedBy    String?        @map("decided_by") @db.Uuid
+  decidedAt    DateTime?      @map("decided_at") @db.Timestamptz(6)
+  decisionNote String?        @map("decision_note")
+  journalId    String?        @unique @map("journal_id") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  item ArItem @relation(fields: [itemId], references: [id])
+
+  @@index([companyId, status])
+  @@map("ar_write_offs")
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED
+}
+
+/// A debtor disputes part of an invoice. Items in dispute are flagged, excluded from dunning and cannot be written off.
+model ArDispute {
+  id         String        @id @default(uuid()) @db.Uuid
+  companyId  String        @map("company_id") @db.Uuid
+  invoiceId  String        @map("invoice_id") @db.Uuid
+  party      ArParty
+  reason     String
+  amount     Decimal       @db.Decimal(20, 4)
+  status     DisputeStatus @default(OPEN)
+  openedBy   String        @map("opened_by") @db.Uuid
+  resolvedBy String?       @map("resolved_by") @db.Uuid
+  resolvedAt DateTime?     @map("resolved_at") @db.Timestamptz(6)
+  resolution String?
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  invoice ArInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([companyId, status])
+  @@map("ar_disputes")
+}
+
+// ───────────── Collections ─────────────
+
+enum PromiseStatus {
+  OPEN
+  KEPT
+  BROKEN
+  CANCELLED
+}
+
+model PromiseToPay {
+  id           String        @id @default(uuid()) @db.Uuid
+  companyId    String        @map("company_id") @db.Uuid
+  party        ArParty
+  payerId      String?       @map("payer_id") @db.Uuid
+  patientRef   String?       @map("patient_ref")
+  amount       Decimal       @db.Decimal(20, 4)
+  currency     String        @db.Char(3)
+  promisedDate DateTime      @map("promised_date") @db.Date
+  status       PromiseStatus @default(OPEN)
+  /// Cash allocated to this debtor since the promise was made (refreshed on evaluation).
+  collected    Decimal       @default(0) @db.Decimal(20, 4)
+  note         String?
+  createdBy    String        @map("created_by") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  evaluatedAt  DateTime?     @map("evaluated_at") @db.Timestamptz(6)
+
+  @@index([companyId, status])
+  @@map("ar_promises")
+}
+
+enum CollectionActivityType {
+  CALL
+  EMAIL
+  SMS
+  LETTER
+  VISIT
+  STATEMENT_SENT
+  ESCALATION
+}
+
+model CollectionActivity {
+  id             String                 @id @default(uuid()) @db.Uuid
+  companyId      String                 @map("company_id") @db.Uuid
+  party          ArParty
+  payerId        String?                @map("payer_id") @db.Uuid
+  patientRef     String?                @map("patient_ref")
+  type           CollectionActivityType
+  note           String
+  nextActionDate DateTime?              @map("next_action_date") @db.Date
+  createdBy      String                 @map("created_by") @db.Uuid
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([companyId, payerId])
+  @@index([companyId, patientRef])
+  @@map("ar_collection_activities")
+}
+
+// ───────────── Provisions (expected credit loss matrix, A-AR-06) ─────────────
+
+model ProvisionRate {
+  id         String     @id @default(uuid()) @db.Uuid
+  companyId  String     @map("company_id") @db.Uuid
+  debtorType DebtorType @map("debtor_type")
+  /// Ageing bucket: current, d1_30, d31_60, d61_90, d91_180, d181_365, d365_plus
+  bucket     String
+  rate       Decimal    @db.Decimal(7, 6)
+
+  @@unique([companyId, debtorType, bucket])
+  @@map("ar_provision_rates")
+}
+
+enum ProvisionRunStatus {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
+model ProvisionRun {
+  id         String             @id @default(uuid()) @db.Uuid
+  companyId  String             @map("company_id") @db.Uuid
+  asOfDate   DateTime           @map("as_of_date") @db.Date
+  status     ProvisionRunStatus @default(DRAFT)
+  required   Decimal            @db.Decimal(20, 4)
+  existing   Decimal            @db.Decimal(20, 4)
+  delta      Decimal            @db.Decimal(20, 4)
+  /// Snapshot of the matrix calculation by debtor type and bucket.
+  details    Json
+  createdBy  String             @map("created_by") @db.Uuid
+  approvedBy String?            @map("approved_by") @db.Uuid
+  approvedAt DateTime?          @map("approved_at") @db.Timestamptz(6)
+  journalId  String?            @unique @map("journal_id") @db.Uuid
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([companyId, status])
+  @@map("ar_provision_runs")
 }

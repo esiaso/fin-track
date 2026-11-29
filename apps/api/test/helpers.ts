@@ -41,7 +41,12 @@ export function signedEvent(envelope: Record<string, unknown>, secret = 'clini-t
   return { body, headers: { 'content-type': 'application/json', 'x-fintrack-timestamp': String(ts), 'x-fintrack-signature': signBody(secret, String(ts), body) } };
 }
 
-export function invoiceEvent(ref: Reference, opts: { invoice?: string; version?: number; eventId?: string; amounts?: string[]; date?: string; debtorType?: string } = {}) {
+export const PAYER_FOR_TYPE: Record<string, string | undefined> = { SHA: 'SHA', PRIVATE_INSURER: 'AAR', CORPORATE: 'KPC', GOVERNMENT: 'MOH', DONOR: 'AMREF', STAFF: 'STAFF', PATIENT: undefined };
+
+export function invoiceEvent(
+  ref: Reference,
+  opts: { invoice?: string; version?: number; eventId?: string; amounts?: string[]; patientShares?: string[]; date?: string; debtorType?: string; payerCode?: string; patientRef?: string } = {},
+) {
   const invoice = opts.invoice ?? `INV-${randomUUID().slice(0, 8)}`;
   const amounts = opts.amounts ?? ['1500.00', '2350.50'];
   const keys = ['CONSULTATION', 'LAB', 'PHARMACY'];
@@ -62,7 +67,16 @@ export function invoiceEvent(ref: Reference, opts: { invoice?: string; version?:
       invoice_date: opts.date ?? '2026-11-15',
       debtor_type: opts.debtorType ?? 'SHA',
       debtor_ref: 'SHA-MEMBER-REDACTED',
-      lines: amounts.map((amount, i) => ({ line_id: `${invoice}-L${i + 1}`, service_line: keys[i % 3], revenue_mapping_key: keys[i % 3], department_code: 'OPD', amount })),
+      payer_code: opts.payerCode ?? PAYER_FOR_TYPE[opts.debtorType ?? 'SHA'],
+      patient_ref: opts.patientRef ?? (opts.patientShares || opts.debtorType === 'PATIENT' ? 'PT-REF-0001' : undefined),
+      lines: amounts.map((amount, i) => ({
+        line_id: `${invoice}-L${i + 1}`,
+        service_line: keys[i % 3],
+        revenue_mapping_key: keys[i % 3],
+        department_code: 'OPD',
+        amount,
+        ...(opts.patientShares?.[i] ? { patient_share: opts.patientShares[i] } : {}),
+      })),
     },
   };
 }

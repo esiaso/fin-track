@@ -12,7 +12,7 @@ export function formatAmount(value: string | number | null | undefined, currency
   const neg = int.startsWith('-');
   const digits = neg ? int.slice(1) : int;
   const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${neg ? '-' : ''}${currency} ${grouped}.${(frac + '00').slice(0, 2)}`;
+  return `${neg ? '-' : ''}${currency ? `${currency} ` : ''}${grouped}.${(frac + '00').slice(0, 2)}`;
 }
 
 export function formatDate(value?: string | null) {

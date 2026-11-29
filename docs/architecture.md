@@ -100,12 +100,44 @@ flowchart LR
 * **Reconciliation**: the AP control account always equals the sum of open payables (asserted in tests).
 * Reports: supplier ageing (`/ap/ageing`), supplier statement (`/ap/suppliers/:id/statement`), due list (`/ap/due`).
 
+## Receivables, claims & collections (Increment 3)
+
+```mermaid
+flowchart LR
+  F[clinitrack.invoice.finalized] --> SPLIT[split each line: payer share + patient share]
+  SPLIT --> REV[DR payer debtors + DR patient debtors / CR revenue]
+  SPLIT --> ITEMS[(ar_items: one per line and party)]
+  CN[clinitrack.invoice.credited] -->|≤ open| ITEMS
+  CS[clinitrack.claim.submitted] --> CL[(claims + claim lines → items)]
+  CA[clinitrack.claim.adjudicated] -->|approved / rejected per line, no posting| CL
+  R[payer remittance + advice] --> UNAP[DR bank / CR unapplied receipts]
+  PP[clinitrack.payment.received] --> UNAP
+  UNAP --> MATCH[matcher: line-level, claim-approved, FIFO]
+  MATCH -->|allocations| ALLOC[DR unapplied / CR debtors]
+  ALLOC --> ITEMS
+  MATCH -->|residue| UNAP
+  CL -->|rejected| TR[transfer to patient: DR patient / CR payer]
+  ITEMS --> COL[collections: worklist, promises, contact log]
+  ITEMS --> PROV[provision matrix → DR bad debts / CR allowance]
+  ITEMS --> WO[write-off, maker-checker → DR allowance / CR debtors]
+```
+
+* **No double counting.** Revenue is recognised once per invoice line. The line is split into receivable *items* by responsible party, and the payer and patient shares always add up to the line amount. Claims, remittances, credit notes, transfers and write-offs reference items and never re-state the receivable. The test suite checks after every scenario that each AR control account equals the open items behind it.
+* **Claim status is separate from settlement.** A claim carries the payer's decision (approved, partially approved, rejected, queried and so on). Settlement is derived from the items (`UNSETTLED`, `PARTIALLY_SETTLED`, `SETTLED`). Claim events never post.
+* **Remittance matching** (`src/ar/remittance-matching.ts`) is a pure, unit-tested function that works at invoice-line level and many-to-many: one remittance settles many invoices and lines, and one line can be settled by several remittances. It plans allocations only; the receipts service applies them with the items locked in id order and re-checks every amount.
+* **Over-allocation** is blocked three ways: row locks (`ar_remittances` and `ar_items` `FOR UPDATE`, in deterministic order), re-validation against fresh balances inside the transaction, and DB `CHECK`s (`settled + credited + written_off + transferred ≤ amount`, `amount_allocated ≤ amount`, matched ≤ advised).
+* **Two-step cash.** Receipts post to unapplied receipts (2400) and allocations move them to debtors, so unmatched cash is visible and the unapplied account reconciles to the sub-ledger.
+* **Maker-checker.** Write-off requester ≠ approver; provision preparer ≠ approver; allocation reversal needs `ar:approve`; approval limits `AR_WRITE_OFF` / `AR_PROVISION`.
+* **Reconciliation endpoint** `/ar/reconciliation` compares each AR control account and the unapplied account with the sub-ledger.
+* Reports: debtor ageing (`/ar/ageing`, 6 buckets), debtor statements (`/ar/statement`), collections worklist, claims pipeline, provision matrix.
+* CliniTrack events consumed: `clinitrack.invoice.finalized` (now with `payer_code`, `patient_ref`, per-line `patient_share`), `clinitrack.invoice.credited`, `clinitrack.claim.submitted` (a higher version is a resubmission), `clinitrack.claim.status_changed`, `clinitrack.claim.adjudicated`, `clinitrack.payment.received`.
+
 ## Concurrency
 
 * Read Committed + explicit locks. Journal state changes `SELECT … FOR UPDATE` the journal row.
 * Postings take `FOR SHARE` on the period; period close/lock takes `FOR UPDATE`, so closing waits for in-flight postings.
 * Journal numbers come from `document_sequences` via `UPDATE … RETURNING` (row lock, gap-free within committed transactions).
-* Settlement (Increment 2+) will lock the open item rows (`FOR UPDATE`) in a deterministic order to avoid deadlocks and over-settlement.
+* Settlement locks the open item rows (`ap_invoices`, `ar_items`) and the paying document (`ar_remittances`) `FOR UPDATE` in a deterministic order, so concurrent settlements serialise without deadlocks and cannot over-settle.
 
 ## Security
 
@@ -113,7 +145,7 @@ flowchart LR
 * Route permissions via `@RequirePermissions`; data scope via `assertScope(user, perm, companyId, facilityId)`.
 * Integration endpoint authenticated by per-source HMAC; production should add mTLS / private networking at the gateway.
 * Logs redact bodies and auth headers. Patient identifiers are not sent to the GL; debtor references are opaque refs.
-  Column-level encryption for patient/payroll PII lands with the AR and payroll sub-ledgers (key in `PII_ENCRYPTION_KEY` / KMS).
+  The AR sub-ledger stores only CliniTrack's pseudonymous `patient_ref` and redacted member references, so it holds no patient PII. Column-level encryption for payroll PII lands with the payroll sub-ledger (key in `PII_ENCRYPTION_KEY` / KMS).
 
 ## Observability
 
@@ -126,7 +158,7 @@ flowchart LR
 
 1. **Foundation & core ledger** (this increment): monorepo, schema, GL posting, periods, inbox/outbox, audit, RBAC, CliniTrack invoice consumer, tests, Compose.
 2. **Accounts payable** (delivered in Increment 2): suppliers, PO/GRN/invoice ingestion, 2/3-way match with tolerances and exception queues, duplicate-invoice fingerprints, credit notes, withholding/retention, payment runs, partial settlement, supplier statements.
-3. **Receivables & claims**: debtor accounts (payer and patient), claims status vs settlement status, remittance matching at invoice-line level (many-to-many), disputes, promises, provisions, write-offs.
+3. **Receivables & claims** (delivered in Increment 3): payer and patient debtors with no double counting, claims status vs settlement status, remittance matching at invoice-line level (many-to-many), patient payments, credit notes, transfers of rejected amounts, disputes, promises, provisions, write-offs, ageing and statements.
 4. **Payroll liabilities**: signed versioned batches, expense/liability split, pay runs (bank/M-PESA), statutory remittances, replay protection.
 5. **Doctors' fees**: effective-dated contracts, five settlement models, fund statements.
 6. **Budgets & vote heads**: appropriations, allocations from verified receipts, commitments from SupplyTrack, budget vs commitment vs actual.

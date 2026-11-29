@@ -9,11 +9,12 @@ import { NAV } from './nav';
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname();
-  const isActive = (href: string) => {
-    if (href === '/') return pathname === '/';
-    if (href === '/journals') return pathname === '/journals' || /^\/journals\/(?!new)/.test(pathname);
-    return pathname === href || pathname.startsWith(href + '/');
-  };
+  // The most specific nav entry wins, so /ar/invoices/123 highlights "Debtor invoices", not "Receivables overview".
+  const matches = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/'));
+  const activeHref = NAV.flatMap((g) => g.items)
+    .filter((i) => !i.soon && matches(i.href))
+    .reduce<string | null>((best, i) => (!best || i.href.length > best.length ? i.href : best), null);
+  const isActive = (href: string) => href === activeHref;
 
   return (
     <>

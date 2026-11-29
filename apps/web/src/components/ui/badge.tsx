@@ -26,6 +26,22 @@ const tones: Record<string, string> = {
   REVERSED: 'bg-red-soft text-red',
   LOCKED: 'bg-red-soft text-red',
   DEAD_LETTER: 'bg-red-soft text-red',
+  // receivables & claims
+  SUBMITTED: 'bg-primary-soft text-primary',
+  ACKNOWLEDGED: 'bg-primary-soft text-primary',
+  RESUBMITTED: 'bg-primary-soft text-primary',
+  QUERIED: 'bg-amber-soft text-amber',
+  PARTIALLY_APPROVED: 'bg-blue-soft text-blue',
+  REJECTED: 'bg-red-soft text-red',
+  CLOSED: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  UNSETTLED: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  UNALLOCATED: 'bg-amber-soft text-amber',
+  PARTIALLY_ALLOCATED: 'bg-blue-soft text-blue',
+  ALLOCATED: 'bg-green-soft text-green',
+  REQUESTED: 'bg-primary-soft text-primary',
+  KEPT: 'bg-green-soft text-green',
+  BROKEN: 'bg-red-soft text-red',
+  RESOLVED: 'bg-green-soft text-green',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

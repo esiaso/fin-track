@@ -101,7 +101,8 @@ describe('Integration inbox (CliniTrack invoice -> GL)', () => {
     const journals = await ctx.prisma.journal.findMany({ where: { sourceEntityId: v1.source_entity_id } });
     expect(journals.map((j) => `${j.sourceVersion}:${j.status}`).sort()).toEqual(['1:REVERSED', '2:POSTED']);
     const traces = await ctx.prisma.postingTrace.findMany({ where: { inboxEventId: r2.body.id } });
-    expect(traces).toHaveLength(2); // reversal + new posting
+    expect(traces.filter((t) => t.targetType === 'JOURNAL')).toHaveLength(2); // reversal + new posting
+    expect(traces.filter((t) => t.targetType === 'AR_INVOICE')).toHaveLength(2); // superseded v1 + new v2
 
     // A late redelivery of v1 under a new event id is stale and ignored.
     const late = await send({ ...v1, event_id: randomUUID() }).expect(202);

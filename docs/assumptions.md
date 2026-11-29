@@ -59,12 +59,31 @@ Items marked *(Inc N)* apply to a later increment but are listed now so policy c
 | A-AP-10 | Payment runs: preparer (AP officer) ≠ approver (Chief Accountant / Finance Controller); release to bank by Treasury or Finance Controller, also ≠ preparer. Postings happen only when the bank/M-PESA confirms a payment; a later bank return reverses the payment journal and reopens the invoice. | Implemented | |
 | A-AP-11 | Approval limits apply with doc types `AP_INVOICE` and `PAYMENT_RUN` when configured (base currency). | Implemented | |
 
+## Receivables, claims & collections (Increment 3)
+
+| ID | Assumption | Default implemented | Sign-off |
+|---|---|---|---|
+| A-AR-01 | Each CliniTrack invoice line is split into a **payer share** and a **patient share** (co-pay, excess or non-covered amount sent by CliniTrack as `patient_share`). The two always add up to the line amount, revenue is recognised once, and each share becomes its own receivable item. FinTrack does not compute scheme benefits; CliniTrack does. | Implemented | |
+| A-AR-02 | A corrected invoice (higher source version) replaces the earlier version (reversal + repost) only while the earlier version has no claim, receipt, credit, write-off or transfer. After that, corrections must come as `clinitrack.invoice.credited`. | Implemented | |
+| A-AR-03 | A credit note may not exceed what is still open on the item. Refunding cash that was already received is a separate refund flow (not built yet; proposed for Increment 7 with cash & bank). | Implemented (refunds pending) | |
+| A-AR-04 | Claims mirror the CliniTrack / payer-portal workflow (submitted, acknowledged, queried, resubmitted, approved, partially approved, rejected, closed). Claim events never post to the ledger: approval is not settlement. A payer item can be on only one live claim, which blocks double claiming. | Implemented | |
+| A-AR-05 | A payer-rejected amount can be moved to the patient (DR patient debtors / CR payer debtors), limited to the rejected amount that is still open, by a claims officer. **Some schemes, including SHA, may prohibit balance-billing members for rejected amounts.** Finance should confirm which payers allow it; a per-payer switch can be added. | Implemented for all payers | |
+| A-AR-06 | Doubtful-debt provision uses an ageing matrix by debtor type (days past due). Defaults: payers 0% / 1% / 2% / 5% / 15% / 40% and patients 2% / 5% / 15% / 30% / 60% / 100% for current, 1–30, 31–60, 61–90, 91–180 and 180+ days. Rates are configurable per company (`ar_provision_rates`). A run is prepared by one person and approved by another, and posts only the movement (DR bad and doubtful debts / CR allowance, or the reverse). Disputed items are provided for like any other. | Implemented, configurable | |
+| A-AR-07 | Write-offs are posted against the allowance (DR allowance / CR debtors), so the next provision run tops the allowance back up. The requester (debt or AR staff) cannot approve their own request. Approval limits apply with doc type `AR_WRITE_OFF` (e.g. Finance Controller up to a threshold, CEO above). Items in dispute cannot be written off. | Implemented | |
+| A-AR-08 | Every receipt is posted to **Unapplied receipts and patient deposits** (2400) first, then allocated to items. Cash that cannot be matched stays visible there and never reaches a debtor account by guesswork. Remittance references are unique per company and party. | Implemented | |
+| A-AR-09 | Remittance auto-matching rules: line-specific advice is applied first; advice that names an adjudicated claim pays each line up to the approved amount first, then oldest line first; nothing is allocated beyond an item's open amount or the remittance's unallocated cash; whatever is left is recorded on the advice line with a reason. | Implemented | |
+| A-AR-10 | Patient payments from CliniTrack (`clinitrack.payment.received`) are applied to the named invoice's patient items first, then the patient's oldest items. Any excess is held as a patient deposit. Patient cash never settles a payer's share. | Implemented | |
+| A-AR-11 | Reversing an allocation (wrong invoice, bank recall) needs `ar:approve`; the item reopens and the cash returns to unapplied. | Implemented | |
+| A-AR-12 | Due dates: payer share = invoice date + the payer's credit terms (SHA 90, AAR 30, Jubilee 45, corporate 60, government 90 days in the demo data); patient share is due on the invoice date. Ageing, collections and provisions all use days past due. | Implemented, terms configurable | |
+| A-AR-13 | A promise to pay is **kept** once cash allocated to that debtor since the promise reaches the promised amount, and **broken** if the date passes first. It is re-evaluated on read and hourly by the worker. | Implemented | |
+| A-AR-14 | Patients are identified only by CliniTrack's pseudonymous `patient_ref`; member references arrive already redacted. No names, ID numbers or phone numbers are stored in FinTrack. Patient statements are printed by CliniTrack, which holds the contact details. | Implemented | |
+| A-AR-15 | Payer master data (code, type, credit terms) is maintained in FinTrack by `ar:approve` users. An unknown `payer_code` on an invoice retries and then dead-letters until the payer is set up and the event is replayed. | Implemented | |
+| A-AR-16 | Opening a dispute flags every open item of that party on the invoice (the disputed amount is recorded on the dispute). Flagged items are left out of the collections worklist's overdue total and cannot be written off until resolved. | Implemented | |
+
 ## Later increments: policy decisions needed before build
 
 | ID | Question | Proposed default |
 |---|---|---|
-| A-AR-01 *(Inc 3)* | Patient vs payer split | Single invoice split into payer portion and patient co-pay portion as separate open items; never both |
-| A-AR-02 *(Inc 3)* | Provisioning | Ageing-based matrix (e.g. 0–90: 0%, 91–180: 25%, 181–365: 50%, >365: 100%); write-offs need Finance Controller + CEO above threshold |
 | A-PAY-01 *(Inc 4)* | Payroll partial payment | Not allowed by default; per-employee rejected payments re-queued |
 | A-DOC-01 *(Inc 5)* | Doctor fee default model | Collection-based revenue share for percentage contracts; advances only within approved limits |
 | A-BUD-01 *(Inc 6)* | Commitment relief | Relieve on GRN for goods, on invoice for services |

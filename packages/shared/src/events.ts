@@ -30,7 +30,13 @@ export const CliniTrackInvoiceFinalizedPayload = z.object({
   currency: z.string().length(3),
   invoice_date: z.string().date(),
   debtor_type: z.enum(['SHA', 'PRIVATE_INSURER', 'CORPORATE', 'GOVERNMENT', 'PATIENT', 'DONOR', 'STAFF']),
+  /** Payer membership / scheme reference, already redacted upstream (no PII). */
   debtor_ref: z.string().min(1),
+  /** Required unless debtor_type is PATIENT: FinTrack payer code (SHA, insurer, corporate scheme ...). */
+  payer_code: z.string().min(1).max(40).optional(),
+  /** Pseudonymous CliniTrack patient reference; required when any line has a patient share. */
+  patient_ref: z.string().min(1).max(80).optional(),
+  encounter_ref: z.string().min(1).max(80).optional(),
   lines: z
     .array(
       z.object({
@@ -39,6 +45,8 @@ export const CliniTrackInvoiceFinalizedPayload = z.object({
         revenue_mapping_key: z.string().min(1),
         department_code: z.string().optional(),
         amount,
+        /** Patient co-pay / excess portion of the line. Payer share = amount - patient_share. Ignored for PATIENT debtors. */
+        patient_share: amount.optional(),
         doctor_ref: z.string().optional(),
       }),
     )
@@ -125,3 +133,65 @@ export const SupplierInvoicePayload = z.object({
     .min(1),
 });
 export type SupplierInvoicePayload = z.infer<typeof SupplierInvoicePayload>;
+
+// ───────────── CliniTrack receivables payloads (Increment 3) ─────────────
+const money = z.string().regex(/^\d{1,16}(\.\d{1,4})?$/, 'amount must be a non-negative decimal string with <=4dp');
+
+/** clinitrack.invoice.credited: credit note against specific invoice lines and parties. */
+export const CliniTrackInvoiceCreditedPayload = z.object({
+  company_code: z.string().min(1),
+  credit_number: z.string().min(1).max(60),
+  invoice_number: z.string().min(1),
+  credit_date: z.string().date(),
+  reason: z.string().min(1).max(300),
+  lines: z
+    .array(z.object({ line_id: z.string().min(1), payer_amount: money.default('0'), patient_amount: money.default('0') }))
+    .min(1),
+});
+export type CliniTrackInvoiceCreditedPayload = z.infer<typeof CliniTrackInvoiceCreditedPayload>;
+
+/** clinitrack.claim.submitted: a claim (or resubmission, higher source_version) for the payer share of invoice lines. */
+export const ClaimSubmittedPayload = z.object({
+  company_code: z.string().min(1),
+  claim_number: z.string().min(1).max(60),
+  payer_code: z.string().min(1),
+  invoice_number: z.string().min(1),
+  submitted_date: z.string().date(),
+  lines: z.array(z.object({ line_id: z.string().min(1), amount: money })).min(1),
+});
+export type ClaimSubmittedPayload = z.infer<typeof ClaimSubmittedPayload>;
+
+/** clinitrack.claim.status_changed: acknowledgement, query from the payer, or closure. */
+export const ClaimStatusChangedPayload = z.object({
+  company_code: z.string().min(1),
+  claim_number: z.string().min(1),
+  status: z.enum(['ACKNOWLEDGED', 'QUERIED', 'CLOSED']),
+  note: z.string().max(500).optional(),
+  payer_reference: z.string().max(80).optional(),
+});
+export type ClaimStatusChangedPayload = z.infer<typeof ClaimStatusChangedPayload>;
+
+/** clinitrack.claim.adjudicated: the payer's line-by-line decision. Approval is not settlement. */
+export const ClaimAdjudicatedPayload = z.object({
+  company_code: z.string().min(1),
+  claim_number: z.string().min(1),
+  adjudicated_date: z.string().date(),
+  payer_reference: z.string().max(80).optional(),
+  lines: z
+    .array(z.object({ line_id: z.string().min(1), approved_amount: money, rejected_amount: money.default('0'), reason_code: z.string().max(40).optional() }))
+    .min(1),
+});
+export type ClaimAdjudicatedPayload = z.infer<typeof ClaimAdjudicatedPayload>;
+
+/** clinitrack.payment.received: patient payment at the cashier / M-PESA / card, optionally against an invoice. */
+export const PatientPaymentPayload = z.object({
+  company_code: z.string().min(1),
+  receipt_number: z.string().min(1).max(60),
+  patient_ref: z.string().min(1).max(80),
+  invoice_number: z.string().optional(),
+  method: z.enum(['CASH', 'MPESA', 'CARD', 'BANK_TRANSFER']),
+  amount: money,
+  currency: z.string().length(3),
+  received_date: z.string().date(),
+});
+export type PatientPaymentPayload = z.infer<typeof PatientPaymentPayload>;

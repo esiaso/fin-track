@@ -1,0 +1,165 @@
+import { Injectable } from '@nestjs/common';
+import { Claim, ClaimStatus, InboxEvent, Prisma } from '@prisma/client';
+import { ClaimAdjudicatedPayload, ClaimStatusChangedPayload, ClaimSubmittedPayload, d, Decimal, Permission } from '@fintrack/shared';
+import { PrismaService, Tx } from '../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { OutboxService } from '../outbox/outbox.service';
+import { NotFound } from '../common/errors';
+import { AuthUser } from '../auth/auth.types';
+import { assertScope } from '../auth/scope';
+import { HandlerResult, NonRetryableError } from '../integration/handlers/handler';
+import { dec, itemOpen, lockItems, s4, sumDec } from './ar-common';
+import { ReceivablesService } from './receivables.service';
+
+/** Allowed claim transitions. Claim status is the payer's view; settlement is tracked separately on the items. */
+const TRANSITIONS: Record<ClaimStatus, ClaimStatus[]> = {
+  SUBMITTED: ['ACKNOWLEDGED', 'QUERIED', 'RESUBMITTED', 'APPROVED', 'PARTIALLY_APPROVED', 'REJECTED', 'CLOSED'],
+  ACKNOWLEDGED: ['QUERIED', 'RESUBMITTED', 'APPROVED', 'PARTIALLY_APPROVED', 'REJECTED', 'CLOSED'],
+  QUERIED: ['RESUBMITTED', 'APPROVED', 'PARTIALLY_APPROVED', 'REJECTED', 'CLOSED'],
+  RESUBMITTED: ['ACKNOWLEDGED', 'QUERIED', 'APPROVED', 'PARTIALLY_APPROVED', 'REJECTED', 'CLOSED'],
+  APPROVED: ['CLOSED'],
+  PARTIALLY_APPROVED: ['RESUBMITTED', 'QUERIED', 'CLOSED'],
+  REJECTED: ['RESUBMITTED', 'QUERIED', 'CLOSED'],
+  CLOSED: [],
+};
+
+type Facility = { id: string; companyId: string };
+
+/**
+ * Claims mirror the payer workflow driven from CliniTrack (submission, acknowledgement, queries, adjudication,
+ * resubmission). They never post to the ledger: adjudication says what the payer agrees to pay, and only
+ * remittances settle. A payer item may be on only one live claim at a time (prevents double claiming).
+ */
+@Injectable()
+export class ClaimsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ar: ReceivablesService,
+    private readonly audit: AuditService,
+    private readonly outbox: OutboxService,
+  ) {}
+
+  private assertTransition(claim: Claim, to: ClaimStatus) {
+    if (!TRANSITIONS[claim.status].includes(to)) throw new NonRetryableError(`Claim ${claim.claimNumber}: ${claim.status} -> ${to} is not allowed`);
+  }
+
+  async ingestSubmitted(tx: Tx, ev: InboxEvent, f: Facility, p: ClaimSubmittedPayload): Promise<HandlerResult> {
+    const payer = await tx.payer.findUnique({ where: { companyId_code: { companyId: f.companyId, code: p.payer_code } } });
+    if (!payer) throw new Error(`Payer ${p.payer_code} is not configured in FinTrack`);
+    const inv = await this.ar.currentInvoice(tx, f.companyId, p.invoice_number);
+    if (!inv) throw new Error(`Invoice ${p.invoice_number} not yet received; will retry`);
+    if (inv.payerId !== payer.id) throw new NonRetryableError(`Invoice ${p.invoice_number} is not billed to payer ${p.payer_code}`);
+
+    const lines = await tx.arInvoiceLine.findMany({ where: { invoiceId: inv.id } });
+    const lineByRef = new Map(lines.map((l) => [l.sourceLineId, l]));
+    const items = await tx.arItem.findMany({ where: { invoiceId: inv.id, party: 'PAYER', payerId: payer.id, transferredFromId: null, status: { not: 'REVERSED' } } });
+    await lockItems(tx, items.map((i) => i.id));
+    const fresh = new Map((await tx.arItem.findMany({ where: { id: { in: items.map((i) => i.id) } } })).map((i) => [i.lineId, i]));
+
+    let claim = await tx.claim.findUnique({ where: { companyId_claimNumber: { companyId: f.companyId, claimNumber: p.claim_number } }, include: { lines: true } });
+    if (claim && claim.invoiceId !== inv.id) throw new NonRetryableError(`Claim ${p.claim_number} belongs to another invoice`);
+    if (claim) this.assertTransition(claim, 'RESUBMITTED');
+
+    const planned: { itemId: string; amount: Decimal }[] = [];
+    for (const l of p.lines) {
+      const line = lineByRef.get(l.line_id);
+      const item = line && fresh.get(line.id);
+      if (!item) throw new NonRetryableError(`Invoice ${p.invoice_number} has no payer share on line ${l.line_id}`);
+      const claimable = dec(item.amount).minus(dec(item.amountCredited)).minus(dec(item.amountWrittenOff)).minus(dec(item.amountTransferred));
+      if (d(l.amount).gt(claimable)) throw new NonRetryableError(`Line ${l.line_id}: claimed ${l.amount} exceeds the payer share ${claimable.toFixed(2)}`);
+      const other = await tx.claimLine.findFirst({ where: { itemId: item.id, claim: { status: { not: 'CLOSED' }, id: claim ? { not: claim.id } : undefined } }, include: { claim: true } });
+      if (other) throw new NonRetryableError(`Line ${l.line_id} is already on live claim ${other.claim.claimNumber} (double claiming blocked)`);
+      planned.push({ itemId: item.id, amount: d(l.amount) });
+    }
+    const claimed = sumDec(planned, (x) => x.amount);
+
+    if (!claim) {
+      claim = await tx.claim.create({
+        data: { companyId: f.companyId, payerId: payer.id, invoiceId: inv.id, claimNumber: p.claim_number, status: 'SUBMITTED', submittedDate: new Date(p.submitted_date), claimedAmount: s4(claimed), sourceVersion: ev.sourceVersion, lines: { create: planned.map((x) => ({ itemId: x.itemId, claimedAmount: s4(x.amount) })) } },
+        include: { lines: true },
+      });
+    } else {
+      // Resubmission replaces the claimed lines; earlier decisions are cleared and the payer adjudicates again.
+      await tx.claimLine.deleteMany({ where: { claimId: claim.id, itemId: { notIn: planned.map((x) => x.itemId) } } });
+      for (const x of planned) {
+        await tx.claimLine.upsert({
+          where: { claimId_itemId: { claimId: claim.id, itemId: x.itemId } },
+          update: { claimedAmount: s4(x.amount), approvedAmount: '0', rejectedAmount: '0', status: 'PENDING', reasonCode: null },
+          create: { claimId: claim.id, itemId: x.itemId, claimedAmount: s4(x.amount) },
+        });
+      }
+      claim = await tx.claim.update({ where: { id: claim.id }, data: { status: 'RESUBMITTED', submittedDate: new Date(p.submitted_date), claimedAmount: s4(claimed), approvedAmount: '0', rejectedAmount: '0', adjudicatedAt: null, sourceVersion: ev.sourceVersion }, include: { lines: true } });
+    }
+    await this.audit.record(tx, { action: `AR_CLAIM_${claim.status}`, entityType: 'claim', entityId: claim.id, companyId: f.companyId, data: { claimNumber: p.claim_number, claimed: s4(claimed), version: ev.sourceVersion } });
+    return { traces: [{ targetType: 'CLAIM', targetId: claim.id }] };
+  }
+
+  async ingestStatusChanged(tx: Tx, ev: InboxEvent, f: Facility, p: ClaimStatusChangedPayload): Promise<HandlerResult> {
+    const claim = await tx.claim.findUnique({ where: { companyId_claimNumber: { companyId: f.companyId, claimNumber: p.claim_number } } });
+    if (!claim) throw new Error(`Claim ${p.claim_number} not yet received; will retry`);
+    this.assertTransition(claim, p.status);
+    const updated = await tx.claim.update({ where: { id: claim.id }, data: { status: p.status, lastNote: p.note ?? claim.lastNote, payerReference: p.payer_reference ?? claim.payerReference, sourceVersion: ev.sourceVersion } });
+    await this.audit.record(tx, { action: `AR_CLAIM_${p.status}`, entityType: 'claim', entityId: claim.id, companyId: f.companyId, data: { from: claim.status, note: p.note } });
+    return { traces: [{ targetType: 'CLAIM', targetId: updated.id }] };
+  }
+
+  async ingestAdjudicated(tx: Tx, ev: InboxEvent, f: Facility, p: ClaimAdjudicatedPayload): Promise<HandlerResult> {
+    const claim = await tx.claim.findUnique({ where: { companyId_claimNumber: { companyId: f.companyId, claimNumber: p.claim_number } }, include: { lines: { include: { item: { include: { line: true } } } } } });
+    if (!claim) throw new Error(`Claim ${p.claim_number} not yet received; will retry`);
+    const byRef = new Map(claim.lines.map((l) => [l.item.line.sourceLineId, l]));
+    const decided = new Map<string, { approved: Decimal; rejected: Decimal; reason?: string }>();
+    for (const l of p.lines) {
+      const cl = byRef.get(l.line_id);
+      if (!cl) throw new NonRetryableError(`Claim ${p.claim_number} has no line ${l.line_id}`);
+      const approved = d(l.approved_amount);
+      const rejected = d(l.rejected_amount);
+      if (approved.plus(rejected).gt(dec(cl.claimedAmount))) throw new NonRetryableError(`Line ${l.line_id}: approved + rejected exceeds claimed ${dec(cl.claimedAmount).toFixed(2)}`);
+      decided.set(cl.id, { approved, rejected, reason: l.reason_code });
+    }
+    for (const cl of claim.lines) {
+      const x = decided.get(cl.id);
+      if (!x) continue;
+      const claimedAmt = dec(cl.claimedAmount);
+      const status = x.approved.gte(claimedAmt) ? 'APPROVED' : x.approved.isZero() ? 'REJECTED' : 'PARTIALLY_APPROVED';
+      await tx.claimLine.update({ where: { id: cl.id }, data: { approvedAmount: s4(x.approved), rejectedAmount: s4(x.rejected), status, reasonCode: x.reason ?? null } });
+    }
+    const lines = await tx.claimLine.findMany({ where: { claimId: claim.id } });
+    const approved = sumDec(lines, (l) => dec(l.approvedAmount));
+    const rejected = sumDec(lines, (l) => dec(l.rejectedAmount));
+    const pending = lines.some((l) => l.status === 'PENDING');
+    const status: ClaimStatus = pending ? 'PARTIALLY_APPROVED' : approved.isZero() ? 'REJECTED' : lines.every((l) => l.status === 'APPROVED') ? 'APPROVED' : 'PARTIALLY_APPROVED';
+    this.assertTransition(claim, status);
+    const updated = await tx.claim.update({ where: { id: claim.id }, data: { status, approvedAmount: s4(approved), rejectedAmount: s4(rejected), adjudicatedAt: new Date(p.adjudicated_date), payerReference: p.payer_reference ?? claim.payerReference, sourceVersion: ev.sourceVersion } });
+    await this.audit.record(tx, { action: 'AR_CLAIM_ADJUDICATED', entityType: 'claim', entityId: claim.id, companyId: f.companyId, data: { status, approved: s4(approved), rejected: s4(rejected) } });
+    await this.outbox.add(tx, { aggregateType: 'claim', aggregateId: claim.id, eventType: 'fintrack.claim.adjudicated', payload: { claimId: claim.id, claimNumber: claim.claimNumber, status, approved: s4(approved), rejected: s4(rejected) }, correlationId: ev.correlationId });
+    return { traces: [{ targetType: 'CLAIM', targetId: updated.id }] };
+  }
+
+  // ───────────── queries ─────────────
+
+  /** Settlement view of a claim, computed from its items (claim status and settlement status are independent). */
+  private settlement(lines: { claimedAmount: Prisma.Decimal; approvedAmount: Prisma.Decimal; item: Parameters<typeof itemOpen>[0] & { amountSettled: Prisma.Decimal } }[]) {
+    const settled = sumDec(lines, (l) => dec(l.item.amountSettled));
+    const open = sumDec(lines, (l) => itemOpen(l.item));
+    const status = open.lte(0) ? 'SETTLED' : settled.gt(0) ? 'PARTIALLY_SETTLED' : 'UNSETTLED';
+    return { settled: s4(settled), open: s4(open), settlementStatus: status };
+  }
+
+  async list(user: AuthUser, q: { companyId: string; status?: string; payerId?: string; take?: number }) {
+    assertScope(user, Permission.AR_READ, q.companyId);
+    const rows = await this.prisma.claim.findMany({
+      where: { companyId: q.companyId, status: q.status as ClaimStatus | undefined, payerId: q.payerId },
+      include: { payer: { select: { code: true, name: true } }, invoice: { select: { id: true, invoiceNumber: true, invoiceDate: true } }, lines: { include: { item: true } } },
+      orderBy: [{ submittedDate: 'desc' }, { createdAt: 'desc' }],
+      take: Math.min(q.take ?? 200, 500),
+    });
+    return rows.map(({ lines, ...c }) => ({ ...c, lineCount: lines.length, ...this.settlement(lines) }));
+  }
+
+  async get(user: AuthUser, id: string) {
+    const c = await this.prisma.claim.findUnique({ where: { id }, include: { payer: true, invoice: true, lines: { include: { item: { include: { line: true } } } } } });
+    if (!c) throw NotFound('Claim', id);
+    assertScope(user, Permission.AR_READ, c.companyId, c.invoice.facilityId);
+    return { ...c, ...this.settlement(c.lines), lines: c.lines.map((l) => ({ ...l, open: s4(itemOpen(l.item)) })) };
+  }
+}
