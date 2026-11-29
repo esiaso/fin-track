@@ -11,13 +11,16 @@ import { inboxProcessed } from './health/metrics';
 import { CollectionsService } from './ar/collections.service';
 import { PrismaService } from './prisma/prisma.service';
 import { assertPiiKey } from './common/pii';
+import { DoctorEntitlementsService } from './doctors/entitlements.service';
+import { SYSTEM_ACTOR_ID } from './common/system-actor';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
 
 /**
  * Background worker: consumes the inbox queue, sweeps stuck/retry-due inbox rows, relays the outbox and
- * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page.
+ * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page,
+ * and syncs doctor fee entitlements from matched collections (hourly).
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
 async function main() {
@@ -66,9 +69,22 @@ async function main() {
     }
   }, Number(process.env.PROMISE_SWEEP_INTERVAL_MS ?? 3_600_000));
 
+  // Doctor fee entitlements follow matched collections; a failed company (e.g. closed period) does not block others.
+  const doctorFees = app.get(DoctorEntitlementsService);
+  const doctorSweep = setInterval(async () => {
+    for (const c of await prisma.company.findMany({ where: { active: true }, select: { id: true } }).catch(() => [])) {
+      try {
+        await doctorFees.syncInternal(SYSTEM_ACTOR_ID, c.id);
+      } catch (err) {
+        log.error(err);
+      }
+    }
+  }, Number(process.env.DOCTOR_FEE_SYNC_INTERVAL_MS ?? 3_600_000));
+
   const stop = async () => {
     clearInterval(sweep);
     clearInterval(promiseSweep);
+    clearInterval(doctorSweep);
     await worker.close();
     await app.close();
     process.exit(0);

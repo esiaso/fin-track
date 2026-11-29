@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, BookOpenText, FileWarning, Wallet, Clock3, FilePlus2, Scale, CalendarClock, Inbox, ShieldCheck, Settings,
-  Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, type LucideIcon,
+  Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, type LucideIcon,
 } from 'lucide-react';
 
 export interface NavItem { title: string; href: string; icon: LucideIcon; soon?: boolean }
@@ -50,9 +50,17 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    label: "Doctors' fees",
+    items: [
+      { title: "Doctors' fees overview", href: '/doctors', icon: Stethoscope },
+      { title: 'Doctors & contracts', href: '/doctors/register', icon: FileSignature },
+      { title: 'Advances & exposure', href: '/doctors/advances', icon: ShieldAlert },
+      { title: 'Settlement runs', href: '/doctors/settlements', icon: Banknote },
+    ],
+  },
+  {
     label: 'Sub-ledgers',
     items: [
-      { title: "Doctors' fees", href: '#', icon: Stethoscope, soon: true },
       { title: 'Budgets & vote heads', href: '#', icon: PiggyBank, soon: true },
       { title: 'Cash & bank', href: '#', icon: Landmark, soon: true },
       { title: 'KPI scorecards', href: '#', icon: Target, soon: true },

@@ -45,7 +45,7 @@ export const PAYER_FOR_TYPE: Record<string, string | undefined> = { SHA: 'SHA', 
 
 export function invoiceEvent(
   ref: Reference,
-  opts: { invoice?: string; version?: number; eventId?: string; amounts?: string[]; patientShares?: string[]; date?: string; debtorType?: string; payerCode?: string; patientRef?: string } = {},
+  opts: { invoice?: string; version?: number; eventId?: string; amounts?: string[]; patientShares?: string[]; date?: string; debtorType?: string; payerCode?: string; patientRef?: string; doctorRefs?: (string | undefined)[]; serviceLines?: string[] } = {},
 ) {
   const invoice = opts.invoice ?? `INV-${randomUUID().slice(0, 8)}`;
   const amounts = opts.amounts ?? ['1500.00', '2350.50'];
@@ -71,11 +71,12 @@ export function invoiceEvent(
       patient_ref: opts.patientRef ?? (opts.patientShares || opts.debtorType === 'PATIENT' ? 'PT-REF-0001' : undefined),
       lines: amounts.map((amount, i) => ({
         line_id: `${invoice}-L${i + 1}`,
-        service_line: keys[i % 3],
-        revenue_mapping_key: keys[i % 3],
+        service_line: opts.serviceLines?.[i] ?? keys[i % 3],
+        revenue_mapping_key: opts.serviceLines?.[i] ?? keys[i % 3],
         department_code: 'OPD',
         amount,
         ...(opts.patientShares?.[i] ? { patient_share: opts.patientShares[i] } : {}),
+        ...(opts.doctorRefs?.[i] ? { doctor_ref: opts.doctorRefs[i] } : {}),
       })),
     },
   };

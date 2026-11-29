@@ -156,12 +156,32 @@ flowchart LR
 * **Reconciliation**: net salaries payable and every payroll liability account are compared with the sub-ledger (`GET /payroll/reconciliation`).
 * PeopleTrack events consumed: `peopletrack.payroll.approved`, `peopletrack.payee.updated`. Events published: `fintrack.payroll_batch.posted`, `fintrack.payroll_batch.rejected`, `fintrack.payroll_run.released`, `fintrack.payroll_pay.settled`, `fintrack.payroll_remittance.paid` (no account numbers in any of them).
 
+## Doctors' professional fees (Increment 5)
+
+```mermaid
+flowchart LR
+  INV[CliniTrack invoice lines<br/>with doctor_ref] --> FL[fee lines + effective-dated contract]
+  REM[payments matched to the line<br/>ar_items.amount_settled] --> SYNC
+  FL --> SYNC{entitlement sync<br/>hourly / on demand}
+  SYNC -->|share x collected delta| ACC[DR 5100 fees / CR 2200 fund]
+  ADV[advance: request, approve, pay] -->|DR 1310 / CR bank + WHT| EXP[hospital exposure]
+  SYNC -->|first collections after advance| REC[DR 2200 / CR 1310]
+  RUN[settlement run: prepare, approve, results] -->|guarantee shortfall| TOP[DR 1310 or 5100 / CR 2200]
+  RUN -->|paid| PAY[DR 2200 / CR bank net + CR WHT]
+```
+
+* **Five models, one engine.** Every contract reduces to a doctor share (with an optional fee schedule by service line), an advance percentage and an optional guarantee. `lineTargets` and `guaranteeRecovery` in `@fintrack/shared` compute accrual, recovery, exposure and advance capacity from the line's billed, collected and written-off amounts.
+* **Five figures kept apart**: earned (memo, share × billed), payable (fund balance, account 2200), eligible (positive fund balance plus advance headroom), disbursed (cash and WHT), exposure (unrecovered advances and top-ups, account 1310).
+* **Deltas, not recomputation.** Each sync compares targets with what was already posted and posts the signed difference in one journal (`DOCFEE_SYNC:<id>`), with a fund movement per line so statements tie to the GL.
+* **Concurrency.** Sync, advance approval and payment, settlement approval and results take a per-company advisory lock, so capacities and balances are always computed on committed figures; a partial unique index allows one settlement run in preparation per company and one guarantee top-up per doctor and month.
+* **Reconciliation**: `GET /doctors/reconciliation` compares 2200 with the sum of fund movements and 1310 with unrecovered advances and top-ups.
+
 ## Concurrency
 
 * Read Committed + explicit locks. Journal state changes `SELECT … FOR UPDATE` the journal row.
 * Postings take `FOR SHARE` on the period; period close/lock takes `FOR UPDATE`, so closing waits for in-flight postings.
 * Journal numbers come from `document_sequences` via `UPDATE … RETURNING` (row lock, gap-free within committed transactions).
-* Settlement locks the open item rows (`ap_invoices`, `ar_items`, `pr_lines`, `pr_liabilities`) and the paying document (`ar_remittances`, `pr_pay_runs`, `pr_remittances`) `FOR UPDATE` in a deterministic order, so concurrent settlements serialise without deadlocks and cannot over-settle.
+* Settlement locks the open item rows (`ap_invoices`, `ar_items`, `pr_lines`, `pr_liabilities`); the doctor sub-ledger serialises on a per-company advisory lock and the paying document (`ar_remittances`, `pr_pay_runs`, `pr_remittances`) `FOR UPDATE` in a deterministic order, so concurrent settlements serialise without deadlocks and cannot over-settle.
 
 ## Security
 
@@ -185,7 +205,7 @@ flowchart LR
 2. **Accounts payable** (delivered in Increment 2): suppliers, PO/GRN/invoice ingestion, 2/3-way match with tolerances and exception queues, duplicate-invoice fingerprints, credit notes, withholding/retention, payment runs, partial settlement, supplier statements.
 3. **Receivables & claims** (delivered in Increment 3): payer and patient debtors with no double counting, claims status vs settlement status, remittance matching at invoice-line level (many-to-many), patient payments, credit notes, transfers of rejected amounts, disputes, promises, provisions, write-offs, ageing and statements.
 4. **Payroll liabilities** (delivered in Increment 4): signed versioned batches, expense/liability split, pay runs (bank/M-PESA), statutory remittances, replay protection, period locks, adjustments, liability schedule and statutory ageing.
-5. **Doctors' fees**: effective-dated contracts, five settlement models, fund statements.
+5. **Doctors' fees** (delivered in Increment 5): effective-dated contracts, five fee models, collection-backed entitlements, advances within approved limits, guaranteed minimums, settlement runs with WHT, fund statements, exposure and reconciliation.
 6. **Budgets & vote heads**: appropriations, allocations from verified receipts, commitments from SupplyTrack, budget vs commitment vs actual.
 7. **Cash/bank & reconciliation**: statement import, matching rules, exceptions.
 8. **KPIs & scorecards**, **reporting packs** (PDF/Excel, schedules), full UI.

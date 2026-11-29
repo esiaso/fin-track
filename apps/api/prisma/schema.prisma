@@ -1580,3 +1580,303 @@ model LiabilityAllocation {
   @@index([liabilityId])
   @@map("pr_liability_allocations")
 }
+
+// ═════════════════════════════ Increment 5: Doctors' professional fees ═════════════════════════════
+//
+// Doctors' fee lines are the CliniTrack invoice lines that carry a doctor_ref. Entitlements are computed per fee line
+// under the doctor's effective-dated contract. Collection-backed entitlements follow the cash actually matched to that
+// line in the receivables sub-ledger (ar_items.amount_settled), never invoice-level guesses. The fund balance is the
+// doctor's payable (account 2200); advances and guarantee top-ups are hospital exposure (account 1310) until
+// recovered from later collections on the lines they were allocated to.
+
+enum DoctorFeeModel {
+  RETENTION_ADVANCE
+  FULL_COLLECTED
+  REVENUE_SHARE
+  GUARANTEED_MINIMUM
+  HYBRID_ADVANCE
+}
+
+enum DoctorContractStatus {
+  DRAFT
+  APPROVED
+  TERMINATED
+  CANCELLED
+}
+
+enum GuaranteeUnit {
+  SESSION
+  PROCEDURE
+}
+
+enum DoctorFeeLineStatus {
+  OPEN
+  CLOSED
+  REVERSED
+  UNCONTRACTED
+}
+
+enum DoctorAdvanceKind {
+  ADVANCE
+  GUARANTEE
+}
+
+enum DoctorAdvanceStatus {
+  DRAFT
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+enum DoctorMovementKind {
+  ACCRUAL
+  RECOVERY
+  TOP_UP
+  DISBURSEMENT
+}
+
+enum DoctorRunStatus {
+  DRAFT
+  APPROVED
+  COMPLETED
+  CANCELLED
+}
+
+enum DoctorPayStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+/// Doctor master data. code = CliniTrack doctor_ref. Payee account is encrypted (AES-256-GCM).
+model Doctor {
+  id              String        @id @default(uuid()) @db.Uuid
+  companyId       String        @map("company_id") @db.Uuid
+  code            String
+  name            String
+  specialty       String?
+  withholdingRate Decimal       @default(0.05) @map("withholding_rate") @db.Decimal(7, 6)
+  /// Maximum outstanding pre-collection advances (hospital exposure) allowed for this doctor.
+  advanceLimit    Decimal       @default(0) @map("advance_limit") @db.Decimal(20, 4)
+  payeeMethod     PaymentMethod @default(BANK_TRANSFER) @map("payee_method")
+  payeeCipher     String?       @map("payee_cipher")
+  payeeLast4      String?       @map("payee_last4")
+  active          Boolean       @default(true)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  contracts DoctorContract[]
+  feeLines  DoctorFeeLine[]
+  advances  DoctorAdvance[]
+
+  @@unique([companyId, code])
+  @@map("dr_doctors")
+}
+
+/// Effective-dated contract. Only APPROVED contracts apply; approved contracts of one doctor never overlap.
+model DoctorContract {
+  id            String               @id @default(uuid()) @db.Uuid
+  companyId     String               @map("company_id") @db.Uuid
+  doctorId      String               @map("doctor_id") @db.Uuid
+  model         DoctorFeeModel
+  effectiveFrom DateTime             @map("effective_from") @db.Date
+  effectiveTo   DateTime?            @map("effective_to") @db.Date
+  /// Doctor's share of the fee line (1 - retention for RETENTION_ADVANCE, 1 for FULL_COLLECTED).
+  sharePct      Decimal              @map("share_pct") @db.Decimal(7, 6)
+  retentionPct  Decimal?             @map("retention_pct") @db.Decimal(7, 6)
+  /// Share of the earned fee that may be advanced before collection (RETENTION_ADVANCE, HYBRID_ADVANCE).
+  advancePct    Decimal              @default(0) @map("advance_pct") @db.Decimal(7, 6)
+  guaranteeUnit GuaranteeUnit?       @map("guarantee_unit")
+  guaranteeRate Decimal?             @map("guarantee_rate") @db.Decimal(20, 4)
+  status        DoctorContractStatus @default(DRAFT)
+  notes         String?
+  createdBy     String               @map("created_by") @db.Uuid
+  approvedBy    String?              @map("approved_by") @db.Uuid
+  approvedAt    DateTime?            @map("approved_at") @db.Timestamptz(6)
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  doctor Doctor               @relation(fields: [doctorId], references: [id])
+  rates  DoctorContractRate[]
+
+  @@index([doctorId, status, effectiveFrom])
+  @@map("dr_contracts")
+}
+
+/// Fee schedule: share by service line, overriding the contract default.
+model DoctorContractRate {
+  id          String  @id @default(uuid()) @db.Uuid
+  contractId  String  @map("contract_id") @db.Uuid
+  serviceLine String  @map("service_line")
+  sharePct    Decimal @map("share_pct") @db.Decimal(7, 6)
+
+  contract DoctorContract @relation(fields: [contractId], references: [id])
+
+  @@unique([contractId, serviceLine])
+  @@map("dr_contract_rates")
+}
+
+/// One CliniTrack invoice line with a doctor_ref. billed/collected/written_off mirror the AR sub-ledger;
+/// accrued is the doctor's share of collections posted so far; recovered is advance recovered from it.
+model DoctorFeeLine {
+  id               String              @id @default(uuid()) @db.Uuid
+  companyId        String              @map("company_id") @db.Uuid
+  facilityId       String              @map("facility_id") @db.Uuid
+  doctorId         String?             @map("doctor_id") @db.Uuid
+  doctorRef        String              @map("doctor_ref")
+  contractId       String?             @map("contract_id") @db.Uuid
+  arLineId         String              @unique @map("ar_line_id") @db.Uuid
+  invoiceId        String              @map("invoice_id") @db.Uuid
+  invoiceNumber    String              @map("invoice_number")
+  serviceLine      String              @map("service_line")
+  invoiceDate      DateTime            @map("invoice_date") @db.Date
+  sharePct         Decimal             @default(0) @map("share_pct") @db.Decimal(7, 6)
+  advancePct       Decimal             @default(0) @map("advance_pct") @db.Decimal(7, 6)
+  gross            Decimal             @db.Decimal(20, 4)
+  billed           Decimal             @db.Decimal(20, 4)
+  collected        Decimal             @default(0) @db.Decimal(20, 4)
+  writtenOff       Decimal             @default(0) @map("written_off") @db.Decimal(20, 4)
+  accrued          Decimal             @default(0) @db.Decimal(20, 4)
+  advanceAllocated Decimal             @default(0) @map("advance_allocated") @db.Decimal(20, 4)
+  recovered        Decimal             @default(0) @db.Decimal(20, 4)
+  /// Accrued amount at the last advance allocation: advances are recovered from the first collections after it.
+  recoveryBase     Decimal             @default(0) @map("recovery_base") @db.Decimal(20, 4)
+  status           DoctorFeeLineStatus @default(OPEN)
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  doctor      Doctor?                   @relation(fields: [doctorId], references: [id])
+  allocations DoctorAdvanceAllocation[]
+  movements   DoctorFundMovement[]
+
+  @@index([companyId, doctorId, status])
+  @@index([companyId, status])
+  @@map("dr_fee_lines")
+}
+
+/// Pre-collection advance (ADVANCE) or guaranteed-minimum top-up (GUARANTEE). Both are hospital exposure until
+/// recovered from the doctor's share of later collections on the lines they are allocated to.
+model DoctorAdvance {
+  id          String              @id @default(uuid()) @db.Uuid
+  companyId   String              @map("company_id") @db.Uuid
+  doctorId    String              @map("doctor_id") @db.Uuid
+  kind        DoctorAdvanceKind
+  periodCode  String?             @map("period_code")
+  amount      Decimal             @db.Decimal(20, 4)
+  withholding Decimal             @default(0) @db.Decimal(20, 4)
+  /// GUARANTEE only: the period's accrued total at top-up; later accruals on the period's lines recover the top-up.
+  baseAccrued Decimal             @default(0) @map("base_accrued") @db.Decimal(20, 4)
+  /// GUARANTEE only (ADVANCE recovery is tracked per fee line).
+  recovered   Decimal             @default(0) @db.Decimal(20, 4)
+  /// GUARANTEE only: unrecovered top-up released to expense once every line of the period is closed.
+  released    Decimal             @default(0) @db.Decimal(20, 4)
+  status      DoctorAdvanceStatus @default(DRAFT)
+  reference   String?
+  reason      String?
+  runId       String?             @map("run_id") @db.Uuid
+  journalId   String?             @map("journal_id") @db.Uuid
+  createdBy   String              @map("created_by") @db.Uuid
+  approvedBy  String?             @map("approved_by") @db.Uuid
+  approvedAt  DateTime?           @map("approved_at") @db.Timestamptz(6)
+  paidAt      DateTime?           @map("paid_at") @db.Timestamptz(6)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  doctor      Doctor                    @relation(fields: [doctorId], references: [id])
+  allocations DoctorAdvanceAllocation[]
+
+  @@index([companyId, doctorId, status])
+  @@map("dr_advances")
+}
+
+model DoctorAdvanceAllocation {
+  id         String    @id @default(uuid()) @db.Uuid
+  advanceId  String    @map("advance_id") @db.Uuid
+  feeLineId  String    @map("fee_line_id") @db.Uuid
+  amount     Decimal   @db.Decimal(20, 4)
+  /// Released when the advance is cancelled or the fee line is reversed.
+  releasedAt DateTime? @map("released_at") @db.Timestamptz(6)
+
+  advance DoctorAdvance @relation(fields: [advanceId], references: [id])
+  feeLine DoctorFeeLine @relation(fields: [feeLineId], references: [id])
+
+  @@index([feeLineId])
+  @@index([advanceId])
+  @@map("dr_advance_allocations")
+}
+
+/// Every change to a doctor's fund balance (payable): + accrual, + top-up, - recovery, - disbursement. Statement source.
+model DoctorFundMovement {
+  id        String             @id @default(uuid()) @db.Uuid
+  companyId String             @map("company_id") @db.Uuid
+  doctorId  String             @map("doctor_id") @db.Uuid
+  feeLineId String?            @map("fee_line_id") @db.Uuid
+  kind      DoctorMovementKind
+  /// Signed effect on the fund balance.
+  amount    Decimal            @db.Decimal(20, 4)
+  syncId    String?            @map("sync_id") @db.Uuid
+  sourceId  String?            @map("source_id") @db.Uuid
+  journalId String             @map("journal_id") @db.Uuid
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  feeLine DoctorFeeLine? @relation(fields: [feeLineId], references: [id])
+
+  @@index([companyId, doctorId, createdAt])
+  @@map("dr_fund_movements")
+}
+
+/// A pass over the AR sub-ledger that creates new fee lines and posts entitlement / recovery deltas.
+model DoctorFeeSync {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  linesCreated Int      @map("lines_created")
+  linesChanged Int      @map("lines_changed")
+  accrued      Decimal  @db.Decimal(20, 4)
+  recovered    Decimal  @db.Decimal(20, 4)
+  journalId    String?  @map("journal_id") @db.Uuid
+  createdBy    String   @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([companyId, createdAt])
+  @@map("dr_fee_syncs")
+}
+
+model DoctorSettlementRun {
+  id         String          @id @default(uuid()) @db.Uuid
+  companyId  String          @map("company_id") @db.Uuid
+  runNo      String          @map("run_no")
+  periodCode String          @map("period_code")
+  payDate    DateTime        @map("pay_date") @db.Date
+  status     DoctorRunStatus @default(DRAFT)
+  createdBy  String          @map("created_by") @db.Uuid
+  approvedBy String?         @map("approved_by") @db.Uuid
+  approvedAt DateTime?       @map("approved_at") @db.Timestamptz(6)
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lines DoctorSettlementLine[]
+
+  @@unique([companyId, runNo])
+  @@map("dr_settlement_runs")
+}
+
+model DoctorSettlementLine {
+  id               String          @id @default(uuid()) @db.Uuid
+  runId            String          @map("run_id") @db.Uuid
+  doctorId         String          @map("doctor_id") @db.Uuid
+  /// Fund balance when the run was prepared.
+  balance          Decimal         @db.Decimal(20, 4)
+  /// Guaranteed-minimum top-up for the period (posted on approval).
+  topUp            Decimal         @default(0) @map("top_up") @db.Decimal(20, 4)
+  /// Part of the top-up covered by the period's uncollected doctor share (recoverable from later collections).
+  topUpRecoverable Decimal         @default(0) @map("top_up_recoverable") @db.Decimal(20, 4)
+  guaranteeUnits   Int             @default(0) @map("guarantee_units")
+  gross            Decimal         @db.Decimal(20, 4)
+  withholding      Decimal         @db.Decimal(20, 4)
+  net              Decimal         @db.Decimal(20, 4)
+  status           DoctorPayStatus @default(PENDING)
+  reference        String?
+  failureReason    String?         @map("failure_reason")
+  journalId        String?         @map("journal_id") @db.Uuid
+
+  run DoctorSettlementRun @relation(fields: [runId], references: [id])
+
+  @@unique([runId, doctorId])
+  @@map("dr_settlement_lines")
+}

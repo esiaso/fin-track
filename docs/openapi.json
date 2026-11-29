@@ -767,6 +767,916 @@
         ]
       }
     },
+    "/api/v1/doctors/summary": {
+      "get": {
+        "operationId": "DoctorsController_summary",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Earned, payable, eligible, disbursed and exposure totals",
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/positions": {
+      "get": {
+        "operationId": "DoctorsController_positions",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Per-doctor position: earned, payable, eligible, disbursed, exposure",
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/reconciliation": {
+      "get": {
+        "operationId": "DoctorsController_reconciliation",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Doctor fund (2200) and doctor advances (1310): GL vs sub-ledger",
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/fee-lines": {
+      "get": {
+        "operationId": "DoctorsController_feeLines",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "doctorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "OPEN",
+                "CLOSED",
+                "REVERSED",
+                "UNCONTRACTED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/syncs": {
+      "get": {
+        "operationId": "DoctorsController_syncs",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/sync": {
+      "post": {
+        "operationId": "DoctorsController_sync",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Pull new fee lines from receivables and post entitlement / recovery changes (also runs hourly)",
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/advances": {
+      "get": {
+        "operationId": "DoctorsController_listAdvances",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "doctorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "ADVANCE",
+                "GUARANTEE"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      },
+      "post": {
+        "operationId": "DoctorsController_createAdvance",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Request a pre-collection advance (within the approved limit and line capacity)",
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/advances/{id}/approve": {
+      "post": {
+        "operationId": "DoctorsController_approveAdvance",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/advances/{id}/pay": {
+      "post": {
+        "operationId": "DoctorsController_payAdvance",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayAdvanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/advances/{id}/cancel": {
+      "post": {
+        "operationId": "DoctorsController_cancelAdvance",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/settlement-runs": {
+      "get": {
+        "operationId": "DoctorsController_listRuns",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      },
+      "post": {
+        "operationId": "DoctorsController_createRun",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Prepare a settlement run from current fund balances and guarantee top-ups",
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/settlement-runs/{id}": {
+      "get": {
+        "operationId": "DoctorsController_getRun",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/settlement-runs/{id}/approve": {
+      "post": {
+        "operationId": "DoctorsController_approveRun",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/settlement-runs/{id}/cancel": {
+      "post": {
+        "operationId": "DoctorsController_cancelRun",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/settlement-runs/{id}/results": {
+      "post": {
+        "operationId": "DoctorsController_results",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementResultsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record bank results per doctor (paid, failed, or returned)",
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/contracts": {
+      "post": {
+        "operationId": "DoctorsController_createContract",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Draft an effective-dated contract (one of the five fee models)",
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/contracts/{id}/approve": {
+      "post": {
+        "operationId": "DoctorsController_approveContract",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/contracts/{id}/end": {
+      "post": {
+        "operationId": "DoctorsController_endContract",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndContractDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/contracts/{id}/cancel": {
+      "post": {
+        "operationId": "DoctorsController_cancelContract",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors": {
+      "get": {
+        "operationId": "DoctorsController_list",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      },
+      "post": {
+        "operationId": "DoctorsController_upsert",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DoctorDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create or update a doctor (by CliniTrack doctor_ref)",
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/{id}": {
+      "get": {
+        "operationId": "DoctorsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/{id}/eligibility": {
+      "get": {
+        "operationId": "DoctorsController_eligibility",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Advance eligibility: line capacity, limit and outstanding exposure",
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/{id}/statement": {
+      "get": {
+        "operationId": "DoctorsController_statement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/{id}/advance-limit": {
+      "post": {
+        "operationId": "DoctorsController_advanceLimit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvanceLimitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve the maximum outstanding advance for a doctor",
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/api/v1/doctors/{id}/payee/reveal": {
+      "post": {
+        "operationId": "DoctorsController_reveal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "HealthController_live",
@@ -3776,6 +4686,291 @@
           "reason"
         ]
       },
+      "SyncDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "journalDate": {
+            "type": "string",
+            "example": "2026-11-30"
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
+      "AdvanceDto": {
+        "type": "object",
+        "properties": {
+          "doctorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string",
+            "example": "20000.00"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "doctorId",
+          "amount",
+          "reason"
+        ]
+      },
+      "PayAdvanceDto": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "Bank / M-PESA reference"
+          },
+          "valueDate": {
+            "type": "string",
+            "example": "2026-11-28"
+          }
+        },
+        "required": [
+          "reference"
+        ]
+      },
+      "ReasonDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "SettlementRunDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodCode": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "payDate": {
+            "type": "string",
+            "example": "2026-11-30"
+          }
+        },
+        "required": [
+          "companyId",
+          "periodCode",
+          "payDate"
+        ]
+      },
+      "SettlementResultDto": {
+        "type": "object",
+        "properties": {
+          "doctorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PAID",
+              "FAILED"
+            ]
+          },
+          "reference": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "doctorId",
+          "status"
+        ]
+      },
+      "SettlementResultsDto": {
+        "type": "object",
+        "properties": {
+          "valueDate": {
+            "type": "string",
+            "example": "2026-11-30"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementResultDto"
+            }
+          }
+        },
+        "required": [
+          "results"
+        ]
+      },
+      "ContractRateDto": {
+        "type": "object",
+        "properties": {
+          "serviceLine": {
+            "type": "string",
+            "example": "LAB"
+          },
+          "sharePct": {
+            "type": "string",
+            "example": "0.4"
+          }
+        },
+        "required": [
+          "serviceLine",
+          "sharePct"
+        ]
+      },
+      "ContractDto": {
+        "type": "object",
+        "properties": {
+          "doctorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "model": {
+            "type": "string",
+            "enum": [
+              "RETENTION_ADVANCE",
+              "FULL_COLLECTED",
+              "REVENUE_SHARE",
+              "GUARANTEED_MINIMUM",
+              "HYBRID_ADVANCE"
+            ],
+            "description": "Default REVENUE_SHARE"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-01-01"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "example": "2026-12-31"
+          },
+          "sharePct": {
+            "type": "string",
+            "example": "0.7"
+          },
+          "retentionPct": {
+            "type": "string",
+            "example": "0.3"
+          },
+          "advancePct": {
+            "type": "string",
+            "example": "0.5"
+          },
+          "guaranteeUnit": {
+            "type": "string",
+            "enum": [
+              "SESSION",
+              "PROCEDURE"
+            ]
+          },
+          "guaranteeRate": {
+            "type": "string",
+            "example": "5000.00"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractRateDto"
+            }
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "doctorId",
+          "model",
+          "effectiveFrom"
+        ]
+      },
+      "EndContractDto": {
+        "type": "object",
+        "properties": {
+          "effectiveTo": {
+            "type": "string",
+            "example": "2026-12-31"
+          }
+        },
+        "required": [
+          "effectiveTo"
+        ]
+      },
+      "DoctorDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "description": "CliniTrack doctor_ref",
+            "example": "DR-0042"
+          },
+          "name": {
+            "type": "string"
+          },
+          "specialty": {
+            "type": "string"
+          },
+          "withholdingRate": {
+            "type": "string",
+            "example": "0.05",
+            "description": "Withholding tax on professional fees"
+          },
+          "payeeMethod": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "MPESA"
+            ]
+          },
+          "payeeAccount": {
+            "type": "string",
+            "description": "Bank account or M-PESA number; stored encrypted"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "companyId",
+          "code",
+          "name"
+        ]
+      },
+      "AdvanceLimitDto": {
+        "type": "object",
+        "properties": {
+          "advanceLimit": {
+            "type": "string",
+            "example": "100000.00",
+            "description": "Maximum outstanding pre-collection advances (hospital exposure)"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "advanceLimit",
+          "reason"
+        ]
+      },
       "ControlDto": {
         "type": "object",
         "properties": {
@@ -4097,17 +5292,6 @@
         },
         "required": [
           "allocations"
-        ]
-      },
-      "ReasonDto": {
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "reason"
         ]
       },
       "ActivityDto": {
