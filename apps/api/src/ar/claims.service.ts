@@ -72,10 +72,13 @@ export class ClaimsService {
       planned.push({ itemId: item.id, amount: d(l.amount) });
     }
     const claimed = sumDec(planned, (x) => x.amount);
+    // KPI attribution: the submitting officer, matched by work e-mail to a FinTrack user (kept as given if unmatched).
+    const ref = p.submitted_by?.trim().toLowerCase() ?? null;
+    const officer = ref ? await tx.user.findFirst({ where: { email: { equals: ref, mode: 'insensitive' } }, select: { id: true } }) : null;
 
     if (!claim) {
       claim = await tx.claim.create({
-        data: { companyId: f.companyId, payerId: payer.id, invoiceId: inv.id, claimNumber: p.claim_number, status: 'SUBMITTED', submittedDate: new Date(p.submitted_date), claimedAmount: s4(claimed), sourceVersion: ev.sourceVersion, lines: { create: planned.map((x) => ({ itemId: x.itemId, claimedAmount: s4(x.amount) })) } },
+        data: { companyId: f.companyId, payerId: payer.id, invoiceId: inv.id, claimNumber: p.claim_number, status: 'SUBMITTED', submittedDate: new Date(p.submitted_date), firstSubmittedDate: new Date(p.submitted_date), submittedBy: officer?.id ?? null, submittedByRef: ref, lineCount: planned.length, claimedAmount: s4(claimed), sourceVersion: ev.sourceVersion, lines: { create: planned.map((x) => ({ itemId: x.itemId, claimedAmount: s4(x.amount) })) } },
         include: { lines: true },
       });
     } else {
@@ -88,7 +91,12 @@ export class ClaimsService {
           create: { claimId: claim.id, itemId: x.itemId, claimedAmount: s4(x.amount) },
         });
       }
-      claim = await tx.claim.update({ where: { id: claim.id }, data: { status: 'RESUBMITTED', submittedDate: new Date(p.submitted_date), claimedAmount: s4(claimed), approvedAmount: '0', rejectedAmount: '0', adjudicatedAt: null, sourceVersion: ev.sourceVersion }, include: { lines: true } });
+      claim = await tx.claim.update({ where: { id: claim.id }, data: {
+          status: 'RESUBMITTED', submittedDate: new Date(p.submitted_date), claimedAmount: s4(claimed), approvedAmount: '0', rejectedAmount: '0', adjudicatedAt: null, sourceVersion: ev.sourceVersion,
+          resubmitCount: { increment: 1 }, lineCount: planned.length,
+          // Resubmitting a rejected claim deals with the rejection (for the rejection-resolution KPI).
+          rejectionResolvedAt: claim.rejectedAt && !claim.rejectionResolvedAt ? new Date(p.submitted_date) : undefined,
+        }, include: { lines: true } });
     }
     await this.audit.record(tx, { action: `AR_CLAIM_${claim.status}`, entityType: 'claim', entityId: claim.id, companyId: f.companyId, data: { claimNumber: p.claim_number, claimed: s4(claimed), version: ev.sourceVersion } });
     return { traces: [{ targetType: 'CLAIM', targetId: claim.id }] };
@@ -98,7 +106,11 @@ export class ClaimsService {
     const claim = await tx.claim.findUnique({ where: { companyId_claimNumber: { companyId: f.companyId, claimNumber: p.claim_number } } });
     if (!claim) throw new Error(`Claim ${p.claim_number} not yet received; will retry`);
     this.assertTransition(claim, p.status);
-    const updated = await tx.claim.update({ where: { id: claim.id }, data: { status: p.status, lastNote: p.note ?? claim.lastNote, payerReference: p.payer_reference ?? claim.payerReference, sourceVersion: ev.sourceVersion } });
+    const updated = await tx.claim.update({ where: { id: claim.id }, data: {
+        status: p.status, lastNote: p.note ?? claim.lastNote, payerReference: p.payer_reference ?? claim.payerReference, sourceVersion: ev.sourceVersion,
+        queryCount: p.status === 'QUERIED' ? { increment: 1 } : undefined,
+        rejectionResolvedAt: p.status === 'CLOSED' && claim.rejectedAt && !claim.rejectionResolvedAt ? new Date(ev.occurredAt.toISOString().slice(0, 10)) : undefined,
+      } });
     await this.audit.record(tx, { action: `AR_CLAIM_${p.status}`, entityType: 'claim', entityId: claim.id, companyId: f.companyId, data: { from: claim.status, note: p.note } });
     return { traces: [{ targetType: 'CLAIM', targetId: updated.id }] };
   }
@@ -129,7 +141,11 @@ export class ClaimsService {
     const pending = lines.some((l) => l.status === 'PENDING');
     const status: ClaimStatus = pending ? 'PARTIALLY_APPROVED' : approved.isZero() ? 'REJECTED' : lines.every((l) => l.status === 'APPROVED') ? 'APPROVED' : 'PARTIALLY_APPROVED';
     this.assertTransition(claim, status);
-    const updated = await tx.claim.update({ where: { id: claim.id }, data: { status, approvedAmount: s4(approved), rejectedAmount: s4(rejected), adjudicatedAt: new Date(p.adjudicated_date), payerReference: p.payer_reference ?? claim.payerReference, sourceVersion: ev.sourceVersion } });
+    const updated = await tx.claim.update({ where: { id: claim.id }, data: {
+        status, approvedAmount: s4(approved), rejectedAmount: s4(rejected), adjudicatedAt: new Date(p.adjudicated_date), payerReference: p.payer_reference ?? claim.payerReference, sourceVersion: ev.sourceVersion,
+        // A new rejection (first, or after a resubmission) restarts the rejection-resolution clock.
+        ...(rejected.gt(0) && (!claim.rejectedAt || claim.rejectionResolvedAt) ? { rejectedAt: new Date(p.adjudicated_date), rejectionResolvedAt: null } : {}),
+      } });
     await this.audit.record(tx, { action: 'AR_CLAIM_ADJUDICATED', entityType: 'claim', entityId: claim.id, companyId: f.companyId, data: { status, approved: s4(approved), rejected: s4(rejected) } });
     await this.outbox.add(tx, { aggregateType: 'claim', aggregateId: claim.id, eventType: 'fintrack.claim.adjudicated', payload: { claimId: claim.id, claimNumber: claim.claimNumber, status, approved: s4(approved), rejected: s4(rejected) }, correlationId: ev.correlationId });
     return { traces: [{ targetType: 'CLAIM', targetId: updated.id }] };

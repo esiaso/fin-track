@@ -13,6 +13,7 @@ import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
+import { ExportButtons } from '@/components/export-buttons';
 import { formatAmount } from '@/lib/utils';
 
 const kfmt = (v: number) => (Math.abs(v) >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}m` : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v));
@@ -38,7 +39,7 @@ export default function DoctorsOverview() {
       <PageTitle
         title="Doctors' fees"
         crumbs={[{ label: "Doctors' fees" }]}
-        action={<Button variant="outline" disabled={sync.isPending || !enabled} onClick={() => sync.mutate()}><RefreshCw size={16} className="mr-2" />{sync.isPending ? 'Syncing…' : 'Sync collections'}</Button>}
+        action={<div className="flex flex-wrap items-center gap-2"><ExportButtons section="DOCTOR_FUND" /><Button variant="outline" disabled={sync.isPending || !enabled} onClick={() => sync.mutate()}><RefreshCw size={16} className="mr-2" />{sync.isPending ? 'Syncing…' : 'Sync collections'}</Button></div>}
       />
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:gap-7">

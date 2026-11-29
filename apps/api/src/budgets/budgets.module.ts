@@ -10,6 +10,6 @@ import { BUDGET_HANDLERS } from './supplytrack-budget.handlers';
 @Module({
   controllers: [BudgetsController],
   providers: [VoteHeadsService, BudgetsService, CommitmentsService, AllocationsService, BudgetReportsService, ...BUDGET_HANDLERS],
-  exports: [CommitmentsService, ...BUDGET_HANDLERS],
+  exports: [CommitmentsService, BudgetsService, BudgetReportsService, ...BUDGET_HANDLERS],
 })
 export class BudgetsModule {}

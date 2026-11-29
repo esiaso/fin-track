@@ -220,6 +220,26 @@ flowchart LR
 * **Concurrency.** Import, matching, bank entries and reconciliation take a per-account advisory lock (`cash:<bankAccountId>`); transfers and refunds lock their own rows and the receipt `FOR UPDATE`.
 * **Reports**: `GET /cash/position` (book vs latest statement per account, reconciled-to date, open items) and `GET /cash/exceptions` (the exception queue).
 
+## KPIs, reporting packs & cash forecast (Increment 8)
+
+```mermaid
+flowchart LR
+  CAT[KPI catalogue<br/>@fintrack/shared] --> TS[target set<br/>DRAFT then APPROVED by second person]
+  TS --> GEN[generate scorecards<br/>team + per officer]
+  AR[(AR items, claims,<br/>remittances, activities)] --> MET[metrics<br/>payer-delay exclusion,<br/>attribution] --> GEN
+  GEN --> SC[(kpi_scorecards + lines)] -->|manual scores| REV[review] -->|publisher not preparer or subject| PUB[PUBLISHED] --> APL[appeal within 14 days<br/>decided by approver] -->|accepted: rescore| SC
+  SRC[sections registry<br/>12 sections, permission each] --> PACK[pack builder<br/>requester's access]
+  PACK --> PDF[PDF pdfkit] & XLS[Excel exceljs] --> RUN[(report_runs<br/>sha256 + outbox event)]
+  SCH[(report_schedules)] -->|worker sweep 60s<br/>FOR UPDATE SKIP LOCKED| PACK
+```
+
+* **Pure scoring.** The catalogue, scoring, rating and weight re-basing (`kpi.ts`), forecast bucketing (`forecast.ts`) and schedule time-zone arithmetic (`reports.ts`) live in `@fintrack/shared` and are unit-tested without a database.
+* **Controls in the database.** One approved target set per scope (partial unique index), one live scorecard per subject and period, one open appeal per line, and CHECKs that a published card's publisher differs from its preparer and a decided appeal's decider differs from its raiser.
+* **Packs** are assembled from the same services the screens use, so a section shows exactly what its owner could see on screen. Downloads set `X-Content-SHA256`.
+* **Schedules.** The worker claims due schedules with `FOR UPDATE SKIP LOCKED`, advances `next_run_at`, rebuilds the owner's permissions from `role_assignments`, and relies on a unique (schedule, as-of, format) index so a slot never runs twice even if two workers race.
+* **Cash forecast** (`GET /cash/forecast`) combines AR, claims, AP, payroll, statutory, doctor funds, refunds and manual items (`cb_forecast_items`) into weekly buckets with opening and closing balances and the assumptions used.
+* **Reports**: `GET /kpis/scorecards/:id` (lines with evidence, history, appeals), `GET /reports/claim-to-cash`, `POST /reports/packs/run`, `GET /reports/export`, `GET /reports/runs/:id/download`, `GET/POST/PATCH /reports/schedules`.
+
 ## Concurrency
 
 * Read Committed + explicit locks. Journal state changes `SELECT … FOR UPDATE` the journal row.
@@ -252,4 +272,4 @@ flowchart LR
 5. **Doctors' fees** (delivered in Increment 5): effective-dated contracts, five fee models, collection-backed entitlements, advances within approved limits, guaranteed minimums, settlement runs with WHT, fund statements, exposure and reconciliation.
 6. **Budgets & vote heads** (delivered in Increment 6): vote heads mapped to GL accounts, maker-checker budgets and revisions, requisition and PO commitments relieved on GRN or invoice, allocations of verified receipts, budget vs commitment vs actual with drill-down.
 7. **Cash/bank & reconciliation** (delivered in Increment 7): bank/M-PESA/cash register, CSV, M-PESA and MT940 statement import, rule-based and manual matching, bank entries and transfers with maker-checker, reconciliation statements with sign-off, refunds of unapplied cash, cash position and exception queue.
-8. **KPIs & scorecards**, **reporting packs** (PDF/Excel, schedules), cash forecasting, full UI.
+8. **KPIs, reporting packs & cash forecast** (delivered in Increment 8): KPI scorecards for debt and claims managers and officers with approved targets, payer-delay exclusion, attribution, review, publish and appeals; PDF/Excel management packs and schedules; 13-week cash forecast; claim-to-cash funnel; full UI.

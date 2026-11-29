@@ -13,6 +13,7 @@ import { PrismaService } from './prisma/prisma.service';
 import { assertPiiKey } from './common/pii';
 import { DoctorEntitlementsService } from './doctors/entitlements.service';
 import { SYSTEM_ACTOR_ID } from './common/system-actor';
+import { PacksService } from './reports/packs.service';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
@@ -20,7 +21,7 @@ class WorkerExtras {}
 /**
  * Background worker: consumes the inbox queue, sweeps stuck/retry-due inbox rows, relays the outbox and
  * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page,
- * and syncs doctor fee entitlements from matched collections (hourly).
+ * syncs doctor fee entitlements from matched collections (hourly) and produces scheduled management packs (every minute).
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
 async function main() {
@@ -81,7 +82,23 @@ async function main() {
     }
   }, Number(process.env.DOCTOR_FEE_SYNC_INTERVAL_MS ?? 3_600_000));
 
+  // Scheduled management packs: each due slot is claimed once (SKIP LOCKED + a unique slot per format).
+  const packs = app.get(PacksService);
+  let packsBusy = false;
+  const packSweep = setInterval(async () => {
+    if (packsBusy) return;
+    packsBusy = true;
+    try {
+      for (const r of await packs.runDueSchedules()) if (r.error) log.warn(`report schedule ${r.scheduleId}: ${r.error}`);
+    } catch (err) {
+      log.error(err);
+    } finally {
+      packsBusy = false;
+    }
+  }, Number(process.env.REPORT_SWEEP_INTERVAL_MS ?? 60_000));
+
   const stop = async () => {
+    clearInterval(packSweep);
     clearInterval(sweep);
     clearInterval(promiseSweep);
     clearInterval(doctorSweep);

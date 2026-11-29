@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, BookOpenText, FileWarning, Wallet, Clock3, FilePlus2, Scale, CalendarClock, Inbox, ShieldCheck, Settings,
-  Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, FileSpreadsheet, ArrowLeftRight, BadgeCheck, Repeat, Undo2, Building, type LucideIcon,
+  Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, FileSpreadsheet, ArrowLeftRight, BadgeCheck, Repeat, Undo2, Building, TrendingUp, SlidersHorizontal, Gavel, Briefcase, FileBarChart, Filter, AlarmClock, type LucideIcon,
 } from 'lucide-react';
 
 export interface NavItem { title: string; href: string; icon: LucideIcon; soon?: boolean }
@@ -72,6 +72,7 @@ export const NAV: NavGroup[] = [
     label: 'Cash & bank',
     items: [
       { title: 'Cash position', href: '/cash', icon: Landmark },
+      { title: 'Cash forecast', href: '/cash/forecast', icon: TrendingUp },
       { title: 'Bank statements', href: '/cash/statements', icon: FileSpreadsheet },
       { title: 'Reconcile', href: '/cash/reconcile', icon: ArrowLeftRight },
       { title: 'Reconciliations', href: '/cash/reconciliations', icon: BadgeCheck },
@@ -81,9 +82,20 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    label: 'Sub-ledgers',
+    label: 'Performance',
     items: [
-      { title: 'KPI scorecards', href: '#', icon: Target, soon: true },
+      { title: 'KPI scorecards', href: '/kpis', icon: Target },
+      { title: 'Targets & weights', href: '/kpis/targets', icon: SlidersHorizontal },
+      { title: 'Appeals', href: '/kpis/appeals', icon: Gavel },
+      { title: 'Officer portfolios', href: '/kpis/portfolios', icon: Briefcase },
+    ],
+  },
+  {
+    label: 'Reporting',
+    items: [
+      { title: 'Reports & packs', href: '/reports', icon: FileBarChart },
+      { title: 'Claim-to-cash', href: '/reports/claim-to-cash', icon: Filter },
+      { title: 'Scheduled packs', href: '/reports/schedules', icon: AlarmClock },
     ],
   },
   {

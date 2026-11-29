@@ -11,6 +11,6 @@ import { DoctorReportsService } from './reports.service';
   imports: [LedgerModule],
   controllers: [DoctorsController],
   providers: [DoctorsService, DoctorEntitlementsService, DoctorAdvancesService, DoctorSettlementsService, DoctorReportsService],
-  exports: [DoctorEntitlementsService],
+  exports: [DoctorEntitlementsService, DoctorReportsService],
 })
 export class DoctorsModule {}

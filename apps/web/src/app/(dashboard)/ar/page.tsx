@@ -13,6 +13,7 @@ import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
+import { ExportButtons } from '@/components/export-buttons';
 import { formatAmount } from '@/lib/utils';
 
 const BUCKET_COLORS = ['#22AD5C', '#BE185D', '#0B65B9', '#F59E0B', '#F2994A', '#F23030'];
@@ -35,7 +36,7 @@ export default function ReceivablesOverview() {
 
   return (
     <>
-      <PageTitle title="Receivables overview" crumbs={[{ label: 'Receivables & claims' }]} action={<input type="date" className="input w-auto" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />} />
+      <PageTitle title="Receivables overview" crumbs={[{ label: 'Receivables & claims' }]} action={<div className="flex flex-wrap items-center gap-2"><input type="date" className="input w-auto" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" /><ExportButtons section="AR_AGEING" params={{ asOf }} /></div>} />
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:gap-7">
         <Stat icon={Wallet} tone="#BE185D" label="Open receivables" value={s ? formatAmount(s.totalOpen, cur) : '—'} hint="payers + patients" />

@@ -173,6 +173,9 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     payrollAccountant: await mk('payroll@demo.fintrack.local', 'Kevin Payroll Accountant', 'PAYROLL_ACCOUNTANT'),
     feesAccountant: await mk('doctor.fees@demo.fintrack.local', 'Lucy Doctor Fees Accountant', 'ACCOUNTANT'),
     ksmAccountant: await mk('ksm.accountant@demo.fintrack.local', 'Esther KSM Accountant', 'ACCOUNTANT', ksm.id),
+    claimsManager: await mk('claims.manager@demo.fintrack.local', 'Mary Claims Manager', 'CLAIMS_MANAGER'),
+    debtOfficer: await mk('debt.officer@demo.fintrack.local', 'Nelson Debt Officer', 'DEBT_OFFICER'),
+    debtOfficer2: await mk('collections@demo.fintrack.local', 'Olive Debt Officer', 'DEBT_OFFICER'),
   };
 
   return { company, facilities: { nbo, ksm }, accounts, payers, creditors, periods, users };
