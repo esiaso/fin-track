@@ -9,6 +9,7 @@ import { EventHandler, HandlerResult, NonRetryableError } from '../integration/h
 import { ApService } from './ap.service';
 import { addDays, dec, s4 } from './ap-common';
 import { normalizeInvoiceNumber } from './matching';
+import { CommitmentsService } from '../budgets/commitments.service';
 
 function parse<T extends z.ZodTypeAny>(schema: T, ev: InboxEvent): z.infer<T> {
   const r = schema.safeParse(ev.payload);
@@ -47,6 +48,7 @@ export class SupplierApprovedHandler implements EventHandler {
 @Injectable()
 export class PurchaseOrderApprovedHandler implements EventHandler {
   readonly eventType = 'supplytrack.po.approved';
+  constructor(private readonly commitments: CommitmentsService) {}
 
   async handle(tx: Tx, ev: InboxEvent): Promise<HandlerResult> {
     const p = parse(PurchaseOrderApprovedPayload, ev);
@@ -57,12 +59,12 @@ export class PurchaseOrderApprovedHandler implements EventHandler {
     let po = await tx.purchaseOrder.findUnique({ where: { companyId_sourceId: { companyId: f.companyId, sourceId: ev.sourceEntityId } }, include: { lines: true } });
     if (!po) {
       po = await tx.purchaseOrder.create({
-        data: { companyId: f.companyId, facilityId: f.id, supplierId: supplier.id, poNumber: p.po_number, sourceId: ev.sourceEntityId, currency: p.currency, orderDate: new Date(p.order_date), sourceVersion: ev.sourceVersion },
+        data: { companyId: f.companyId, facilityId: f.id, supplierId: supplier.id, poNumber: p.po_number, sourceId: ev.sourceEntityId, currency: p.currency, orderDate: new Date(p.order_date), status: p.status, requisitionRef: p.requisition_ref ?? null, sourceVersion: ev.sourceVersion },
         include: { lines: true },
       });
     } else {
       await tx.$queryRaw`SELECT id FROM purchase_order_lines WHERE po_id = ${po.id}::uuid ORDER BY id FOR UPDATE`;
-      await tx.purchaseOrder.update({ where: { id: po.id }, data: { currency: p.currency, sourceVersion: ev.sourceVersion } });
+      await tx.purchaseOrder.update({ where: { id: po.id }, data: { currency: p.currency, status: p.status, requisitionRef: p.requisition_ref ?? po.requisitionRef, sourceVersion: ev.sourceVersion } });
     }
     const existing = new Map(po.lines.map((l) => [l.lineRef, l]));
     for (const l of p.lines) {
@@ -80,6 +82,7 @@ export class PurchaseOrderApprovedHandler implements EventHandler {
       if (dec(gone.qtyReceived).gt(0) || dec(gone.qtyInvoiced).gt(0)) throw new NonRetryableError(`PO line ${gone.lineRef} has activity and cannot be removed`);
     }
     if (existing.size) await tx.purchaseOrderLine.deleteMany({ where: { id: { in: [...existing.values()].map((x) => x.id) } } });
+    await this.commitments.refreshPo(tx, po.id, `PO ${p.po_number} v${ev.sourceVersion} ${p.status}`);
     return { traces: [{ targetType: 'PURCHASE_ORDER', targetId: po.id }] };
   }
 }
@@ -92,6 +95,7 @@ function Decimal_max(a: ReturnType<typeof d>, b: ReturnType<typeof d>) {
 @Injectable()
 export class GoodsReceivedHandler implements EventHandler {
   readonly eventType = 'supplytrack.grn.accepted';
+  constructor(private readonly commitments: CommitmentsService) {}
 
   async handle(tx: Tx, ev: InboxEvent): Promise<HandlerResult> {
     const p = parse(GoodsReceivedPayload, ev);
@@ -108,6 +112,7 @@ export class GoodsReceivedHandler implements EventHandler {
       await tx.goodsReceiptLine.create({ data: { receiptId: grn.id, poLineId: pol.id, qtyAccepted: l.qty_accepted } });
       await tx.purchaseOrderLine.update({ where: { id: pol.id }, data: { qtyReceived: { increment: l.qty_accepted } } });
     }
+    await this.commitments.refreshPo(tx, po.id, `${p.kind === 'SERVICE' ? 'Service acceptance' : 'GRN'} ${p.grn_number}`);
     return { traces: [{ targetType: 'GOODS_RECEIPT', targetId: grn.id }] };
   }
 }

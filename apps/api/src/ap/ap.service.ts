@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ApInvoice, ApInvoiceLine, MatchException, Prisma } from '@prisma/client';
 import { d, Decimal, Permission } from '@fintrack/shared';
 import { PrismaService, Tx } from '../prisma/prisma.service';
+import { CommitmentsService } from '../budgets/commitments.service';
 import { AuditService } from '../audit/audit.service';
 import { OutboxService } from '../outbox/outbox.service';
 import { JournalsService, LineInput } from '../ledger/journals.service';
@@ -27,6 +28,7 @@ export class ApService {
     private readonly journals: JournalsService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly commitments: CommitmentsService,
   ) {}
 
   async tolerances(tx: Tx, companyId: string): Promise<Tolerances & { autoPostMatched: boolean }> {
@@ -147,6 +149,13 @@ export class ApService {
     await this.audit.record(tx, { actorId, action: 'AP_INVOICE_POSTED', entityType: 'ap_invoice', entityId: invoiceId, companyId: inv.companyId, data: { journalId, total: inv.total.toString() } });
     await this.outbox.add(tx, { aggregateType: 'ap_invoice', aggregateId: invoiceId, eventType: 'fintrack.ap_invoice.posted', payload: { invoiceId, sourceEntityId: inv.sourceEntityId, journalId } });
     if (inv.kind === 'CREDIT_NOTE' && inv.creditForId) await this.applyCreditNote(tx, invoiceId, actorId);
+    // Budget: posted invoice relieves the PO commitment (services) and clears received-not-invoiced (goods).
+    const poIds = new Set<string>(inv.poId ? [inv.poId] : []);
+    if (inv.creditForId) {
+      const orig = await tx.apInvoice.findUnique({ where: { id: inv.creditForId } });
+      if (orig?.poId) poIds.add(orig.poId);
+    }
+    for (const poId of poIds) await this.commitments.refreshPo(tx, poId, `AP ${inv.kind === 'CREDIT_NOTE' ? 'credit note' : 'invoice'} ${inv.invoiceNumber}`, actorId);
     return this.load(tx, invoiceId);
   }
 

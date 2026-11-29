@@ -1677,6 +1677,1084 @@
         ]
       }
     },
+    "/api/v1/budgets/vote-heads": {
+      "get": {
+        "operationId": "BudgetsController_listVoteHeads",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      },
+      "post": {
+        "operationId": "BudgetsController_upsertVoteHead",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoteHeadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create or update a vote head (by code)",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/vote-heads/{id}/accounts": {
+      "post": {
+        "operationId": "BudgetsController_mapAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MapAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Map a GL expense/asset account to the vote head (actuals and commitments follow the map)",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/vote-head-accounts/{id}": {
+      "delete": {
+        "operationId": "BudgetsController_unmapAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets": {
+      "get": {
+        "operationId": "BudgetsController_list",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      },
+      "post": {
+        "operationId": "BudgetsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Prepare a budget (appropriation per vote head) for a fiscal year",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/funds-check": {
+      "post": {
+        "operationId": "BudgetsController_fundsCheck",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundsCheckDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Available budget for a proposed spend (by vote head or expense code)",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/commitments": {
+      "get": {
+        "operationId": "BudgetsController_listCommitments",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "voteHeadId",
+            "required": false,
+            "in": "query",
+            "description": "A vote head id, or UNASSIGNED",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "OPEN",
+                "CLOSED",
+                "CONVERTED",
+                "CANCELLED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "REQUISITION",
+                "PO_LINE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "exceptions",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/commitments/rebuild": {
+      "post": {
+        "operationId": "BudgetsController_rebuild",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recompute commitments for every PO of the company (go-live backfill; idempotent)",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/commitments/{id}": {
+      "get": {
+        "operationId": "BudgetsController_getCommitment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/commitments/{id}/release": {
+      "post": {
+        "operationId": "BudgetsController_release",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Release part of an open commitment that will not be spent",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/commitments/{id}/acknowledge": {
+      "post": {
+        "operationId": "BudgetsController_acknowledge",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Checker acknowledges a budget exception (over budget, unmapped, no budget, foreign currency)",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/allocation-rules": {
+      "get": {
+        "operationId": "BudgetsController_listRules",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      },
+      "post": {
+        "operationId": "BudgetsController_createRule",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Percentage, fixed or priority rule; payer and/or service line make it restricted",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/allocation-rules/{id}/deactivate": {
+      "post": {
+        "operationId": "BudgetsController_deactivateRule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/allocation-runs": {
+      "get": {
+        "operationId": "BudgetsController_listRuns",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      },
+      "post": {
+        "operationId": "BudgetsController_prepareRun",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Prepare a run over receipts matched to invoices since the last run (memo only, no journal)",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/allocation-runs/{id}": {
+      "get": {
+        "operationId": "BudgetsController_getRun",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/allocation-runs/{id}/manual-lines": {
+      "post": {
+        "operationId": "BudgetsController_addManual",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualLineDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Assign part of the unallocated remainder to a vote head",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/allocation-runs/{id}/manual-lines/{lineId}": {
+      "delete": {
+        "operationId": "BudgetsController_removeManual",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/allocation-runs/{id}/approve": {
+      "post": {
+        "operationId": "BudgetsController_approveRun",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/allocation-runs/{id}/cancel": {
+      "post": {
+        "operationId": "BudgetsController_cancelRun",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/revisions/{id}/approve": {
+      "post": {
+        "operationId": "BudgetsController_approveRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/revisions/{id}/reject": {
+      "post": {
+        "operationId": "BudgetsController_rejectRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/{id}": {
+      "get": {
+        "operationId": "BudgetsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/{id}/lines": {
+      "put": {
+        "operationId": "BudgetsController_replaceLines",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetLinesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace the appropriations of a draft budget",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/{id}/approve": {
+      "post": {
+        "operationId": "BudgetsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve a draft budget (preparer cannot approve; BUDGET approval limit applies)",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/{id}/cancel": {
+      "post": {
+        "operationId": "BudgetsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/{id}/close": {
+      "post": {
+        "operationId": "BudgetsController_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/{id}/revisions": {
+      "post": {
+        "operationId": "BudgetsController_createRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose a supplementary, virement (nets to zero) or reduction",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/{id}/position": {
+      "get": {
+        "operationId": "BudgetsController_position",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Budget vs commitment vs actual per vote head, with allocations and bank cash shown separately",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
+    "/api/v1/budgets/{id}/vote-heads/{voteHeadId}": {
+      "get": {
+        "operationId": "BudgetsController_drill",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "voteHeadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Drill-down: appropriation history, commitments, GL actuals and allocations for one vote head",
+        "tags": [
+          "budgets"
+        ]
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "HealthController_live",
@@ -4971,6 +6049,350 @@
           "reason"
         ]
       },
+      "VoteHeadDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "VH-DRUGS"
+          },
+          "name": {
+            "type": "string",
+            "example": "Drugs and medical supplies"
+          },
+          "description": {
+            "type": "string"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "departmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "companyId",
+          "code",
+          "name"
+        ]
+      },
+      "MapAccountDto": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Expense or asset (capital) GL account"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Facility-specific mapping (wins over the company-wide one)"
+          }
+        },
+        "required": [
+          "accountId"
+        ]
+      },
+      "BudgetLineDto": {
+        "type": "object",
+        "properties": {
+          "voteHeadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string",
+            "example": "12000000.00"
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "voteHeadId",
+          "amount"
+        ]
+      },
+      "BudgetDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fiscalYear": {
+            "type": "number",
+            "example": 2026
+          },
+          "name": {
+            "type": "string",
+            "example": "FY2026 operating and capital budget"
+          },
+          "startDate": {
+            "type": "string",
+            "example": "2026-01-01"
+          },
+          "endDate": {
+            "type": "string",
+            "example": "2026-12-31"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetLineDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "fiscalYear",
+          "name",
+          "lines"
+        ]
+      },
+      "FundsCheckDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "voteHeadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expenseKey": {
+            "type": "string",
+            "example": "AP_EXPENSE:MEDICAL_SUPPLIES"
+          },
+          "amount": {
+            "type": "string",
+            "example": "250000.00"
+          },
+          "date": {
+            "type": "string",
+            "example": "2026-11-30"
+          }
+        },
+        "required": [
+          "companyId",
+          "amount"
+        ]
+      },
+      "CompanyDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
+      "ReleaseDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "example": "15000.00"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "reason"
+        ]
+      },
+      "NoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "RuleDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "voteHeadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Drugs: 30% of collections"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "PERCENTAGE",
+              "FIXED",
+              "PRIORITY"
+            ]
+          },
+          "priority": {
+            "type": "number",
+            "example": 10,
+            "description": "Lower runs first within its phase"
+          },
+          "pct": {
+            "type": "string",
+            "example": "0.3",
+            "description": "PERCENTAGE"
+          },
+          "capAmount": {
+            "type": "string",
+            "example": "500000.00",
+            "description": "FIXED: amount per run; PRIORITY: optional cap per run"
+          },
+          "payerId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Payer-restricted: only receipts from this payer"
+          },
+          "serviceLine": {
+            "type": "string",
+            "example": "LAB",
+            "description": "Service-line restricted"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-01-01"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "example": "2026-12-31"
+          }
+        },
+        "required": [
+          "companyId",
+          "voteHeadId",
+          "name",
+          "method",
+          "effectiveFrom"
+        ]
+      },
+      "ManualLineDto": {
+        "type": "object",
+        "properties": {
+          "voteHeadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string",
+            "example": "12000.00"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "voteHeadId",
+          "amount",
+          "note"
+        ]
+      },
+      "BudgetLinesDto": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetLineDto"
+            }
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      },
+      "RevisionLineDto": {
+        "type": "object",
+        "properties": {
+          "voteHeadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string",
+            "example": "-250000.00",
+            "description": "Signed change to the appropriation"
+          }
+        },
+        "required": [
+          "voteHeadId",
+          "amount"
+        ]
+      },
+      "RevisionDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SUPPLEMENTARY",
+              "VIREMENT",
+              "REDUCTION"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "effectiveDate": {
+            "type": "string",
+            "example": "2026-11-30"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevisionLineDto"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "reason",
+          "effectiveDate",
+          "lines"
+        ]
+      },
       "ControlDto": {
         "type": "object",
         "properties": {
@@ -4989,17 +6411,6 @@
         "required": [
           "state",
           "reason"
-        ]
-      },
-      "NoteDto": {
-        "type": "object",
-        "properties": {
-          "note": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "note"
         ]
       },
       "RunItemDto": {

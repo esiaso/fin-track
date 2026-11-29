@@ -229,3 +229,47 @@ erDiagram
     enum status "PENDING PAID FAILED"
   }
 ```
+
+## Budgets & vote heads (Increment 6)
+
+```mermaid
+erDiagram
+  bg_vote_heads ||--o{ bg_vote_head_accounts : "consumes via GL account"
+  accounts ||--o{ bg_vote_head_accounts : "mapped (per facility or default)"
+  bg_budgets ||--o{ bg_budget_lines : "appropriation"
+  bg_vote_heads ||--o{ bg_budget_lines : ""
+  bg_budgets ||--o{ bg_revisions : "supplementary / virement / reduction"
+  bg_revisions ||--o{ bg_revision_lines : "signed change"
+  bg_vote_heads ||--o{ bg_commitments : "encumbered by"
+  purchase_order_lines ||--o| bg_commitments : "PO_LINE"
+  bg_commitments ||--o{ bg_commitment_entries : "COMMIT AMEND RELIEVE RELEASE CONVERT"
+  bg_vote_heads ||--o{ bg_allocation_rules : "earmarked by"
+  bg_allocation_runs ||--o{ bg_allocation_sources : "verified receipts"
+  ar_allocations ||--o{ bg_allocation_sources : "RECEIPT / CLAWBACK"
+  bg_allocation_runs ||--o{ bg_allocation_lines : "per vote head and slice"
+
+  bg_commitments {
+    enum source "REQUISITION PO_LINE"
+    decimal amount "net of VAT"
+    decimal relieved
+    decimal released
+    decimal received_not_invoiced
+    enum status "OPEN CLOSED CONVERTED CANCELLED"
+    string exception "OVER_BUDGET UNMAPPED NO_BUDGET FOREIGN_CURRENCY"
+  }
+  bg_budget_lines {
+    decimal original
+    decimal revised "approved revisions"
+  }
+  bg_allocation_rules {
+    enum method "PERCENTAGE FIXED PRIORITY"
+    decimal pct
+    decimal cap_amount
+    uuid payer_id "restricted"
+    string service_line "restricted"
+  }
+  bg_allocation_lines {
+    enum method "PERCENTAGE FIXED PRIORITY MANUAL CLAWBACK"
+    decimal amount "signed, memo only"
+  }
+```

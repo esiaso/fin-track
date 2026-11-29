@@ -10,8 +10,10 @@ import { ArModule } from '../ar/ar.module';
 import { CLINITRACK_HANDLERS } from '../ar/clinitrack.handlers';
 import { PayrollModule } from '../payroll/payroll.module';
 import { PEOPLETRACK_HANDLERS } from '../payroll/peopletrack.handlers';
+import { BudgetsModule } from '../budgets/budgets.module';
+import { BUDGET_HANDLERS } from '../budgets/supplytrack-budget.handlers';
 
-const handlerClasses = [...CLINITRACK_HANDLERS, ...SUPPLYTRACK_HANDLERS, ...PEOPLETRACK_HANDLERS];
+const handlerClasses = [...CLINITRACK_HANDLERS, ...SUPPLYTRACK_HANDLERS, ...PEOPLETRACK_HANDLERS, ...BUDGET_HANDLERS];
 
 @Module({})
 export class IntegrationModule {
@@ -24,7 +26,7 @@ export class IntegrationModule {
     if (opts.queue) providers.push({ provide: INBOX_DISPATCHER, useClass: BullInboxDispatcher });
     return {
       module: IntegrationModule,
-      imports: [LedgerModule, ApModule, ArModule, PayrollModule],
+      imports: [LedgerModule, ApModule, ArModule, PayrollModule, BudgetsModule],
       controllers: [IntegrationController],
       providers,
       exports: [InboxService],

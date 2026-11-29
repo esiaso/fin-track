@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, BookOpenText, FileWarning, Wallet, Clock3, FilePlus2, Scale, CalendarClock, Inbox, ShieldCheck, Settings,
-  Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, type LucideIcon,
+  Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, type LucideIcon,
 } from 'lucide-react';
 
 export interface NavItem { title: string; href: string; icon: LucideIcon; soon?: boolean }
@@ -59,9 +59,18 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    label: 'Budgets & vote heads',
+    items: [
+      { title: 'Budget vs actual', href: '/budgets', icon: PiggyBank },
+      { title: 'Appropriations', href: '/budgets/appropriations', icon: Calculator },
+      { title: 'Vote heads & mapping', href: '/budgets/vote-heads', icon: Network },
+      { title: 'Commitments', href: '/budgets/commitments', icon: ClipboardList },
+      { title: 'Receipt allocations', href: '/budgets/allocations', icon: Split },
+    ],
+  },
+  {
     label: 'Sub-ledgers',
     items: [
-      { title: 'Budgets & vote heads', href: '#', icon: PiggyBank, soon: true },
       { title: 'Cash & bank', href: '#', icon: Landmark, soon: true },
       { title: 'KPI scorecards', href: '#', icon: Target, soon: true },
     ],

@@ -91,8 +91,33 @@ export const PurchaseOrderApprovedPayload = z.object({
       }),
     )
     .min(1),
+  /// Increment 6: the requisition this PO converts, and SupplyTrack's lifecycle status (closing or cancelling a PO
+  /// releases its open commitment).
+  requisition_ref: z.string().min(1).optional(),
+  status: z.enum(['APPROVED', 'CLOSED', 'CANCELLED']).default('APPROVED'),
 });
 export type PurchaseOrderApprovedPayload = z.infer<typeof PurchaseOrderApprovedPayload>;
+
+/** supplytrack.requisition.approved (Increment 6): approved purchase requisition -> budget pre-commitment. */
+export const RequisitionApprovedPayload = z.object({
+  company_code: z.string().min(1),
+  requisition_number: z.string().min(1),
+  request_date: z.string().date(),
+  currency: z.string().length(3),
+  status: z.enum(['APPROVED', 'CANCELLED']).default('APPROVED'),
+  lines: z
+    .array(
+      z.object({
+        line_ref: z.string().min(1),
+        description: z.string().min(1),
+        /// Estimated net amount (excluding recoverable VAT).
+        amount: amount,
+        expense_key: z.string().optional(),
+      }),
+    )
+    .min(1),
+});
+export type RequisitionApprovedPayload = z.infer<typeof RequisitionApprovedPayload>;
 
 export const GoodsReceivedPayload = z.object({
   company_code: z.string().min(1),

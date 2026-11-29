@@ -62,6 +62,21 @@ const tones: Record<string, string> = {
   TOP_UP: 'bg-blue-soft text-blue',
   DISBURSEMENT: 'bg-primary-soft text-primary',
   OVERPAID: 'bg-red-soft text-red',
+  // budgets
+  CONVERTED: 'bg-blue-soft text-blue',
+  VIREMENT: 'bg-primary-soft text-primary',
+  REDUCTION: 'bg-amber-soft text-amber',
+  OVER_BUDGET: 'bg-red-soft text-red',
+  UNMAPPED: 'bg-amber-soft text-amber',
+  NO_BUDGET: 'bg-amber-soft text-amber',
+  FOREIGN_CURRENCY: 'bg-amber-soft text-amber',
+  PERCENTAGE: 'bg-primary-soft text-primary',
+  FIXED: 'bg-blue-soft text-blue',
+  PRIORITY: 'bg-green-soft text-green',
+  MANUAL: 'bg-amber-soft text-amber',
+  CLAWBACK: 'bg-red-soft text-red',
+  REQUISITION: 'bg-primary-soft text-primary',
+  PO_LINE: 'bg-blue-soft text-blue',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {
