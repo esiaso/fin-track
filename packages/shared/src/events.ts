@@ -195,3 +195,95 @@ export const PatientPaymentPayload = z.object({
   received_date: z.string().date(),
 });
 export type PatientPaymentPayload = z.infer<typeof PatientPaymentPayload>;
+
+// ───────────── PeopleTrack payloads (Increment 4) ─────────────
+const signedAmount = amount;
+
+export const PayrollComponentKind = z.enum(['EARNING', 'REIMBURSEMENT', 'ADVANCE', 'EMPLOYER_CONTRIBUTION', 'DEDUCTION', 'RECOVERY']);
+export type PayrollComponentKind = z.infer<typeof PayrollComponentKind>;
+
+/** Payment destination; only used to pay net salary. Stored encrypted by FinTrack; never logged. */
+export const PayeeDetails = z.object({
+  payment_method: z.enum(['BANK_TRANSFER', 'MPESA']),
+  /** Bank account number or M-PESA MSISDN. */
+  payee_account: z.string().min(4).max(40),
+  payee_bank_code: z.string().max(20).optional(),
+});
+
+export const PayrollEmployeeLine = z.object({
+  /** Pseudonymous PeopleTrack employee reference (no names, ID or KRA PIN). */
+  employee_ref: z.string().min(1).max(80),
+  department_code: z.string().max(40).optional(),
+  net_pay: signedAmount,
+  payee: PayeeDetails.optional(),
+  lines: z.array(z.object({ component: z.string().min(1).max(40), amount: signedAmount })).min(1),
+});
+export type PayrollEmployeeLine = z.infer<typeof PayrollEmployeeLine>;
+
+/**
+ * peopletrack.payroll.approved — an approved payroll batch. A higher source_version is a correction of the same
+ * batch (accepted only while nothing has been paid); later corrections arrive as ADJUSTMENT batches.
+ * control.content_hash = SHA-256 (hex) of payrollCanonical(employees), which FinTrack recomputes.
+ */
+export const PayrollBatchApprovedPayload = z.object({
+  company_code: z.string().min(1),
+  batch_ref: z.string().min(1).max(80),
+  batch_type: z.enum(['REGULAR', 'SUPPLEMENTARY', 'ADJUSTMENT']).default('REGULAR'),
+  adjusts_batch_ref: z.string().max(80).optional(),
+  /** Payroll period, YYYY-MM. */
+  period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  pay_date: z.string().date(),
+  currency: z.string().length(3),
+  approved_by_ref: z.string().max(80).optional(),
+  components: z
+    .array(
+      z.object({
+        code: z.string().min(1).max(40),
+        name: z.string().min(1).max(120),
+        kind: PayrollComponentKind,
+        /** Expense mapping suffix for EARNING / REIMBURSEMENT / EMPLOYER_CONTRIBUTION (PAYROLL_EXPENSE:<key>). */
+        expense_key: z.string().max(60).optional(),
+        /** FinTrack creditor code for DEDUCTION / EMPLOYER_CONTRIBUTION (KRA_PAYE, NSSF, SHIF, AHL, SACCO ...). */
+        creditor_code: z.string().max(40).optional(),
+      }),
+    )
+    .min(1),
+  employees: z.array(PayrollEmployeeLine).min(1),
+  control: z.object({
+    employee_count: z.number().int().positive(),
+    gross_total: signedAmount,
+    deductions_total: signedAmount,
+    employer_total: signedAmount,
+    net_total: signedAmount,
+    content_hash: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
+});
+export type PayrollBatchApprovedPayload = z.infer<typeof PayrollBatchApprovedPayload>;
+
+/** peopletrack.payee.updated — new payment destination for an employee (applies to unpaid and failed net pay). */
+export const PayeeUpdatedPayload = PayeeDetails.extend({
+  company_code: z.string().min(1),
+  employee_ref: z.string().min(1).max(80),
+});
+export type PayeeUpdatedPayload = z.infer<typeof PayeeUpdatedPayload>;
+
+const fx4 = (v: string) => {
+  const neg = v.startsWith('-');
+  const [i, f = ''] = (neg ? v.slice(1) : v).split('.');
+  const s = `${i.replace(/^0+(?=\d)/, '')}.${(f + '0000').slice(0, 4)}`;
+  return neg && !/^0\.0000$/.test(s) ? `-${s}` : s;
+};
+
+/**
+ * Canonical text of a payroll batch's employee lines, hashed (SHA-256) by PeopleTrack into control.content_hash.
+ * Employees sorted by employee_ref, components sorted by code, amounts at 4dp. Payee details are excluded.
+ */
+export function payrollCanonical(employees: Pick<PayrollEmployeeLine, 'employee_ref' | 'department_code' | 'net_pay' | 'lines'>[]): string {
+  return [...employees]
+    .sort((a, b) => (a.employee_ref < b.employee_ref ? -1 : a.employee_ref > b.employee_ref ? 1 : 0))
+    .map((e) => {
+      const comps = [...e.lines].sort((a, b) => (a.component < b.component ? -1 : a.component > b.component ? 1 : 0)).map((l) => `${l.component}=${fx4(l.amount)}`);
+      return `${e.employee_ref}|${e.department_code ?? ''}|${fx4(e.net_pay)}|${comps.join(',')}`;
+    })
+    .join('\n');
+}

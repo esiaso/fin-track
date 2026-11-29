@@ -93,6 +93,7 @@ enum ControlAccountType {
   FX_CLEARING
   UNAPPLIED_RECEIPTS
   AR_ALLOWANCE
+  STAFF_RECEIVABLE
 }
 
 model Account {
@@ -1236,4 +1237,346 @@ model ProvisionRun {
 
   @@index([companyId, status])
   @@map("ar_provision_runs")
+}
+
+// ═════════════════════════════ Increment 4: Payroll liabilities ═════════════════════════════
+//
+// PeopleTrack owns payroll calculation. FinTrack receives approved, signed, versioned batches with per-employee net
+// pay and component totals (no HR detail beyond what posting and payment need), posts expense and liabilities once
+// per batch version on finance approval, pays net salaries through approved pay runs and clears statutory and
+// third-party liabilities through approved remittances. Payee account details are encrypted at rest.
+
+enum PayrollBatchType {
+  REGULAR
+  SUPPLEMENTARY
+  ADJUSTMENT
+}
+
+enum PayrollBatchStatus {
+  VALIDATED
+  APPROVED
+  POSTED
+  PARTIALLY_SETTLED
+  SETTLED
+  SUPERSEDED
+  REVERSED
+}
+
+enum PayrollComponentKind {
+  EARNING
+  REIMBURSEMENT
+  ADVANCE
+  EMPLOYER_CONTRIBUTION
+  DEDUCTION
+  RECOVERY
+}
+
+enum PayrollCreditorKind {
+  STATUTORY
+  THIRD_PARTY
+}
+
+enum PayrollLineStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  NOT_PAYABLE
+  REVERSED
+}
+
+enum PayrollPeriodStatus {
+  OPEN
+  LOCKED
+}
+
+enum PayRunStatus {
+  DRAFT
+  APPROVED
+  EXECUTING
+  COMPLETED
+  CANCELLED
+}
+
+enum PayRunItemStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+enum PayrollRemittanceStatus {
+  DRAFT
+  APPROVED
+  PAID
+  FAILED
+  CANCELLED
+}
+
+enum LiabilityAllocationKind {
+  PAYMENT
+  ADJUSTMENT
+}
+
+/// Company payroll policy. Defaults follow docs/assumptions.md (A-PAY-*).
+model PayrollSettings {
+  id                 String  @id @default(uuid()) @db.Uuid
+  companyId          String  @unique @map("company_id") @db.Uuid
+  allowPartialNetPay Boolean @default(false) @map("allow_partial_net_pay")
+  /// Day of the month after the payroll period on which statutory deductions fall due (Kenya: 9th).
+  statutoryDueDay    Int     @default(9) @map("statutory_due_day")
+
+  @@map("pr_settings")
+}
+
+/// Bodies that payroll deductions and employer contributions are owed to (KRA PAYE, NSSF, SHIF, housing levy, SACCO ...).
+model PayrollCreditor {
+  id         String              @id @default(uuid()) @db.Uuid
+  companyId  String              @map("company_id") @db.Uuid
+  code       String
+  name       String
+  kind       PayrollCreditorKind
+  /// Account mapping key of the liability account (e.g. PAYROLL_LIAB:PAYE).
+  mappingKey String              @map("mapping_key")
+  /// Day of the following month the amount falls due; null = company statutory due day.
+  dueDay     Int?                @map("due_day")
+  payeeRef   String?             @map("payee_ref")
+  active     Boolean             @default(true)
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  liabilities PayrollLiability[]
+  remittances PayrollRemittance[]
+
+  @@unique([companyId, code])
+  @@map("pr_creditors")
+}
+
+/// Payroll period lock: once LOCKED, PeopleTrack batches for the period are refused (corrections go to an open period).
+model PayrollPeriod {
+  id         String              @id @default(uuid()) @db.Uuid
+  companyId  String              @map("company_id") @db.Uuid
+  periodCode String              @map("period_code")
+  status     PayrollPeriodStatus @default(OPEN)
+  lockedBy   String?             @map("locked_by") @db.Uuid
+  lockedAt   DateTime?           @map("locked_at") @db.Timestamptz(6)
+
+  @@unique([companyId, periodCode])
+  @@map("pr_periods")
+}
+
+/// Encrypted payment destination per employee (bank account or M-PESA number). Only the last four characters are kept in clear.
+model PayrollPayee {
+  id            String        @id @default(uuid()) @db.Uuid
+  companyId     String        @map("company_id") @db.Uuid
+  employeeRef   String        @map("employee_ref")
+  method        PaymentMethod
+  /// AES-256-GCM ciphertext (iv.tag.data, base64) of the account / MSISDN.
+  accountCipher String        @map("account_cipher")
+  accountLast4  String        @map("account_last4")
+  bankCode      String?       @map("bank_code")
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([companyId, employeeRef])
+  @@map("pr_payees")
+}
+
+model PayrollBatch {
+  id                 String             @id @default(uuid()) @db.Uuid
+  companyId          String             @map("company_id") @db.Uuid
+  facilityId         String             @map("facility_id") @db.Uuid
+  batchRef           String             @map("batch_ref")
+  sourceEntityId     String             @map("source_entity_id")
+  sourceVersion      Int                @map("source_version")
+  sourceEventId      String             @map("source_event_id") @db.Uuid
+  batchType          PayrollBatchType   @map("batch_type")
+  adjustsBatchRef    String?            @map("adjusts_batch_ref")
+  periodCode         String             @map("period_code")
+  payDate            DateTime           @map("pay_date") @db.Date
+  currency           String             @db.Char(3)
+  employeeCount      Int                @map("employee_count")
+  grossTotal         Decimal            @map("gross_total") @db.Decimal(20, 4)
+  deductionsTotal    Decimal            @map("deductions_total") @db.Decimal(20, 4)
+  employerTotal      Decimal            @map("employer_total") @db.Decimal(20, 4)
+  netTotal           Decimal            @map("net_total") @db.Decimal(20, 4)
+  /// SHA-256 of the canonical employee lines, computed by PeopleTrack and re-verified here.
+  contentHash        String             @map("content_hash")
+  approvedUpstreamBy String?            @map("approved_upstream_by")
+  status             PayrollBatchStatus @default(VALIDATED)
+  approvedBy         String?            @map("approved_by") @db.Uuid
+  approvedAt         DateTime?          @map("approved_at") @db.Timestamptz(6)
+  journalId          String?            @map("journal_id") @db.Uuid
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  components  PayrollBatchComponent[]
+  lines       PayrollLine[]
+  liabilities PayrollLiability[]
+
+  @@unique([companyId, sourceEntityId, sourceVersion])
+  @@index([companyId, periodCode, status])
+  @@map("pr_batches")
+}
+
+/// Component totals per batch and department (what is posted). Amounts are signed (adjustments may be negative).
+model PayrollBatchComponent {
+  id           String               @id @default(uuid()) @db.Uuid
+  batchId      String               @map("batch_id") @db.Uuid
+  code         String
+  name         String
+  kind         PayrollComponentKind
+  departmentId String?              @map("department_id") @db.Uuid
+  mappingKey   String?              @map("mapping_key")
+  creditorId   String?              @map("creditor_id") @db.Uuid
+  amount       Decimal              @db.Decimal(20, 4)
+
+  batch PayrollBatch @relation(fields: [batchId], references: [id])
+
+  @@index([batchId])
+  @@map("pr_batch_components")
+}
+
+/// Net pay per employee. No salary breakdown, names or identity numbers are stored.
+model PayrollLine {
+  id           String            @id @default(uuid()) @db.Uuid
+  batchId      String            @map("batch_id") @db.Uuid
+  employeeRef  String            @map("employee_ref")
+  departmentId String?           @map("department_id") @db.Uuid
+  method       PaymentMethod
+  netPay       Decimal           @map("net_pay") @db.Decimal(20, 4)
+  paidAmount   Decimal           @default(0) @map("paid_amount") @db.Decimal(20, 4)
+  status       PayrollLineStatus @default(UNPAID)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  batch PayrollBatch @relation(fields: [batchId], references: [id])
+  items PayRunItem[]
+
+  @@unique([batchId, employeeRef])
+  @@map("pr_lines")
+}
+
+/// Amount owed to a creditor by one batch. Negative (adjustment) amounts are offset against open liabilities.
+model PayrollLiability {
+  id             String    @id @default(uuid()) @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  batchId        String    @map("batch_id") @db.Uuid
+  creditorId     String    @map("creditor_id") @db.Uuid
+  periodCode     String    @map("period_code")
+  employeeAmount Decimal   @map("employee_amount") @db.Decimal(20, 4)
+  employerAmount Decimal   @map("employer_amount") @db.Decimal(20, 4)
+  amount         Decimal   @db.Decimal(20, 4)
+  settled        Decimal   @default(0) @db.Decimal(20, 4)
+  dueDate        DateTime  @map("due_date") @db.Date
+  reversedAt     DateTime? @map("reversed_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  batch       PayrollBatch          @relation(fields: [batchId], references: [id])
+  creditor    PayrollCreditor       @relation(fields: [creditorId], references: [id])
+  allocations LiabilityAllocation[]
+
+  @@index([companyId, creditorId])
+  @@map("pr_liabilities")
+}
+
+model PayRun {
+  id             String        @id @default(uuid()) @db.Uuid
+  companyId      String        @map("company_id") @db.Uuid
+  runNo          String        @map("run_no")
+  payDate        DateTime      @map("pay_date") @db.Date
+  currency       String        @db.Char(3)
+  method         PaymentMethod
+  bankMappingKey String        @map("bank_mapping_key")
+  status         PayRunStatus  @default(DRAFT)
+  createdBy      String        @map("created_by") @db.Uuid
+  approvedBy     String?       @map("approved_by") @db.Uuid
+  approvedAt     DateTime?     @map("approved_at") @db.Timestamptz(6)
+  releasedBy     String?       @map("released_by") @db.Uuid
+  releasedAt     DateTime?     @map("released_at") @db.Timestamptz(6)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  items   PayRunItem[]
+  results PayRunResultFile[]
+
+  @@unique([companyId, runNo])
+  @@map("pr_pay_runs")
+}
+
+model PayRunItem {
+  id              String           @id @default(uuid()) @db.Uuid
+  runId           String           @map("run_id") @db.Uuid
+  lineId          String           @map("line_id") @db.Uuid
+  amount          Decimal          @db.Decimal(20, 4)
+  status          PayRunItemStatus @default(PENDING)
+  reference       String?
+  failureReason   String?          @map("failure_reason")
+  journalId       String?          @map("journal_id") @db.Uuid
+  returnJournalId String?          @map("return_journal_id") @db.Uuid
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  run  PayRun      @relation(fields: [runId], references: [id])
+  line PayrollLine @relation(fields: [lineId], references: [id])
+
+  @@index([lineId, status])
+  @@map("pr_pay_run_items")
+}
+
+/// One bank / M-PESA result file per run; the file reference makes re-imports idempotent.
+model PayRunResultFile {
+  id        String   @id @default(uuid()) @db.Uuid
+  runId     String   @map("run_id") @db.Uuid
+  fileRef   String   @map("file_ref")
+  paid      Int
+  failed    Int
+  journalId String?  @map("journal_id") @db.Uuid
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  run PayRun @relation(fields: [runId], references: [id])
+
+  @@unique([runId, fileRef])
+  @@map("pr_pay_run_results")
+}
+
+/// Payment of statutory / third-party liabilities (e.g. KRA PAYE via a payment registration number).
+model PayrollRemittance {
+  id             String                  @id @default(uuid()) @db.Uuid
+  companyId      String                  @map("company_id") @db.Uuid
+  creditorId     String                  @map("creditor_id") @db.Uuid
+  reference      String
+  payDate        DateTime                @map("pay_date") @db.Date
+  currency       String                  @db.Char(3)
+  amount         Decimal                 @db.Decimal(20, 4)
+  method         PaymentMethod           @default(BANK_TRANSFER)
+  bankMappingKey String                  @default("BANK:DEFAULT") @map("bank_mapping_key")
+  status         PayrollRemittanceStatus @default(DRAFT)
+  bankReference  String?                 @map("bank_reference")
+  failureReason  String?                 @map("failure_reason")
+  journalId      String?                 @map("journal_id") @db.Uuid
+  createdBy      String                  @map("created_by") @db.Uuid
+  approvedBy     String?                 @map("approved_by") @db.Uuid
+  approvedAt     DateTime?               @map("approved_at") @db.Timestamptz(6)
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  creditor    PayrollCreditor       @relation(fields: [creditorId], references: [id])
+  allocations LiabilityAllocation[]
+
+  @@unique([companyId, creditorId, reference])
+  @@map("pr_remittances")
+}
+
+/// Settlement of a liability by a remittance (PAYMENT) or by a negative adjustment (ADJUSTMENT). Reversal sets reversedAt.
+model LiabilityAllocation {
+  id                String                  @id @default(uuid()) @db.Uuid
+  liabilityId       String                  @map("liability_id") @db.Uuid
+  kind              LiabilityAllocationKind
+  remittanceId      String?                 @map("remittance_id") @db.Uuid
+  sourceLiabilityId String?                 @map("source_liability_id") @db.Uuid
+  amount            Decimal                 @db.Decimal(20, 4)
+  /// False while the remittance is DRAFT/APPROVED (scheduled); true once paid or for adjustments.
+  applied           Boolean                 @default(false)
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  reversedAt        DateTime?               @map("reversed_at") @db.Timestamptz(6)
+
+  liability  PayrollLiability   @relation(fields: [liabilityId], references: [id])
+  remittance PayrollRemittance? @relation(fields: [remittanceId], references: [id])
+
+  @@index([liabilityId])
+  @@map("pr_liability_allocations")
 }

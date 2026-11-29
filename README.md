@@ -7,6 +7,8 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 4: Payroll liabilities.** PeopleTrack payroll batches validated against control totals and a content hash, with replay protection and versioned corrections; finance approval posts expense, net salaries and each statutory and third-party liability once; salary pay runs by bank or M-PESA with three-person control, result files, failed and returned payments re-queued; statutory and third-party remittances with ageing; adjustment batches; payroll period locks; encrypted payee details; liability schedule and reconciliation; payroll screens.
+
 **Increment 3: Receivables & claims.** CliniTrack invoices split into payer and patient shares with no double counting; credit notes; claims whose payer decision is tracked separately from settlement; payer remittances matched to invoice lines (many-to-many) through unapplied receipts; cashier payments; transfer of rejected amounts to patients; disputes, promises to pay and a collections worklist; doubtful-debt provision matrix and write-offs with maker-checker; debtor ageing, statements and an AR control reconciliation; receivables screens.
 
 **Increment 2: Accounts payable.** SupplyTrack suppliers, POs, GRNs, supplier invoices and credit notes; 2/3-way matching with configurable tolerances and an exception queue; duplicate-invoice protection; AP posting with VAT and withholding; payment runs with maker-checker, partial settlement, bank/M-PESA result handling and returns; supplier ageing and statements; AP screens.

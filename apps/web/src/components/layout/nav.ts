@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, BookOpenText, FileWarning, Wallet, Clock3, FilePlus2, Scale, CalendarClock, Inbox, ShieldCheck, Settings,
-  Receipt, Truck, Users, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, type LucideIcon,
+  Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, type LucideIcon,
 } from 'lucide-react';
 
 export interface NavItem { title: string; href: string; icon: LucideIcon; soon?: boolean }
@@ -41,9 +41,17 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    label: 'Payroll liabilities',
+    items: [
+      { title: 'Payroll overview', href: '/payroll', icon: Users },
+      { title: 'Payroll batches', href: '/payroll/batches', icon: CalendarCheck2 },
+      { title: 'Salary pay runs', href: '/payroll/pay-runs', icon: Banknote },
+      { title: 'Statutory remittances', href: '/payroll/remittances', icon: Send },
+    ],
+  },
+  {
     label: 'Sub-ledgers',
     items: [
-      { title: 'Payroll liabilities', href: '#', icon: Users, soon: true },
       { title: "Doctors' fees", href: '#', icon: Stethoscope, soon: true },
       { title: 'Budgets & vote heads', href: '#', icon: PiggyBank, soon: true },
       { title: 'Cash & bank', href: '#', icon: Landmark, soon: true },

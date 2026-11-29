@@ -42,6 +42,16 @@ const tones: Record<string, string> = {
   KEPT: 'bg-green-soft text-green',
   BROKEN: 'bg-red-soft text-red',
   RESOLVED: 'bg-green-soft text-green',
+  // payroll
+  SUPERSEDED: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  UNPAID: 'bg-amber-soft text-amber',
+  PARTIALLY_PAID: 'bg-blue-soft text-blue',
+  NOT_PAYABLE: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  REGULAR: 'bg-primary-soft text-primary',
+  SUPPLEMENTARY: 'bg-blue-soft text-blue',
+  ADJUSTMENT: 'bg-amber-soft text-amber',
+  STATUTORY: 'bg-primary-soft text-primary',
+  THIRD_PARTY: 'bg-blue-soft text-blue',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

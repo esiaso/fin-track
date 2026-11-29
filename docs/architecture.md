@@ -132,12 +132,36 @@ flowchart LR
 * Reports: debtor ageing (`/ar/ageing`, 6 buckets), debtor statements (`/ar/statement`), collections worklist, claims pipeline, provision matrix.
 * CliniTrack events consumed: `clinitrack.invoice.finalized` (now with `payer_code`, `patient_ref`, per-line `patient_share`), `clinitrack.invoice.credited`, `clinitrack.claim.submitted` (a higher version is a resubmission), `clinitrack.claim.status_changed`, `clinitrack.claim.adjudicated`, `clinitrack.payment.received`.
 
+## Payroll liabilities (Increment 4)
+
+```mermaid
+flowchart LR
+  PT[peopletrack.payroll.approved] --> V{validate: arithmetic, control totals,<br/>content hash, replay, period lock}
+  V -->|ok| VB[batch VALIDATED]
+  V -->|mismatch| DL[dead letter]
+  VB -->|finance approves| J[DR expense + employer cost<br/>CR net salaries + statutory/third-party payables]
+  J --> L[liabilities per creditor, due 9th]
+  J --> NP[net pay per employee]
+  NP --> RUN[pay run: prepare, approve, release]
+  RUN -->|bank / M-PESA results| PAY[DR net salaries / CR bank]
+  RUN -->|failed / returned| NP
+  L --> REM[remittance: prepare, approve, pay]
+  REM --> CLR[DR statutory payable / CR bank]
+```
+
+* **Expense once, liabilities separated.** One journal per batch version, posted on finance approval. Net salaries payable, each statutory body (PAYE, NSSF, SHIF, housing levy) and each third party (SACCO, HELB) sit in their own liability accounts, so remittance ageing and the GL agree.
+* **Replay protection in three layers**: the inbox ignores repeated source versions; the service refuses identical content for the same period under a new batch id and a second regular payroll for a facility and period; partial unique indexes back both up.
+* **Corrections**: new versions reverse and repost only while nothing has been paid; afterwards ADJUSTMENT batches carry the difference (negative amounts allowed and set off against open liabilities).
+* **Payments**: pay runs follow prepare, approve, release with three different people; results are posted per result file and are idempotent. Statutory remittances schedule amounts against liabilities at preparation so two remittances can never pay the same amount.
+* **Reconciliation**: net salaries payable and every payroll liability account are compared with the sub-ledger (`GET /payroll/reconciliation`).
+* PeopleTrack events consumed: `peopletrack.payroll.approved`, `peopletrack.payee.updated`. Events published: `fintrack.payroll_batch.posted`, `fintrack.payroll_batch.rejected`, `fintrack.payroll_run.released`, `fintrack.payroll_pay.settled`, `fintrack.payroll_remittance.paid` (no account numbers in any of them).
+
 ## Concurrency
 
 * Read Committed + explicit locks. Journal state changes `SELECT … FOR UPDATE` the journal row.
 * Postings take `FOR SHARE` on the period; period close/lock takes `FOR UPDATE`, so closing waits for in-flight postings.
 * Journal numbers come from `document_sequences` via `UPDATE … RETURNING` (row lock, gap-free within committed transactions).
-* Settlement locks the open item rows (`ap_invoices`, `ar_items`) and the paying document (`ar_remittances`) `FOR UPDATE` in a deterministic order, so concurrent settlements serialise without deadlocks and cannot over-settle.
+* Settlement locks the open item rows (`ap_invoices`, `ar_items`, `pr_lines`, `pr_liabilities`) and the paying document (`ar_remittances`, `pr_pay_runs`, `pr_remittances`) `FOR UPDATE` in a deterministic order, so concurrent settlements serialise without deadlocks and cannot over-settle.
 
 ## Security
 
@@ -145,7 +169,8 @@ flowchart LR
 * Route permissions via `@RequirePermissions`; data scope via `assertScope(user, perm, companyId, facilityId)`.
 * Integration endpoint authenticated by per-source HMAC; production should add mTLS / private networking at the gateway.
 * Logs redact bodies and auth headers. Patient identifiers are not sent to the GL; debtor references are opaque refs.
-  The AR sub-ledger stores only CliniTrack's pseudonymous `patient_ref` and redacted member references, so it holds no patient PII. Column-level encryption for payroll PII lands with the payroll sub-ledger (key in `PII_ENCRYPTION_KEY` / KMS).
+  The AR sub-ledger stores only CliniTrack's pseudonymous `patient_ref` and redacted member references, so it holds no patient PII.
+  Payroll payment destinations are encrypted at rest (AES-256-GCM, `PII_ENCRYPTION_KEY` from KMS; the API and worker refuse to start in production without it), shown masked, and decrypted only for the treasury user releasing a pay run, with an audit entry.
 
 ## Observability
 
@@ -159,7 +184,7 @@ flowchart LR
 1. **Foundation & core ledger** (this increment): monorepo, schema, GL posting, periods, inbox/outbox, audit, RBAC, CliniTrack invoice consumer, tests, Compose.
 2. **Accounts payable** (delivered in Increment 2): suppliers, PO/GRN/invoice ingestion, 2/3-way match with tolerances and exception queues, duplicate-invoice fingerprints, credit notes, withholding/retention, payment runs, partial settlement, supplier statements.
 3. **Receivables & claims** (delivered in Increment 3): payer and patient debtors with no double counting, claims status vs settlement status, remittance matching at invoice-line level (many-to-many), patient payments, credit notes, transfers of rejected amounts, disputes, promises, provisions, write-offs, ageing and statements.
-4. **Payroll liabilities**: signed versioned batches, expense/liability split, pay runs (bank/M-PESA), statutory remittances, replay protection.
+4. **Payroll liabilities** (delivered in Increment 4): signed versioned batches, expense/liability split, pay runs (bank/M-PESA), statutory remittances, replay protection, period locks, adjustments, liability schedule and statutory ageing.
 5. **Doctors' fees**: effective-dated contracts, five settlement models, fund statements.
 6. **Budgets & vote heads**: appropriations, allocations from verified receipts, commitments from SupplyTrack, budget vs commitment vs actual.
 7. **Cash/bank & reconciliation**: statement import, matching rules, exceptions.

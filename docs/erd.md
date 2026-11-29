@@ -127,3 +127,54 @@ erDiagram
 ```
 
 Also: `ar_promises` (promise to pay, KEPT/BROKEN), `ar_collection_activities` (contact log), `ar_provision_rates` (ECL matrix), `ar_provision_runs` (snapshot + movement journal).
+
+## Payroll liabilities (Increment 4)
+
+```mermaid
+erDiagram
+  pr_batches ||--o{ pr_batch_components : "component totals"
+  pr_batches ||--o{ pr_lines : "net pay per employee"
+  pr_batches ||--o{ pr_liabilities : "owed per creditor"
+  pr_creditors ||--o{ pr_liabilities : "owed to"
+  pr_creditors ||--o{ pr_remittances : "paid by"
+  pr_liabilities ||--o{ pr_liability_allocations : "settled by"
+  pr_remittances ||--o{ pr_liability_allocations : "allocates"
+  pr_pay_runs ||--o{ pr_pay_run_items : "pays"
+  pr_lines ||--o{ pr_pay_run_items : "paid on"
+  pr_pay_runs ||--o{ pr_pay_run_results : "result files"
+  pr_payees }o..o{ pr_lines : "employee_ref (encrypted destination)"
+
+  pr_batches {
+    string batch_ref "PeopleTrack batch id (source_entity_id)"
+    int source_version
+    enum batch_type "REGULAR|SUPPLEMENTARY|ADJUSTMENT"
+    string period_code "YYYY-MM"
+    string content_hash "SHA-256 of canonical employee lines"
+    enum status "VALIDATED POSTED PARTIALLY_SETTLED SETTLED SUPERSEDED REVERSED"
+    uuid journal_id
+  }
+  pr_lines {
+    string employee_ref "pseudonymous"
+    decimal net_pay
+    decimal paid_amount
+    enum status "UNPAID PARTIALLY_PAID PAID NOT_PAYABLE"
+  }
+  pr_liabilities {
+    decimal employee_amount
+    decimal employer_amount
+    decimal amount "negative for adjustments"
+    decimal settled
+    date due_date
+  }
+  pr_payees {
+    string employee_ref
+    enum method "BANK_TRANSFER|MPESA"
+    string account_cipher "AES-256-GCM"
+    string account_last4
+  }
+  pr_remittances {
+    string reference "e.g. KRA PRN"
+    decimal amount
+    enum status "DRAFT APPROVED PAID FAILED CANCELLED"
+  }
+```
