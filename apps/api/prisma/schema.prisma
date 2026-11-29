@@ -464,17 +464,19 @@ model Supplier {
 }
 
 model PurchaseOrder {
-  id            String   @id @default(uuid()) @db.Uuid
-  companyId     String   @map("company_id") @db.Uuid
-  facilityId    String   @map("facility_id") @db.Uuid
-  supplierId    String   @map("supplier_id") @db.Uuid
-  poNumber      String   @map("po_number")
-  sourceId      String   @map("source_id")
-  currency      String   @db.Char(3)
-  orderDate     DateTime @map("order_date") @db.Date
-  status        String   @default("APPROVED") // APPROVED | CLOSED | CANCELLED (owned by SupplyTrack)
-  sourceVersion Int      @map("source_version")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  facilityId     String   @map("facility_id") @db.Uuid
+  supplierId     String   @map("supplier_id") @db.Uuid
+  poNumber       String   @map("po_number")
+  sourceId       String   @map("source_id")
+  currency       String   @db.Char(3)
+  orderDate      DateTime @map("order_date") @db.Date
+  status         String   @default("APPROVED") // APPROVED | CLOSED | CANCELLED (owned by SupplyTrack)
+  /// SupplyTrack requisition this PO converts (its pre-commitments are released on conversion).
+  requisitionRef String?  @map("requisition_ref")
+  sourceVersion  Int      @map("source_version")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   supplier Supplier            @relation(fields: [supplierId], references: [id])
   lines    PurchaseOrderLine[]
@@ -1879,4 +1881,332 @@ model DoctorSettlementLine {
 
   @@unique([runId, doctorId])
   @@map("dr_settlement_lines")
+}
+
+// ───────────────────────────── Budgets & vote heads (Increment 6) ─────────────────────────────
+// Five figures are kept apart and never equated: appropriation (approved budget + revisions), allocation (memo
+// earmark of verified receipts), pre-commitment/commitment (requisitions and POs), actual (GL), and bank cash (GL).
+
+enum BudgetStatus {
+  DRAFT
+  APPROVED
+  CLOSED
+  CANCELLED
+}
+
+enum BudgetRevisionKind {
+  SUPPLEMENTARY
+  VIREMENT
+  REDUCTION
+}
+
+enum BudgetRevisionStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+}
+
+enum CommitmentSource {
+  REQUISITION
+  PO_LINE
+}
+
+enum CommitmentStatus {
+  OPEN
+  CLOSED
+  CONVERTED
+  CANCELLED
+}
+
+enum CommitmentEntryKind {
+  COMMIT
+  AMEND
+  RELIEVE
+  RELEASE
+  CONVERT
+}
+
+enum BgAllocationMethod {
+  PERCENTAGE
+  FIXED
+  PRIORITY
+  MANUAL
+  CLAWBACK
+}
+
+enum BgRunStatus {
+  DRAFT
+  APPROVED
+  CANCELLED
+}
+
+enum BgSourceKind {
+  RECEIPT
+  CLAWBACK
+}
+
+/// A budget vote head (programme / cost centre line). Optional facility & department scope it for reporting.
+model VoteHead {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  code         String
+  name         String
+  description  String?
+  facilityId   String?  @map("facility_id") @db.Uuid
+  departmentId String?  @map("department_id") @db.Uuid
+  parentId     String?  @map("parent_id") @db.Uuid
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  parent      VoteHead?          @relation("VoteHeadTree", fields: [parentId], references: [id])
+  children    VoteHead[]         @relation("VoteHeadTree")
+  accounts    VoteHeadAccount[]
+  budgetLines BudgetLine[]
+  commitments Commitment[]
+  rules       BgAllocationRule[]
+
+  @@unique([companyId, code])
+  @@map("bg_vote_heads")
+}
+
+/// Which GL accounts consume a vote head. A facility-specific mapping wins over the company-wide one.
+/// GL actuals (AP, payroll, doctors' fees, manual journals) reach vote heads only through this map.
+model VoteHeadAccount {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  voteHeadId String   @map("vote_head_id") @db.Uuid
+  accountId  String   @map("account_id") @db.Uuid
+  facilityId String?  @map("facility_id") @db.Uuid
+  createdBy  String   @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  voteHead VoteHead @relation(fields: [voteHeadId], references: [id])
+
+  @@index([companyId, accountId])
+  @@map("bg_vote_head_accounts")
+}
+
+/// One budget per company and fiscal year (DRAFT -> APPROVED by a different user). Appropriations live on lines.
+model Budget {
+  id         String       @id @default(uuid()) @db.Uuid
+  companyId  String       @map("company_id") @db.Uuid
+  fiscalYear Int          @map("fiscal_year")
+  name       String
+  startDate  DateTime     @map("start_date") @db.Date
+  endDate    DateTime     @map("end_date") @db.Date
+  currency   String       @db.Char(3)
+  status     BudgetStatus @default(DRAFT)
+  notes      String?
+  createdBy  String       @map("created_by") @db.Uuid
+  approvedBy String?      @map("approved_by") @db.Uuid
+  approvedAt DateTime?    @map("approved_at") @db.Timestamptz(6)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lines     BudgetLine[]
+  revisions BudgetRevision[]
+
+  @@index([companyId, fiscalYear])
+  @@map("bg_budgets")
+}
+
+/// Appropriation for one vote head. current = original + revised (approved revisions only).
+model BudgetLine {
+  id         String  @id @default(uuid()) @db.Uuid
+  budgetId   String  @map("budget_id") @db.Uuid
+  voteHeadId String  @map("vote_head_id") @db.Uuid
+  original   Decimal @db.Decimal(20, 4)
+  revised    Decimal @default(0) @db.Decimal(20, 4)
+  notes      String?
+
+  budget   Budget   @relation(fields: [budgetId], references: [id])
+  voteHead VoteHead @relation(fields: [voteHeadId], references: [id])
+
+  @@unique([budgetId, voteHeadId])
+  @@map("bg_budget_lines")
+}
+
+/// Supplementary, virement (nets to zero) or reduction of an approved budget; maker-checker.
+model BudgetRevision {
+  id            String               @id @default(uuid()) @db.Uuid
+  budgetId      String               @map("budget_id") @db.Uuid
+  revNo         String               @map("rev_no")
+  kind          BudgetRevisionKind
+  reason        String
+  effectiveDate DateTime             @map("effective_date") @db.Date
+  status        BudgetRevisionStatus @default(DRAFT)
+  createdBy     String               @map("created_by") @db.Uuid
+  approvedBy    String?              @map("approved_by") @db.Uuid
+  approvedAt    DateTime?            @map("approved_at") @db.Timestamptz(6)
+  rejectReason  String?              @map("reject_reason")
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  budget Budget               @relation(fields: [budgetId], references: [id])
+  lines  BudgetRevisionLine[]
+
+  @@unique([budgetId, revNo])
+  @@map("bg_revisions")
+}
+
+model BudgetRevisionLine {
+  id         String  @id @default(uuid()) @db.Uuid
+  revisionId String  @map("revision_id") @db.Uuid
+  voteHeadId String  @map("vote_head_id") @db.Uuid
+  /// Signed change to the appropriation.
+  amount     Decimal @db.Decimal(20, 4)
+
+  revision BudgetRevision @relation(fields: [revisionId], references: [id])
+
+  @@unique([revisionId, voteHeadId])
+  @@map("bg_revision_lines")
+}
+
+/// Encumbrance of a SupplyTrack requisition line (pre-commitment) or PO line (commitment), net of recoverable VAT.
+/// open = amount - relieved - released. relieved moves to received-not-invoiced / GL actual; released lapses.
+/// Figures are recomputed from the PO, GRNs and posted invoices, so replays and amendments are deterministic.
+model Commitment {
+  id                  String           @id @default(uuid()) @db.Uuid
+  companyId           String           @map("company_id") @db.Uuid
+  facilityId          String           @map("facility_id") @db.Uuid
+  voteHeadId          String?          @map("vote_head_id") @db.Uuid
+  source              CommitmentSource
+  /// REQUISITION: "<requisition source id>:<line_ref>", PO_LINE: purchase_order_lines.id
+  sourceRef           String           @map("source_ref")
+  documentNo          String           @map("document_no")
+  requisitionRef      String?          @map("requisition_ref")
+  poId                String?          @map("po_id") @db.Uuid
+  poLineId            String?          @unique @map("po_line_id") @db.Uuid
+  accountId           String?          @map("account_id") @db.Uuid
+  expenseKey          String?          @map("expense_key")
+  description         String
+  currency            String           @db.Char(3)
+  commitDate          DateTime         @map("commit_date") @db.Date
+  amount              Decimal          @db.Decimal(20, 4)
+  relieved            Decimal          @default(0) @db.Decimal(20, 4)
+  released            Decimal          @default(0) @db.Decimal(20, 4)
+  /// Goods received but not yet invoiced (relieved from commitment, not yet a GL actual).
+  receivedNotInvoiced Decimal          @default(0) @map("received_not_invoiced") @db.Decimal(20, 4)
+  manualRelease       Decimal          @default(0) @map("manual_release") @db.Decimal(20, 4)
+  status              CommitmentStatus @default(OPEN)
+  /// UNMAPPED | NO_BUDGET | OVER_BUDGET | FOREIGN_CURRENCY; flagged, never blocking SupplyTrack.
+  exception           String?
+  exceptionAckBy      String?          @map("exception_ack_by") @db.Uuid
+  exceptionAckAt      DateTime?        @map("exception_ack_at") @db.Timestamptz(6)
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  voteHead VoteHead?         @relation(fields: [voteHeadId], references: [id])
+  entries  CommitmentEntry[]
+
+  @@unique([companyId, source, sourceRef])
+  @@index([companyId, voteHeadId, status])
+  @@index([companyId, requisitionRef])
+  @@index([poId])
+  @@map("bg_commitments")
+}
+
+/// Append-only movements of a commitment; amount is the signed effect on the open balance.
+model CommitmentEntry {
+  id           String              @id @default(uuid()) @db.Uuid
+  commitmentId String              @map("commitment_id") @db.Uuid
+  kind         CommitmentEntryKind
+  amount       Decimal             @db.Decimal(20, 4)
+  reason       String?
+  trigger      String
+  actorId      String              @map("actor_id") @db.Uuid
+  entryDate    DateTime            @map("entry_date") @db.Date
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  commitment Commitment @relation(fields: [commitmentId], references: [id])
+
+  @@index([commitmentId])
+  @@map("bg_commitment_entries")
+}
+
+/// Rule that earmarks verified receipts to a vote head. A payer and/or service line makes the rule restricted.
+model BgAllocationRule {
+  id            String             @id @default(uuid()) @db.Uuid
+  companyId     String             @map("company_id") @db.Uuid
+  voteHeadId    String             @map("vote_head_id") @db.Uuid
+  name          String
+  method        BgAllocationMethod
+  priority      Int                @default(100)
+  pct           Decimal?           @db.Decimal(7, 6)
+  /// FIXED: amount per run. PRIORITY: optional cap per run (default: the vote head's unfunded appropriation).
+  capAmount     Decimal?           @map("cap_amount") @db.Decimal(20, 4)
+  payerId       String?            @map("payer_id") @db.Uuid
+  serviceLine   String?            @map("service_line")
+  facilityId    String?            @map("facility_id") @db.Uuid
+  effectiveFrom DateTime           @map("effective_from") @db.Date
+  effectiveTo   DateTime?          @map("effective_to") @db.Date
+  active        Boolean            @default(true)
+  createdBy     String             @map("created_by") @db.Uuid
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  voteHead VoteHead @relation(fields: [voteHeadId], references: [id])
+
+  @@index([companyId, active])
+  @@map("bg_allocation_rules")
+}
+
+/// A run earmarks receipts matched to invoices since the last run. Memo only: no journal, no bank movement.
+model BgAllocationRun {
+  id          String      @id @default(uuid()) @db.Uuid
+  companyId   String      @map("company_id") @db.Uuid
+  runNo       String      @map("run_no")
+  /// Matched cash created up to this instant is in scope.
+  cutoff      DateTime    @db.Timestamptz(6)
+  status      BgRunStatus @default(DRAFT)
+  totalSource Decimal     @default(0) @map("total_source") @db.Decimal(20, 4)
+  allocated   Decimal     @default(0) @db.Decimal(20, 4)
+  unallocated Decimal     @default(0) @db.Decimal(20, 4)
+  createdBy   String      @map("created_by") @db.Uuid
+  approvedBy  String?     @map("approved_by") @db.Uuid
+  approvedAt  DateTime?   @map("approved_at") @db.Timestamptz(6)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  sources BgAllocationSource[]
+  lines   BgAllocationLine[]
+
+  @@unique([companyId, runNo])
+  @@map("bg_allocation_runs")
+}
+
+/// A verified receipt (cash matched to an invoice line) in a run, or the claw-back of one later reversed.
+model BgAllocationSource {
+  id             String       @id @default(uuid()) @db.Uuid
+  runId          String       @map("run_id") @db.Uuid
+  arAllocationId String       @map("ar_allocation_id") @db.Uuid
+  kind           BgSourceKind
+  /// Signed: negative for CLAWBACK.
+  amount         Decimal      @db.Decimal(20, 4)
+  facilityId     String       @map("facility_id") @db.Uuid
+  payerId        String?      @map("payer_id") @db.Uuid
+  serviceLine    String       @map("service_line")
+  receivedDate   DateTime     @map("received_date") @db.Date
+
+  run BgAllocationRun @relation(fields: [runId], references: [id])
+
+  @@unique([arAllocationId, kind])
+  @@index([runId])
+  @@map("bg_allocation_sources")
+}
+
+model BgAllocationLine {
+  id          String             @id @default(uuid()) @db.Uuid
+  runId       String             @map("run_id") @db.Uuid
+  voteHeadId  String             @map("vote_head_id") @db.Uuid
+  ruleId      String?            @map("rule_id") @db.Uuid
+  method      BgAllocationMethod
+  facilityId  String?            @map("facility_id") @db.Uuid
+  payerId     String?            @map("payer_id") @db.Uuid
+  serviceLine String?            @map("service_line")
+  amount      Decimal            @db.Decimal(20, 4)
+  note        String?
+  createdBy   String?            @map("created_by") @db.Uuid
+
+  run BgAllocationRun @relation(fields: [runId], references: [id])
+
+  @@index([runId])
+  @@index([voteHeadId])
+  @@map("bg_allocation_lines")
 }

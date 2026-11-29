@@ -223,3 +223,53 @@ export interface DoctorRunDetail {
   totals: { gross: string; withholding: string; net: string; topUps: string };
   lines: { id: string; doctorId: string; balance: string; topUp: string; topUpRecoverable: string; guaranteeUnits: number; gross: string; withholding: string; net: string; status: string; reference: string | null; failureReason: string | null; journalId: string | null; doctor?: { code: string; name: string; payeeMethod: string; payeeLast4: string | null } }[];
 }
+
+// ───────────── Budgets & vote heads ─────────────
+export interface VoteHead {
+  id: string; code: string; name: string; description: string | null; facilityId: string | null; departmentId: string | null; parentId: string | null; active: boolean;
+  accounts: { id: string; accountId: string; facilityId: string | null; account: { id: string; code: string; name: string; type: string } | null }[];
+}
+export interface BudgetRow { id: string; fiscalYear: number; name: string; startDate: string; endDate: string; currency: string; status: string; createdBy: string; approvedBy: string | null; approvedAt: string | null; lineCount: number; original: string; current: string; _count: { revisions: number } }
+export interface BudgetRevision { id: string; revNo: string; kind: 'SUPPLEMENTARY' | 'VIREMENT' | 'REDUCTION'; reason: string; effectiveDate: string; status: string; createdBy: string; approvedBy: string | null; rejectReason: string | null; createdAt: string; lines: { voteHeadId: string; amount: string }[] }
+export interface BudgetDetail extends Omit<BudgetRow, 'lineCount' | 'original' | 'current' | '_count'> {
+  companyId: string; notes: string | null;
+  lines: { id: string; voteHeadId: string; original: string; revised: string; current: string; notes: string | null; voteHead: { code: string; name: string } }[];
+  revisions: BudgetRevision[];
+}
+export interface BudgetFigures {
+  original: string; revisions: string; current: string; preCommitted: string; committed: string; receivedNotInvoiced: string; actual: string; consumed: string; available: string;
+  utilisation: string | null; allocated: string; fundedBalance: string;
+}
+export interface BudgetPosition {
+  budget: { id: string; name: string; fiscalYear: number; status: string; startDate: string; endDate: string; currency: string };
+  rows: (BudgetFigures & { voteHeadId: string; code: string; name: string; parentId: string | null; active: boolean; overBudget: boolean })[];
+  totals: BudgetFigures;
+  outsideBudget: { unmappedActual: string; unassignedCommitments: string; unassignedCount: number };
+  bankCash: string; openExceptions: number;
+}
+export interface CommitmentRow {
+  id: string; voteHeadId: string | null; source: 'REQUISITION' | 'PO_LINE'; documentNo: string; requisitionRef: string | null; poId: string | null; expenseKey: string | null; description: string; currency: string; commitDate: string;
+  amount: string; relieved: string; released: string; receivedNotInvoiced: string; open: string; status: string; exception: string | null; exceptionAckAt: string | null; voteHead: { code: string; name: string } | null;
+}
+export interface CommitmentDetail extends CommitmentRow { entries: { id: string; kind: string; amount: string; reason: string | null; trigger: string; entryDate: string; createdAt: string }[] }
+export interface VoteHeadDrill {
+  budget: { id: string; name: string; fiscalYear: number; status: string };
+  voteHead: VoteHead;
+  figures: BudgetFigures | null;
+  appropriation: { original: string; revisions: { revNo: string; kind: string; status: string; reason: string; amount: string; effectiveDate: string }[] };
+  commitments: CommitmentRow[];
+  actuals: { journal_id: string; journal_no: string | null; journal_date: string; source_entity_type: string | null; description: string; account_code: string; account_name: string; amount: string }[];
+  allocations: { runNo: string; approvedAt: string; method: string; serviceLine: string | null; payerId: string | null; amount: string; note: string | null }[];
+}
+export interface AllocationRuleRow {
+  id: string; voteHeadId: string; name: string; method: 'PERCENTAGE' | 'FIXED' | 'PRIORITY'; priority: number; pct: string | null; capAmount: string | null; payerId: string | null; serviceLine: string | null; facilityId: string | null;
+  effectiveFrom: string; effectiveTo: string | null; active: boolean; voteHead: { code: string; name: string };
+}
+export interface AllocationRunRow { id: string; runNo: string; cutoff: string; status: string; totalSource: string; allocated: string; unallocated: string; createdBy: string; approvedBy: string | null; approvedAt: string | null; createdAt: string; _count: { sources: number } }
+export interface AllocationRunDetail extends Omit<AllocationRunRow, '_count'> {
+  byVoteHead: { voteHeadId: string; code: string; name: string; total: string; byMethod: Record<string, string> }[];
+  slices: { facility: string; payer: string; serviceLine: string; receipts: string; clawbacks: string; count: number }[];
+  manualLines: { id: string; voteHeadId: string; amount: string; note: string | null; voteHead?: { code: string; name: string } }[];
+  lineCount: number;
+}
+export const EXCEPTION_LABEL: Record<string, string> = { OVER_BUDGET: 'Over budget', UNMAPPED: 'No vote head', NO_BUDGET: 'No approved budget', FOREIGN_CURRENCY: 'Foreign currency' };

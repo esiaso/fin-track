@@ -176,12 +176,35 @@ flowchart LR
 * **Concurrency.** Sync, advance approval and payment, settlement approval and results take a per-company advisory lock, so capacities and balances are always computed on committed figures; a partial unique index allows one settlement run in preparation per company and one guarantee top-up per doctor and month.
 * **Reconciliation**: `GET /doctors/reconciliation` compares 2200 with the sum of fund movements and 1310 with unrecovered advances and top-ups.
 
+## Budgets & vote heads (Increment 6)
+
+```mermaid
+flowchart LR
+  PR[supplytrack.requisition.approved] -->|pre-commitment| CM[(bg_commitments<br/>+ signed entries)]
+  PO[supplytrack.po.approved<br/>amend / close / cancel] -->|commit net of VAT,<br/>convert requisition| CM
+  GRN[supplytrack.grn.accepted] -->|goods: relieve, received-not-invoiced| CM
+  AP[AP invoice posted] -->|services: relieve; goods: clear RNI| CM
+  GL[(posted journals:<br/>AP, payroll, doctors, manual)] -->|account -> vote head map| ACT[actual]
+  REC[cash matched to invoice lines<br/>ar_allocations] --> RUN[allocation run: restricted, fixed / priority, percentage, manual]
+  RUN -->|memo, no journal| ALLOC[allocated]
+  BUD[budget + revisions<br/>maker-checker] --> POS{budget vs commitment vs actual}
+  CM --> POS
+  ACT --> POS
+  ALLOC --> POS
+```
+
+* **Deterministic commitments.** `CommitmentsService.refreshPo` recomputes every line of a PO from the PO, its GOODS receipts and its posted invoices and credit notes (`poLineCommitment` in `@fintrack/shared`), then writes one signed entry per changed component (COMMIT, AMEND, RELIEVE, RELEASE, CONVERT). It runs inside the PO, GRN and AP-posting transactions, so replays, amendments and out-of-order events converge on the same figures. `POST /budgets/commitments/rebuild` backfills existing POs at go-live.
+* **One map for both sides.** PO line expense key → `account_mappings` → GL account → `bg_vote_head_accounts` → vote head. Actuals use the same account map on journal lines, so encumbrance and spend always meet on one vote head.
+* **Allocation engine.** `allocateReceipts` in `@fintrack/shared` works on slices of matched cash (facility × payer × service line) and records which slice fed each vote head, which is what makes proportional claw-backs possible.
+* **Concurrency.** Budget and revision approval, commitment refresh and allocation runs take a per-company advisory lock (`budgets:<company>`); partial unique indexes allow one live budget per year and one allocation run in preparation per company; `bg_allocation_sources (ar_allocation_id, kind)` is unique, so a receipt is never earmarked twice.
+* **Reports**: `GET /budgets/:id/position` (per vote head: original, revisions, current, pre-committed, committed, received-not-invoiced, actual, available, utilisation, allocated, plus unmapped GL expense, unassigned commitments and GL bank cash shown separately) and `GET /budgets/:id/vote-heads/:voteHeadId` (drill-down to revisions, commitments, GL lines and allocations).
+
 ## Concurrency
 
 * Read Committed + explicit locks. Journal state changes `SELECT … FOR UPDATE` the journal row.
 * Postings take `FOR SHARE` on the period; period close/lock takes `FOR UPDATE`, so closing waits for in-flight postings.
 * Journal numbers come from `document_sequences` via `UPDATE … RETURNING` (row lock, gap-free within committed transactions).
-* Settlement locks the open item rows (`ap_invoices`, `ar_items`, `pr_lines`, `pr_liabilities`); the doctor sub-ledger serialises on a per-company advisory lock and the paying document (`ar_remittances`, `pr_pay_runs`, `pr_remittances`) `FOR UPDATE` in a deterministic order, so concurrent settlements serialise without deadlocks and cannot over-settle.
+* Settlement locks the open item rows (`ap_invoices`, `ar_items`, `pr_lines`, `pr_liabilities`); the doctor sub-ledger and budgets each serialise on a per-company advisory lock and the paying document (`ar_remittances`, `pr_pay_runs`, `pr_remittances`) `FOR UPDATE` in a deterministic order, so concurrent settlements serialise without deadlocks and cannot over-settle.
 
 ## Security
 
@@ -206,6 +229,6 @@ flowchart LR
 3. **Receivables & claims** (delivered in Increment 3): payer and patient debtors with no double counting, claims status vs settlement status, remittance matching at invoice-line level (many-to-many), patient payments, credit notes, transfers of rejected amounts, disputes, promises, provisions, write-offs, ageing and statements.
 4. **Payroll liabilities** (delivered in Increment 4): signed versioned batches, expense/liability split, pay runs (bank/M-PESA), statutory remittances, replay protection, period locks, adjustments, liability schedule and statutory ageing.
 5. **Doctors' fees** (delivered in Increment 5): effective-dated contracts, five fee models, collection-backed entitlements, advances within approved limits, guaranteed minimums, settlement runs with WHT, fund statements, exposure and reconciliation.
-6. **Budgets & vote heads**: appropriations, allocations from verified receipts, commitments from SupplyTrack, budget vs commitment vs actual.
+6. **Budgets & vote heads** (delivered in Increment 6): vote heads mapped to GL accounts, maker-checker budgets and revisions, requisition and PO commitments relieved on GRN or invoice, allocations of verified receipts, budget vs commitment vs actual with drill-down.
 7. **Cash/bank & reconciliation**: statement import, matching rules, exceptions.
 8. **KPIs & scorecards**, **reporting packs** (PDF/Excel, schedules), full UI.
