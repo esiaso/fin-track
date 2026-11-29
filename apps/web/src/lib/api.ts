@@ -19,6 +19,7 @@ export async function api<T>(path: string, init: RequestInit & { idempotencyKey?
   const res = await fetch(`${API_URL}${path}`, { ...init, headers });
   const text = await res.text();
   const body = text ? JSON.parse(text) : null;
+  if (res.status === 401 && token) session.signOut('expired');
   if (!res.ok) throw new ApiError(res.status, body?.code ?? String(res.status), body?.message ?? res.statusText, body?.details);
   return body as T;
 }

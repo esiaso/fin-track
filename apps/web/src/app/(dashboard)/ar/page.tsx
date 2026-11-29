@@ -15,7 +15,7 @@ import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatAmount } from '@/lib/utils';
 
-const BUCKET_COLORS = ['#22AD5C', '#5750F1', '#0ABEF9', '#F59E0B', '#F2994A', '#F23030'];
+const BUCKET_COLORS = ['#22AD5C', '#BE185D', '#0B65B9', '#F59E0B', '#F2994A', '#F23030'];
 const TYPE_LABEL: Record<string, string> = { SHA: 'SHA', PRIVATE_INSURER: 'Private insurers', CORPORATE: 'Corporate', GOVERNMENT: 'Government', DONOR: 'Donor', STAFF: 'Staff scheme', PATIENT: 'Patients' };
 const kfmt = (v: number) => (Math.abs(v) >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}m` : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v));
 
@@ -38,7 +38,7 @@ export default function ReceivablesOverview() {
       <PageTitle title="Receivables overview" crumbs={[{ label: 'Receivables & claims' }]} action={<input type="date" className="input w-auto" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />} />
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:gap-7">
-        <Stat icon={Wallet} tone="#5750F1" label="Open receivables" value={s ? formatAmount(s.totalOpen, cur) : '—'} hint="payers + patients" />
+        <Stat icon={Wallet} tone="#BE185D" label="Open receivables" value={s ? formatAmount(s.totalOpen, cur) : '—'} hint="payers + patients" />
         <Stat icon={AlarmClock} tone="#F59E0B" label="Overdue" value={s ? formatAmount(s.overdue, cur) : '—'} hint={`as of ${asOf}`} />
         <Stat icon={Scale} tone="#F23030" label="In dispute" value={s ? formatAmount(s.disputed, cur) : '—'} hint="excluded from dunning" />
         <Stat icon={Banknote} tone="#22AD5C" label="Unapplied cash" value={s ? formatAmount(s.unapplied, cur) : '—'} hint="awaiting allocation" />
@@ -53,7 +53,7 @@ export default function ReceivablesOverview() {
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E6EBF1" />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={12} />
                 <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={kfmt} />
-                <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2), cur)} cursor={{ fill: 'rgba(87,80,241,0.06)' }} />
+                <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2), cur)} cursor={{ fill: 'rgba(190,24,93,0.06)' }} />
                 <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={52}>{buckets.map((b) => <Cell key={b.label} fill={b.color} />)}</Bar>
               </BarChart>
             </ResponsiveContainer>

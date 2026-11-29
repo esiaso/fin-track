@@ -45,7 +45,7 @@ export default function DoctorPage({ params }: { params: Promise<{ id: string }>
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:gap-7">
         <Stat icon={Receipt} tone="#8B5CF6" label="Earned (memo)" value={p ? formatAmount(p.earned) : '—'} hint={p ? `share of ${formatAmount(p.billed, '')} billed` : undefined} />
-        <Stat icon={Wallet} tone="#5750F1" label="Payable (fund balance)" value={p ? formatAmount(p.payable) : '—'} hint={p ? `from ${formatAmount(p.collected, '')} collected` : undefined} />
+        <Stat icon={Wallet} tone="#BE185D" label="Payable (fund balance)" value={p ? formatAmount(p.payable) : '—'} hint={p ? `from ${formatAmount(p.collected, '')} collected` : undefined} />
         <Stat icon={HandCoins} tone="#22AD5C" label="Eligible advance" value={el.data ? formatAmount(el.data.eligible) : '—'} hint={el.data ? `limit ${formatAmount(el.data.advanceLimit, '')}` : undefined} />
         <Stat icon={ShieldAlert} tone="#F23030" label="Hospital exposure" value={p ? formatAmount(p.exposure) : '—'} hint="advances and top-ups not yet recovered" />
       </div>

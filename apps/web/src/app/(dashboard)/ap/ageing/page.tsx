@@ -38,8 +38,8 @@ export default function AgeingPage() {
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E6EBF1" />
               <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={12} />
               <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
-              <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2))} cursor={{ fill: 'rgba(87,80,241,0.06)' }} />
-              <Bar dataKey="value" fill="#5750F1" radius={[6, 6, 0, 0]} maxBarSize={56} />
+              <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2))} cursor={{ fill: 'rgba(190,24,93,0.06)' }} />
+              <Bar dataKey="value" fill="#BE185D" radius={[6, 6, 0, 0]} maxBarSize={56} />
             </BarChart>
           </ResponsiveContainer>
         </CardBody>

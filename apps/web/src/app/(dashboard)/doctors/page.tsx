@@ -42,9 +42,9 @@ export default function DoctorsOverview() {
       />
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:gap-7">
-        <Stat icon={Wallet} tone="#5750F1" label="Payable to doctors" value={s ? formatAmount(s.payable) : '—'} hint={s ? `share of matched collections · earned ${formatAmount(s.earned, '')} (memo)` : undefined} />
+        <Stat icon={Wallet} tone="#BE185D" label="Payable to doctors" value={s ? formatAmount(s.payable) : '—'} hint={s ? `share of matched collections · earned ${formatAmount(s.earned, '')} (memo)` : undefined} />
         <Stat icon={HandCoins} tone="#22AD5C" label="Eligible to pay now" value={s ? formatAmount(s.eligibleSettlement) : '—'} hint={s ? `+ ${formatAmount(s.eligibleAdvance, '')} advance headroom` : undefined} />
-        <Stat icon={Banknote} tone="#0ABEF9" label="Cash disbursed" value={s ? formatAmount(s.disbursedNet) : '—'} hint={s ? `${formatAmount(s.withholding, '')} tax withheld` : undefined} />
+        <Stat icon={Banknote} tone="#0B65B9" label="Cash disbursed" value={s ? formatAmount(s.disbursedNet) : '—'} hint={s ? `${formatAmount(s.withholding, '')} tax withheld` : undefined} />
         <Stat icon={ShieldAlert} tone="#F23030" label="Hospital exposure" value={s ? formatAmount(s.exposure) : '—'} hint={s ? `advances ${formatAmount(s.exposureAdvances, '')} · guarantees ${formatAmount(s.exposureGuarantee, '')}` : undefined} />
       </div>
 
@@ -57,10 +57,10 @@ export default function DoctorsOverview() {
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E6EBF1" />
                 <XAxis dataKey="model" tickLine={false} axisLine={false} fontSize={11} interval={0} />
                 <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={kfmt} />
-                <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2))} cursor={{ fill: 'rgba(87,80,241,0.06)' }} />
+                <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2))} cursor={{ fill: 'rgba(190,24,93,0.06)' }} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
                 <Bar dataKey="Earned" fill="#C7C4F9" maxBarSize={36} radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Payable" fill="#5750F1" maxBarSize={36} radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Payable" fill="#BE185D" maxBarSize={36} radius={[4, 4, 0, 0]} />
                 <Bar dataKey="Exposure" fill="#F23030" maxBarSize={36} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>

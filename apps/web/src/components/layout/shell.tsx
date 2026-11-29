@@ -1,7 +1,8 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { session } from '@/lib/session';
 import { Sidebar } from './sidebar';
 import { Header } from './header';
 import { NAV } from './nav';
@@ -9,11 +10,19 @@ import { NAV } from './nav';
 export function Shell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
+  const [authed, setAuthed] = useState(false);
+  // Every screen needs a signed-in user: no (or an expired) token goes to the sign-in page and comes back afterwards.
+  useEffect(() => {
+    if (session.isValid()) setAuthed(true);
+    else router.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+  }, [router, pathname]);
   const all = NAV.flatMap((g) => g.items);
   const title =
     all.find((i) => i.href === pathname)?.title ??
     all.filter((i) => i.href !== '/' && pathname.startsWith(i.href + '/')).sort((a, b) => b.href.length - a.href.length)[0]?.title ??
     'FinTrack';
+  if (!authed) return <div className="min-h-screen bg-canvas dark:bg-canvas-dark" aria-busy="true" />;
   return (
     <div className="flex min-h-screen">
       <Sidebar open={open} onClose={() => setOpen(false)} />

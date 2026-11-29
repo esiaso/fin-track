@@ -1,17 +1,30 @@
+// FinTrack mark and wordmark, from the SynergyOne Application Suite brand sheet (served locally from /public/brand).
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2.5">
-      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
-        <rect width="34" height="34" rx="9" fill="#5750F1" />
-        <path d="M10 23V11h11M10 17h8" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        <circle cx="24" cy="22" r="2.6" fill="#fff" />
-      </svg>
-      {!compact && (
-        <span className="leading-tight">
-          <span className="block text-lg font-bold text-dark dark:text-white">FinTrack</span>
-          <span className="block text-[11px] font-medium uppercase tracking-wider text-dark-6">SynergyOne</span>
-        </span>
-      )}
+      <img src="/brand/fintrack-icon.png" alt="FinTrack" width={40} height={37} className="h-[37px] w-10 shrink-0 object-contain" />
+      {!compact && <Wordmark />}
+    </span>
+  );
+}
+
+export function Wordmark({ size = 'md' }: { size?: 'md' | 'lg' }) {
+  return (
+    <span className="leading-tight">
+      <span className={`block font-display font-bold tracking-tight ${size === 'lg' ? 'text-3xl' : 'text-xl'}`}>
+        <span className="text-navy dark:text-white">Fin</span><span className="text-primary">Track</span>
+      </span>
+      <span className={`block font-medium text-dark-5 dark:text-dark-6 ${size === 'lg' ? 'text-sm' : 'text-[11px] uppercase tracking-wider'}`}>
+        {size === 'lg' ? 'Financial Management & Transactions System' : 'SynergyOne suite'}
+      </span>
+    </span>
+  );
+}
+
+export function SynergyOneWordmark({ invert = false }: { invert?: boolean }) {
+  return (
+    <span className="font-display font-bold tracking-tight">
+      <span className={invert ? 'text-white' : 'text-navy dark:text-white'}>Synergy</span><span className={invert ? 'text-[#5FB0FF]' : 'text-suite'}>One</span>
     </span>
   );
 }

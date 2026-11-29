@@ -5,7 +5,7 @@
 @layer base {
   html { @apply antialiased; }
   body { @apply bg-canvas text-dark-5 dark:bg-canvas-dark dark:text-dark-6; }
-  h1, h2, h3, h4 { @apply text-dark dark:text-white; }
+  h1, h2, h3, h4 { @apply font-display text-dark dark:text-white; }
 }
 
 @layer components {
@@ -20,3 +20,8 @@
 .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
 .scrollbar-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
 .dark .scrollbar-thin::-webkit-scrollbar-thumb { background: #27303E; }
+
+/* Fin Magenta is too dark to read on the dark surface; lift text and links to the light tint there. */
+@layer utilities {
+  .dark .text-primary { color: theme('colors.primary.light'); }
+}

@@ -58,9 +58,9 @@ export default function BudgetOverview() {
       {p && t && (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:gap-7">
-            <Stat icon={PiggyBank} tone="#5750F1" label="Current appropriation" value={formatAmount(t.current)} hint={`original ${formatAmount(t.original, '')} · revisions ${formatAmount(t.revisions, '')}`} />
+            <Stat icon={PiggyBank} tone="#BE185D" label="Current appropriation" value={formatAmount(t.current)} hint={`original ${formatAmount(t.original, '')} · revisions ${formatAmount(t.revisions, '')}`} />
             <Stat icon={Gauge} tone={Number(t.available) < 0 ? '#F23030' : '#22AD5C'} label="Available to commit" value={formatAmount(t.available)} hint={util === null ? undefined : `${util.toFixed(1)}% consumed (encumbered + spent)`} />
-            <Stat icon={Coins} tone="#0ABEF9" label="Receipts allocated (memo)" value={formatAmount(t.allocated)} hint={`memo earmarks; allocated less spent ${formatAmount(t.fundedBalance, '')}`} />
+            <Stat icon={Coins} tone="#0B65B9" label="Receipts allocated (memo)" value={formatAmount(t.allocated)} hint={`memo earmarks; allocated less spent ${formatAmount(t.fundedBalance, '')}`} />
             <Stat icon={Landmark} tone="#FF9C55" label="Bank cash per GL" value={formatAmount(p.bankCash)} hint="kept separate: an allocation is not a transfer" />
           </div>
 
@@ -73,11 +73,11 @@ export default function BudgetOverview() {
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E6EBF1" />
                     <XAxis dataKey="code" tickLine={false} axisLine={false} fontSize={11} interval={0} />
                     <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={kfmt} />
-                    <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2))} cursor={{ fill: 'rgba(87,80,241,0.06)' }} />
+                    <Tooltip formatter={(v: number) => formatAmount(v.toFixed(2))} cursor={{ fill: 'rgba(190,24,93,0.06)' }} />
                     <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="Actual" stackId="a" fill="#5750F1" maxBarSize={40} />
-                    <Bar dataKey="Received, not invoiced" stackId="a" fill="#8099EC" maxBarSize={40} />
-                    <Bar dataKey="Committed" stackId="a" fill="#0ABEF9" maxBarSize={40} />
+                    <Bar dataKey="Actual" stackId="a" fill="#BE185D" maxBarSize={40} />
+                    <Bar dataKey="Received, not invoiced" stackId="a" fill="#F472B6" maxBarSize={40} />
+                    <Bar dataKey="Committed" stackId="a" fill="#0B65B9" maxBarSize={40} />
                     <Bar dataKey="Pre-committed" stackId="a" fill="#ADBDFF" maxBarSize={40} />
                     <Bar dataKey="Available" stackId="a" fill="#E6EBF1" maxBarSize={40} radius={[4, 4, 0, 0]} />
                   </BarChart>
