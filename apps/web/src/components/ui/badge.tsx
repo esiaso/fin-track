@@ -77,6 +77,17 @@ const tones: Record<string, string> = {
   CLAWBACK: 'bg-red-soft text-red',
   REQUISITION: 'bg-primary-soft text-primary',
   PO_LINE: 'bg-blue-soft text-blue',
+  // cash & bank
+  UNMATCHED: 'bg-amber-soft text-amber',
+  PROPOSED: 'bg-primary-soft text-primary',
+  CONFIRMED: 'bg-green-soft text-green',
+  AUTO: 'bg-primary-soft text-primary',
+  BANK_ENTRY: 'bg-blue-soft text-blue',
+  OPENING: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  REFERENCE: 'bg-primary-soft text-primary',
+  GROUP: 'bg-blue-soft text-blue',
+  AMOUNT_DATE: 'bg-amber-soft text-amber',
+  BANK_CHARGE: 'bg-red-soft text-red',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

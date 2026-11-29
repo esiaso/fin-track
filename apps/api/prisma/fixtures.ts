@@ -55,6 +55,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['4000', 'Revenue - Consultation', 'REVENUE'],
     ['4010', 'Revenue - Laboratory', 'REVENUE'],
     ['4020', 'Revenue - Pharmacy', 'REVENUE'],
+    ['4900', 'Interest Income', 'REVENUE'],
     ['5000', 'Salaries and Wages', 'EXPENSE'],
     ['5010', 'Staff Allowances', 'EXPENSE'],
     ['5020', 'Employer Statutory Contributions', 'EXPENSE'],
@@ -63,6 +64,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['6000', 'Medical Supplies', 'EXPENSE'],
     ['6100', 'Utilities', 'EXPENSE'],
     ['6500', 'Bad and Doubtful Debts', 'EXPENSE'],
+    ['6900', 'Bank Charges', 'EXPENSE'],
   ];
   const accounts: Record<string, string> = {};
   for (const [code, name, type, controlType] of defs) {

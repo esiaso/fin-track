@@ -12,6 +12,7 @@ import { ReportsModule } from './reports/reports.module';
 import { HealthModule } from './health/health.module';
 import { DoctorsModule } from './doctors/doctors.module';
 import { BudgetsModule } from './budgets/budgets.module';
+import { CashModule } from './cash/cash.module';
 import { DomainExceptionFilter } from './common/domain-exception.filter';
 
 @Module({})
@@ -38,6 +39,7 @@ export class AppModule {
         ReportsModule,
         DoctorsModule,
         BudgetsModule,
+        CashModule,
         HealthModule,
       ],
       providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],

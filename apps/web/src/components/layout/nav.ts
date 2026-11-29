@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, BookOpenText, FileWarning, Wallet, Clock3, FilePlus2, Scale, CalendarClock, Inbox, ShieldCheck, Settings,
-  Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, type LucideIcon,
+  Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, FileSpreadsheet, ArrowLeftRight, BadgeCheck, Repeat, Undo2, Building, type LucideIcon,
 } from 'lucide-react';
 
 export interface NavItem { title: string; href: string; icon: LucideIcon; soon?: boolean }
@@ -69,9 +69,20 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    label: 'Cash & bank',
+    items: [
+      { title: 'Cash position', href: '/cash', icon: Landmark },
+      { title: 'Bank statements', href: '/cash/statements', icon: FileSpreadsheet },
+      { title: 'Reconcile', href: '/cash/reconcile', icon: ArrowLeftRight },
+      { title: 'Reconciliations', href: '/cash/reconciliations', icon: BadgeCheck },
+      { title: 'Bank entries & transfers', href: '/cash/entries', icon: Repeat },
+      { title: 'Refunds', href: '/cash/refunds', icon: Undo2 },
+      { title: 'Bank accounts & rules', href: '/cash/accounts', icon: Building },
+    ],
+  },
+  {
     label: 'Sub-ledgers',
     items: [
-      { title: 'Cash & bank', href: '#', icon: Landmark, soon: true },
       { title: 'KPI scorecards', href: '#', icon: Target, soon: true },
     ],
   },
