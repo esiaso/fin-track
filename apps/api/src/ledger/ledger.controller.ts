@@ -20,10 +20,10 @@ export class LedgerController {
     private readonly accounts: AccountsService,
   ) {}
 
+  /** Every signed-in user can list the companies their grants cover (the company picker), whatever their role. */
   @Get('companies')
-  @RequirePermissions(Permission.LEDGER_READ)
-  companies() {
-    return this.accounts.companies();
+  companies(@CurrentUser() u: AuthUser) {
+    return this.accounts.companies(u.roles.some((g) => !g.companyId) ? undefined : [...new Set(u.roles.map((g) => g.companyId!))]);
   }
 
   @Get('accounts')

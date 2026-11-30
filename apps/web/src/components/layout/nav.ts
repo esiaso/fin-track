@@ -1,6 +1,7 @@
 import {
   LayoutDashboard, BookOpenText, FileWarning, Wallet, Clock3, FilePlus2, Scale, CalendarClock, Inbox, ShieldCheck, Settings,
   Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, FileSpreadsheet, ArrowLeftRight, BadgeCheck, Repeat, Undo2, Building, TrendingUp, SlidersHorizontal, Gavel, Briefcase, FileBarChart, Filter, AlarmClock, Lock, Eye, UserSearch, Coins, RefreshCcw, type LucideIcon,
+  UserCog, UserCheck,
 } from 'lucide-react';
 
 export interface NavItem { title: string; href: string; icon: LucideIcon; soon?: boolean }
@@ -113,6 +114,8 @@ export const NAV: NavGroup[] = [
     items: [
       { title: 'Integration inbox', href: '/integration', icon: Inbox },
       { title: 'Audit trail', href: '/audit', icon: ShieldCheck },
+      { title: 'Users & access', href: '/access/users', icon: UserCog },
+      { title: 'Access approvals', href: '/access/requests', icon: UserCheck },
       { title: 'Settings', href: '/settings', icon: Settings },
     ],
   },

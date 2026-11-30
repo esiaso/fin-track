@@ -506,3 +506,32 @@ erDiagram
   }
 ```
 
+
+## Users and access (Increment 14)
+
+```mermaid
+erDiagram
+  users ||--o{ access_requests : "access changes for"
+  access_requests ||--o{ role_assignments : "granted by"
+  users {
+    timestamptz disabled_at "with disabled_reason"
+  }
+  access_requests {
+    uuid id PK
+    enum kind "GRANT, REVOKE, ENABLE"
+    string role "null for ENABLE"
+    uuid company_id "null: every company"
+    uuid facility_id "null: every facility"
+    text justification
+    jsonb conflicts "role conflicts found when asked"
+    enum status "PENDING, APPROVED, REJECTED, CANCELLED"
+    uuid requested_by "never the user"
+    uuid decided_by "never the requester or the user"
+  }
+  role_assignments {
+    timestamptz granted_at
+    uuid access_request_id FK
+  }
+```
+
+Checks in the database: the requester is never the user, the decider is neither, a request is decided exactly when it is not pending, and only one request per user, kind, role and scope can be pending (`access_requests_one_pending`).

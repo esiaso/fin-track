@@ -431,3 +431,19 @@ export interface FxRevaluationDetail extends FxRevaluationRow {
   journal: { id: string; journalNo: string | null; journalDate: string } | null;
   reversalJournal: { id: string; journalNo: string | null; journalDate: string } | null;
 }
+
+// ── Users and access (Increment 14) ──
+export interface AccessGrant { id: string; role: string; companyId: string | null; facilityId: string | null; grantedAt: string | null; accessRequestId?: string | null }
+export interface AccessUserRow { id: string; email: string; displayName: string; active: boolean; createdAt: string; lastSignInAt: string | null; disabledAt: string | null; disabledReason: string | null; linked: boolean; roles: AccessGrant[]; openSessions: number; pendingRequests: number }
+export interface PersonRef { id: string; displayName: string; email: string }
+export interface AccessConflict { roles: [string, string]; companyId: string | null; reason: string }
+export interface AccessRequestRow {
+  id: string; userId: string; kind: 'GRANT' | 'REVOKE' | 'ENABLE'; role: string | null; companyId: string | null; facilityId: string | null; justification: string; conflicts: AccessConflict[];
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'; requestedBy: string; requestedAt: string; decidedBy: string | null; decidedAt: string | null; decisionNote: string | null;
+  user: PersonRef | null; requester: PersonRef | null; decider: PersonRef | null;
+}
+export interface AccessUserDetail extends Omit<AccessUserRow, 'openSessions' | 'pendingRequests'> {
+  requests: AccessRequestRow[];
+  sessions: { id: string; createdAt: string; expiresAt: string; revokedAt: string | null; revokedReason: string | null }[];
+}
+export interface AccessCatalogue { roles: { role: string; label: string; permissions: string[] }[]; conflicts: { roles: [string, string]; reason: string }[] }

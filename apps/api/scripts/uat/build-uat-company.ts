@@ -679,6 +679,22 @@ async function privacy() {
   log('2 statement views logged, 1 active hold, 1 released, a retention preview, 3 data subject requests');
 }
 
+// ─────────────────────────────────────────── access ───────────────────────────────────────────
+
+async function access() {
+  section('Users and access: a new starter waiting for approval, a conflicting request, a leaver');
+  const starter = await call('admin', 'POST', '/access/users', { email: `wanjiru.ap${S.toLowerCase()}@demo.fintrack.local`, displayName: 'Wanjiru New AP Officer' });
+  if (starter?.id) await call('admin', 'POST', '/access/requests', { userId: starter.id, kind: 'GRANT', role: 'AP_OFFICER', companyId: C, justification: 'Joins the AP team from 1 December 2026 (HR ref HR/JN/2026/311)' });
+  const faith = (await call('admin', 'GET', `/access/users?companyId=${C}&search=Faith`))?.[0];
+  if (faith?.id) await call('admin', 'POST', '/access/requests', { userId: faith.id, kind: 'GRANT', role: 'TREASURY_OFFICER', companyId: C, justification: 'Cover for the Treasury Officer during December leave, two weeks only' });
+  const leaver = await call('admin', 'POST', '/access/users', { email: `peter.leaver${S.toLowerCase()}@demo.fintrack.local`, displayName: 'Peter Leaver' });
+  if (leaver?.id) {
+    const g = await call('admin', 'POST', '/access/requests', { userId: leaver.id, kind: 'GRANT', role: 'AR_OFFICER', companyId: C, justification: 'Temporary AR cover for November' });
+    if (g?.id) await call('controller', 'POST', `/access/requests/${g.id}/approve`, { note: 'Approved for November' });
+  }
+  log('1 new starter and 1 conflicting grant waiting for approval; Peter Leaver holds AR Officer');
+}
+
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
 
 async function main() {
@@ -698,6 +714,7 @@ async function main() {
   await kpis(ref.payers, ref.users);
   await privacy();
   await fx(A);
+  await access();
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {
     console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);

@@ -34,7 +34,7 @@ export class AccountsService {
     });
   }
 
-  companies() {
-    return this.prisma.company.findMany({ include: { facilities: true }, orderBy: { code: 'asc' } });
+  companies(only?: string[]) {
+    return this.prisma.company.findMany({ where: only ? { id: { in: only } } : {}, include: { facilities: true }, orderBy: { code: 'asc' } });
   }
 }
