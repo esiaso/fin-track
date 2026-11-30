@@ -1,0 +1,43 @@
+# FinTrack reverse proxy. Certificates: TLS_ISSUER empty = automatic certificates from Let's Encrypt (the host must
+# be reachable from the internet on port 80); "internal" = Caddy's own CA (testing); or put the hospital's
+# certificate in /srv/fintrack/tls/fintrack.crt and .key and set TLS_ISSUER=files.
+(tls_internal) {
+	tls internal
+}
+(tls_files) {
+	tls /tls/fintrack.crt /tls/fintrack.key
+}
+(tls_) {
+}
+
+{$FINTRACK_HOST} {
+	import tls_{$TLS_ISSUER}
+	encode zstd gzip
+	header -Server
+
+	# The integration endpoint is never offered on the public address.
+	@integration path /api/v1/integration /api/v1/integration/*
+	handle @integration {
+		respond 404
+	}
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
+# CliniTrack, SupplyTrack and PeopleTrack only. Published on INTEGRATION_BIND (the private interface) port 8443.
+https://{$FINTRACK_HOST}:8443 {
+	import tls_{$TLS_ISSUER}
+	@integration path /api/v1/integration /api/v1/integration/*
+	handle @integration {
+		reverse_proxy api:4000
+	}
+	respond 404
+}
