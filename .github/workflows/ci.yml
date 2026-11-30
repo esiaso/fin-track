@@ -159,7 +159,8 @@ jobs:
           docker compose exec -T api node dist/ops/verify-database.js
           docker compose --profile ops run --rm backup
           docker compose exec -T -u postgres postgres bash /fintrack/scripts/basebackup.sh
-          ls -l "$RUNNER_TEMP/fintrack/backups/dumps" "$RUNNER_TEMP/fintrack/backups/base"
+          # the backup folders belong to the container users, as on the server
+          sudo ls -l "$RUNNER_TEMP/fintrack/backups/dumps" "$RUNNER_TEMP/fintrack/backups/base"
       - if: failure()
         working-directory: deploy/compose
         run: docker compose ps -a && docker compose logs --tail 200
