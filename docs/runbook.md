@@ -16,6 +16,12 @@ The API refuses to start in production (`NODE_ENV=production`) when a required s
 | `PII_ENCRYPTION_KEY` | Yes | 32 bytes, base64. See key rotation below. |
 | `TRUST_PROXY` | When behind a load balancer | Number of proxy hops (e.g. `1`) or the proxy subnet, so rate limits see the real client address. |
 | `API_DOCS_ENABLED` | No | Swagger at `/api/docs` is off in production unless this is `true`. `docs/openapi.json` has the same content. |
+| `OIDC_ISSUER` | Yes, `https://` | The SynergyOne identity provider's issuer URL. FinTrack reads `/.well-known/openid-configuration` from it. |
+| `OIDC_CLIENT_ID` | Yes | FinTrack's client registration. Register `<web app>/login/callback` as redirect URI and `<web app>/login` as post-logout redirect. |
+| `OIDC_CLIENT_SECRET` | If the client is confidential | Store it in the vault. |
+| `OIDC_SCOPES`, `OIDC_ALGORITHMS` | Defaults `openid email profile`, `RS256,ES256,PS256` | Only asymmetric algorithms are accepted. |
+| `SESSION_TTL_SECONDS` | Defaults to `28800` (8 hours) | Length of a FinTrack session; at most 24 hours. |
+| `AUTH_DIRECT_TOKENS` | Leave unset | In production with `OIDC_ISSUER` set, tokens that did not come through sign-in are refused. |
 | `FX_RATE_MAX_AGE_DAYS` | Defaults to `7` | How old the latest approved exchange rate may be before foreign-currency documents are refused (A-FX-01). |
 
 Every token must also carry a subject (`sub`) and an expiry (`exp`). A token without an expiry is refused.
@@ -23,7 +29,7 @@ Every token must also carry a subject (`sub`) and an expiry (`exp`). A token wit
 ### Response headers
 
 * **API.** Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a content security policy that allows nothing (the API serves JSON only) and `Cache-Control: no-store`, so financial and personal data are never cached. HSTS is added in production. `X-Powered-By` is removed.
-* **Web app.** The content security policy only allows the app's own origin, the API origin (`NEXT_PUBLIC_API_URL`) and, when configured, the SynergyOne sign-in origin (`NEXT_PUBLIC_SSO_LOGIN_URL`).
+* **Web app.** The content security policy only allows the app's own origin, and the API origin (`NEXT_PUBLIC_API_URL`). Sign-in at SynergyOne is a full-page navigation, and the API exchanges the code.
   * Nothing can be framed, and no plugins load.
   * Scripts and styles may be inline, because Next.js streams page data in inline scripts. There are no third-party scripts.
   * Both URLs are fixed at build time. Rebuild the web image if either changes.
@@ -47,6 +53,8 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 ## 2. Go-live checklist
 
 1. Settings above are in the vault, and the API and worker start cleanly in production mode.
+   * FinTrack is registered with SynergyOne Identity, `GET /api/v1/auth/config` shows `enabled: true`, and a finance user can sign in and out.
+   * Every FinTrack user's email matches their SynergyOne account, so the first sign-in links them (A-SSO-03).
 2. `prisma migrate deploy` has been run as the migrator role.
 3. At least two all-company `DATA_PROTECTION_OFFICER` grants exist, and maker and checker roles are held by different people.
 4. Integration secrets have been exchanged with CliniTrack, SupplyTrack and PeopleTrack, and the integration endpoint is reachable only privately or through mTLS.
@@ -74,7 +82,9 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 * **Exchange rates.** Each business day Treasury imports the CBK indicative rates file (*Exchange rates → Import daily rates*) and a Finance Controller or Chief Accountant approves it. A corrected rate is entered for the same day and approved; it replaces the old one for postings from then on. Events that dead-lettered for a missing rate are replayed after approval.
 * **Period close.** Approve the month-end closing rates, then prepare and approve the *FX revaluation* as at the last day of the month (it reverses on the first day of the next). Soft-close the period, clear the exception queues (AP matching, unapplied cash, unreconciled bank lines), check the trial balance and the sub-ledger reconciliations, then lock.
 * **Encryption key rotation (`PII_ENCRYPTION_KEY`).** Not yet automated (assumption A-OPS-02). Until it is, the key stays in KMS with access restricted to the deployment pipeline.
-* **JWT secret rotation.** Rotate together with the identity service. Every open session signs out and signs back in.
+* **JWT secret rotation.** `JWT_SECRET` now only signs FinTrack's own sessions. Rotating it signs everyone out; they sign in again through SynergyOne.
+* **A person leaves or loses a device.** Set the user inactive, or end their sessions (`POST /api/v1/auth/users/{id}/revoke-sessions`). Their tokens stop working within 15 seconds. Also disable them at SynergyOne.
+* **Sign-in fails for everyone.** Check `GET /api/v1/auth/config` (`enabled: false` means the provider cannot be reached or reports a different issuer), then the API log for `SSO_UNAVAILABLE`.
 * **Reports.** Scheduled packs run from the worker. A failed run shows on *Reports → Schedules* and can be re-run with *Run now*.
 
 ## 5. Incidents

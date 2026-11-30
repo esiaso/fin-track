@@ -1,6 +1,125 @@
 {
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/auth/config": {
+      "get": {
+        "operationId": "AuthController_config",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Single sign-on settings for the sign-in page (nothing secret)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/session": {
+      "post": {
+        "operationId": "AuthController_signIn",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Complete SynergyOne sign-in: exchange the authorization code and open a FinTrack session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End the current FinTrack session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "AuthController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who is signed in, with their roles and session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/users/{id}/revoke-sessions": {
+      "post": {
+        "operationId": "AuthController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeSessionsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End all of a user's open sessions",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/audit": {
       "get": {
         "operationId": "AuditController_list",
@@ -8942,6 +9061,45 @@
       }
     },
     "schemas": {
+      "SignInDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Authorization code returned by the identity provider"
+          },
+          "codeVerifier": {
+            "type": "string",
+            "description": "PKCE code verifier (RFC 7636)"
+          },
+          "redirectUri": {
+            "type": "string",
+            "example": "https://fintrack.example/login/callback"
+          },
+          "nonce": {
+            "type": "string",
+            "description": "The nonce sent with the authorization request"
+          }
+        },
+        "required": [
+          "code",
+          "codeVerifier",
+          "redirectUri",
+          "nonce"
+        ]
+      },
+      "RevokeSessionsDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Left the organisation"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
       "CreateAccountDto": {
         "type": "object",
         "properties": {

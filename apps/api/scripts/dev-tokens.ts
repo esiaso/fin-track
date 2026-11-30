@@ -17,12 +17,12 @@ async function main() {
   const company = await prisma.company.findUnique({ where: { code: process.env.DEV_COMPANY_CODE ?? 'HOSP' } });
   if (!company) throw new Error('Company HOSP not found: run the seed first');
   const users = await prisma.user.findMany({ where: { active: true }, include: { roles: true }, orderBy: { email: 'asc' } });
-  const tokens: Record<string, { id: string; name: string; token: string }> = {};
+  const tokens: Record<string, { id: string; name: string; email: string; token: string }> = {};
   for (const u of users) {
     const roles = u.roles.map((r) => ({ role: r.role, companyId: r.companyId, facilityId: r.facilityId }));
     if (!roles.some((r) => r.companyId === company.id || r.companyId === null)) continue;
     const key = u.email.split('@')[0];
-    if (!tokens[key]) tokens[key] = { id: u.id, name: u.displayName, token: jwt.sign({ sub: u.id, roles }) };
+    if (!tokens[key]) tokens[key] = { id: u.id, name: u.displayName, email: u.email, token: jwt.sign({ sub: u.id, roles }) };
   }
   process.stdout.write(JSON.stringify({ companyId: company.id, users: tokens }, null, 2) + '\n');
   await prisma.$disconnect();

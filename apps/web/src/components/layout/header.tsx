@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, Company } from '@/lib/api';
 import { session } from '@/lib/session';
+import { signOutEverywhere } from '@/lib/sso';
 import { useCompany } from '@/lib/company';
 import { ThemeToggle } from './theme-toggle';
 import { Logo } from './logo';
@@ -54,7 +55,7 @@ export function Header({ onMenu, title }: { onMenu: () => void; title: string })
             <span className="block text-sm font-medium capitalize text-dark dark:text-white">{role}</span>
             <span className="block text-xs text-dark-5 dark:text-dark-6">{claims?.sub ? claims.sub.slice(0, 8) : ''}</span>
           </span>
-          <button onClick={() => session.signOut()} className="grid h-10 w-10 place-items-center rounded-full border border-stroke bg-gray-2 text-dark hover:text-primary dark:border-stroke-dark dark:bg-[#020D1A] dark:text-white" aria-label="Sign out" title="Sign out">
+          <button onClick={() => signOutEverywhere()} className="grid h-10 w-10 place-items-center rounded-full border border-stroke bg-gray-2 text-dark hover:text-primary dark:border-stroke-dark dark:bg-[#020D1A] dark:text-white" aria-label="Sign out" title="Sign out">
             <LogOut size={18} />
           </button>
         </div>

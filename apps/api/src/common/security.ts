@@ -21,6 +21,8 @@ export function assertSecurityConfig(env: NodeJS.ProcessEnv = process.env): void
   if (!origins.length) problems.push('CORS_ORIGINS is not set');
   if (origins.some((o) => o === '*' || o.startsWith('http://'))) problems.push('CORS_ORIGINS must list https:// origins only, with no wildcard');
   if ((env.JWT_ALGORITHM ?? 'HS256') === 'none') problems.push('JWT_ALGORITHM cannot be "none"');
+  if (env.OIDC_ISSUER && !env.OIDC_ISSUER.startsWith('https://')) problems.push('OIDC_ISSUER must be an https:// address');
+  if (env.OIDC_ISSUER && !env.OIDC_CLIENT_ID) problems.push('OIDC_CLIENT_ID is not set');
   if (problems.length) throw new Error(`Refusing to start: ${problems.join('; ')}.`);
 }
 
@@ -102,8 +104,8 @@ export interface RateLimitOptions {
   store: RateStore;
 }
 
-/** Exports, downloads, payment files and pack builds: expensive, and the main way data leaves the system. */
-const HEAVY = /\/(export|download|payment-file)(\/|$)|\/packs\/run$|\/retention\/run$|\/run-now$/;
+/** Sign-in attempts, exports, downloads, payment files and pack builds: expensive, or the main way in or out. */
+const HEAVY = /\/auth\/session$|\/(export|download|payment-file)(\/|$)|\/packs\/run$|\/retention\/run$|\/run-now$/;
 
 export function rateTier(path: string): RateTier | null {
   if (OPS_PATH.test(path)) return null;

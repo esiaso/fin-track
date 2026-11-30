@@ -7,6 +7,15 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 13: SynergyOne sign-in.**
+
+* Sign-in through SynergyOne Identity using OpenID Connect (authorization code with PKCE). FinTrack checks the provider's signed ID token and never handles passwords.
+* The provider says who someone is; FinTrack's own users and roles decide what they may do. The first sign-in links the SynergyOne identity to the FinTrack user with the same email.
+* FinTrack sessions of 8 hours that end at once on sign-out (which also signs out of SynergyOne), when a user is disabled, or when an administrator ends them.
+* Every sign-in, refusal and sign-out is in the audit trail; sign-in attempts are rate limited.
+* A local stand-in identity provider (`pnpm --filter @fintrack/api dev:idp`) for development, tests and CI, where the browser tests now sign in the real way.
+* Plugging in the real provider is configuration only: `OIDC_ISSUER`, `OIDC_CLIENT_ID` and the redirect address registered at SynergyOne.
+
 **Increment 12: Multi-currency and FX.**
 
 * An exchange-rate register: daily rates entered or imported from the CBK indicative rates file, approved by a second person. Postings use the latest approved rate on or before their date, at most 7 days old, and are refused without one.

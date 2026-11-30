@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, KeyRound, ShieldCheck } from 'lucide-react';
 import { session } from '@/lib/session';
+import { getSsoConfig, SsoConfig, startSignIn } from '@/lib/sso';
 import { Button } from '@/components/ui/button';
 import { Logo, SynergyOneWordmark, Wordmark } from '@/components/layout/logo';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 
-// SynergyOne single sign-on. When the identity service URL is configured, sign-in goes there and comes back to
-// /login/callback with the access token; without it (development), a seeded JWT can be pasted instead.
-const SSO_URL = process.env.NEXT_PUBLIC_SSO_LOGIN_URL ?? '';
+// SynergyOne single sign-on (OpenID Connect). The API says whether it is configured; sign-in goes to the identity
+// provider and comes back to /login/callback. Outside production a seeded token can also be pasted.
 
 const SUITE = ['CliniTrack', 'SupplyTrack', 'LabTrack', 'PeopleTrack', 'RadTrack', 'FinTrack', 'PharmTrack', 'OncoTrack'];
 
@@ -19,21 +19,28 @@ export default function LoginPage() {
   const [token, setToken] = useState('');
   const [error, setError] = useState('');
   const [next, setNext] = useState('/');
+  const [config, setConfig] = useState<SsoConfig | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     const n = p.get('next');
     if (n && n.startsWith('/') && !n.startsWith('//')) setNext(n);
     if (p.get('reason') === 'expired') setError('Your session has ended. Sign in again.');
+    getSsoConfig().then(setConfig).catch(() => setConfig({ enabled: false, directTokens: false }));
   }, []);
 
-  const sso = () => {
-    try { sessionStorage.setItem('fintrack.next', next); } catch { /* ignore */ }
-    const u = new URL(SSO_URL);
-    u.searchParams.set('client_id', 'fintrack');
-    u.searchParams.set('redirect_uri', `${window.location.origin}/login/callback`);
-    window.location.href = u.toString();
+  const sso = async () => {
+    if (!config) return;
+    setBusy(true);
+    try {
+      await startSignIn(config, next);
+    } catch (e) {
+      setBusy(false);
+      setError(e instanceof Error ? e.message : 'Sign-in could not start.');
+    }
   };
+  const enabled = !!config?.enabled;
 
   const useToken = () => {
     const claims = parseClaims(token);
@@ -85,12 +92,12 @@ export default function LoginPage() {
 
           {error && <div role="alert" className="mt-5 rounded-lg bg-red-soft px-4 py-3 text-sm text-red">{error}</div>}
 
-          <Button size="lg" className="mt-6 w-full" disabled={!SSO_URL} onClick={sso}>
+          <Button size="lg" className="mt-6 w-full" disabled={!enabled || busy} onClick={sso}>
             <ShieldCheck size={18} /> Continue with SynergyOne ID <ArrowRight size={18} className="ml-auto" />
           </Button>
-          {!SSO_URL && <p className="mt-2 text-xs">Single sign-on is not configured on this server (NEXT_PUBLIC_SSO_LOGIN_URL).</p>}
+          {config && !enabled && <p className="mt-2 text-xs">{config.issuer ? 'The SynergyOne sign-in service cannot be reached. Try again shortly.' : 'Single sign-on is not configured on this server (OIDC_ISSUER and OIDC_CLIENT_ID on the API).'}</p>}
 
-          {!SSO_URL && (
+          {config?.directTokens && (
             <>
               <div className="my-7 flex items-center gap-3 text-xs uppercase tracking-wider text-dark-6">
                 <span className="h-px flex-1 bg-stroke dark:bg-stroke-dark" />Development sign-in<span className="h-px flex-1 bg-stroke dark:bg-stroke-dark" />

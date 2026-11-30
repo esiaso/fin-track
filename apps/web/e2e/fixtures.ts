@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { test as base, expect, type Page } from '@playwright/test';
 
-interface Tokens { companyId: string; users: Record<string, { id: string; name: string; token: string }> }
+interface Tokens { companyId: string; users: Record<string, { id: string; name: string; email: string; token: string }> }
 const file = process.env.E2E_TOKENS_FILE ?? path.join(__dirname, '.auth', 'tokens.json');
 let cached: Tokens | null = null;
 export const tokens = (): Tokens => (cached ??= JSON.parse(readFileSync(file, 'utf8')) as Tokens);

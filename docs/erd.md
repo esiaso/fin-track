@@ -485,3 +485,24 @@ erDiagram
 ```
 
 Documents keep the rate they were booked at in `fx_rate` (`ar_invoices`, `ar_items`, `ap_invoices`, `ar_remittances`). `cb_transfers.to_amount` holds the amount received on a cross-currency transfer.
+
+## Single sign-on (Increment 13)
+
+```mermaid
+erDiagram
+  users ||--o{ auth_sessions : "signs in"
+  users {
+    string email UK
+    string external_subject UK "SynergyOne sub, linked at first sign-in"
+    timestamptz last_sign_in_at
+    bool active "false ends every session"
+  }
+  auth_sessions {
+    uuid id PK "sid claim of the FinTrack token"
+    timestamptz expires_at "> created_at"
+    timestamptz revoked_at "with revoked_reason"
+    string address_hash "sha256 of client address"
+    string user_agent
+  }
+```
+
