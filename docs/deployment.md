@@ -45,6 +45,11 @@ pnpm --filter @fintrack/web exec playwright test   # browser end-to-end; API, wo
 * Worker schedules (env): `REPORT_SWEEP_INTERVAL_MS` (60 s), `DP_RETENTION_INTERVAL_MS` (24 h).
 * Appoint at least two people with an all-companies `DATA_PROTECTION_OFFICER` grant, and the first all-company
   System Administrator and Finance Controller (A-ACC-05).
+* **First administrators.** A new install has no users, so nobody can sign in. Create the first system administrators
+  with `node dist/cli/create-admin.js --email <email> --name "<name>"` in the API image (exit code 2 = refused, for
+  example the email already has an account). Create two: access changes are maker-checker, so one administrator
+  cannot grant access alone. They sign in through SynergyOne ID with that email; FinTrack links the identity at first
+  sign-in, and they give everyone else access from the Access screens.
 
 ## Images
 
@@ -60,6 +65,7 @@ go in `.trivyignore` with a reason). Every pull request also builds both images 
 | | Worker | `node dist/worker.js` |
 | | Migrations (release step, as `fintrack_migrator`) | `node_modules/.bin/prisma migrate deploy` |
 | | Database integrity check | `node dist/ops/verify-database.js` |
+| | First system administrator (new install) | `node dist/cli/create-admin.js --email <email> --name "<name>"` |
 | `fintrack-web` | Web app | `node apps/web/server.js` |
 
 Both run as user 1000 with a read-only root filesystem: give them a writable `/tmp`, and the web app
