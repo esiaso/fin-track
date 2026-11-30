@@ -9,6 +9,7 @@ import { DomainError, NotFound, isUniqueViolation } from '../common/errors';
 import { decryptPii, encryptPii, last4, mask } from '../common/pii';
 import { s4 } from './doctors-common';
 import { d } from '@fintrack/shared';
+import { logAccess } from '../privacy/access-log';
 
 export interface DoctorInput {
   companyId: string;
@@ -104,7 +105,10 @@ export class DoctorsService {
     if (!x) throw NotFound('Doctor', id);
     assertScope(user, Permission.DOCTORS_PAY_EXECUTE, x.companyId);
     if (!x.payeeCipher) throw new DomainError('NO_PAYEE', `Doctor ${x.code} has no payee account`, 409);
-    await this.prisma.tx((tx) => this.audit.record(tx, { actorId: user.id, action: 'DOCTOR_PAYEE_REVEALED', entityType: 'dr_doctor', entityId: id, companyId: x.companyId }));
+    await this.prisma.tx(async (tx) => {
+      await this.audit.record(tx, { actorId: user.id, action: 'DOCTOR_PAYEE_REVEALED', entityType: 'dr_doctor', entityId: id, companyId: x.companyId });
+      await logAccess(tx, user, { companyId: x.companyId, action: 'DECRYPT', subjectType: 'DOCTOR', subjectRef: x.code, resource: `doctors.payee:${id}`, purpose: 'Doctor payment' });
+    });
     return { method: x.payeeMethod, account: decryptPii(x.payeeCipher) };
   }
 

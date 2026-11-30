@@ -240,6 +240,24 @@ flowchart LR
 * **Cash forecast** (`GET /cash/forecast`) combines AR, claims, AP, payroll, statutory, doctor funds, refunds and manual items (`cb_forecast_items`) into weekly buckets with opening and closing balances and the assumptions used.
 * **Reports**: `GET /kpis/scorecards/:id` (lines with evidence, history, appeals), `GET /reports/claim-to-cash`, `POST /reports/packs/run`, `GET /reports/export`, `GET /reports/runs/:id/download`, `GET/POST/PATCH /reports/schedules`.
 
+## Data protection (Increment 9)
+
+```mermaid
+flowchart LR
+  EV[CliniTrack / PeopleTrack event] -->|payee numbers sealed<br/>AES-256-GCM| INB[(inbox_events)]
+  INB -->|opened in memory| H[handlers] --> SL[(sub-ledgers)]
+  INB -->|shown as encrypted| ADM[integration screens]
+  R[reads of patient, employee,<br/>doctor data; decryption; exports] --> AL[(access_log<br/>append-only, DB time)]
+  W[worker: daily retention] -->|redact / purge / count| INB & RR[(report_runs files)] & AL
+  HOLD[(legal holds<br/>two-person release)] -. suspends .-> W
+  DSR[data subject request] -->|export what is held, logged| AL
+```
+
+* **Sealing.** `sealPayload` encrypts payee numbers in each event before it is stored, and `openPayload` restores them only inside `InboxService.process`. The list and trace endpoints return `maskPayload` output. The payload hash is taken over the event as received, so duplicate detection is unchanged.
+* **Access log.** `logAccess` writes inside the business transaction where there is one, so a decryption and its log entry commit together. A failed write fails the request. A trigger sets `occurred_at`, refuses updates and allows deletes only for rows older than a year.
+* **Retention.** `PrivacyService` applies each class in its own transaction under an advisory lock, honouring legal holds for a class or company. It only redacts events that are finished (`PROCESSED`, `IGNORED_DUPLICATE`), never ones that may be retried. A purged pack keeps its SHA-256, and its download returns 410 `REPORT_PURGED`. Every run is stored in `dp_retention_runs` and, unless it is a preview, written to the audit chain.
+* **Requests** collect everything held for a reference across AR, payroll and doctors. Ciphertext is excluded and payee numbers are masked.
+
 ## Concurrency
 
 * Read Committed + explicit locks. Journal state changes `SELECT … FOR UPDATE` the journal row.
@@ -254,7 +272,7 @@ flowchart LR
 * Integration endpoint authenticated by per-source HMAC; production should add mTLS / private networking at the gateway.
 * Logs redact bodies and auth headers. Patient identifiers are not sent to the GL; debtor references are opaque refs.
   The AR sub-ledger stores only CliniTrack's pseudonymous `patient_ref` and redacted member references, so it holds no patient PII.
-  Payroll payment destinations are encrypted at rest (AES-256-GCM, `PII_ENCRYPTION_KEY` from KMS; the API and worker refuse to start in production without it), shown masked, and decrypted only for the treasury user releasing a pay run, with an audit entry.
+  Payroll payment destinations are encrypted at rest (including inside stored integration events) (AES-256-GCM, `PII_ENCRYPTION_KEY` from KMS; the API and worker refuse to start in production without it), shown masked, and decrypted only for the treasury user releasing a pay run, with an audit entry.
 
 ## Observability
 
@@ -273,3 +291,4 @@ flowchart LR
 6. **Budgets & vote heads** (delivered in Increment 6): vote heads mapped to GL accounts, maker-checker budgets and revisions, requisition and PO commitments relieved on GRN or invoice, allocations of verified receipts, budget vs commitment vs actual with drill-down.
 7. **Cash/bank & reconciliation** (delivered in Increment 7): bank/M-PESA/cash register, CSV, M-PESA and MT940 statement import, rule-based and manual matching, bank entries and transfers with maker-checker, reconciliation statements with sign-off, refunds of unapplied cash, cash position and exception queue.
 8. **KPIs, reporting packs & cash forecast** (delivered in Increment 8): KPI scorecards for debt and claims managers and officers with approved targets, payer-delay exclusion, attribution, review, publish and appeals; PDF/Excel management packs and schedules; 13-week cash forecast; claim-to-cash funnel; full UI.
+9. **Data protection & go-live readiness** (delivered in Increment 9): payee numbers sealed inside stored events, personal-data access log, retention with legal holds, data subject requests, DPIA inputs ([data-protection.md](data-protection.md)) and an acceptance-criteria traceability matrix ([acceptance.md](acceptance.md)).

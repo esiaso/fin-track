@@ -14,6 +14,7 @@ import { assertPiiKey } from './common/pii';
 import { DoctorEntitlementsService } from './doctors/entitlements.service';
 import { SYSTEM_ACTOR_ID } from './common/system-actor';
 import { PacksService } from './reports/packs.service';
+import { PrivacyService } from './privacy/privacy.service';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
@@ -21,7 +22,8 @@ class WorkerExtras {}
 /**
  * Background worker: consumes the inbox queue, sweeps stuck/retry-due inbox rows, relays the outbox and
  * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page,
- * syncs doctor fee entitlements from matched collections (hourly) and produces scheduled management packs (every minute).
+ * syncs doctor fee entitlements from matched collections (hourly), produces scheduled management packs (every minute)
+ * and applies the data retention policy (daily).
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
 async function main() {
@@ -97,7 +99,15 @@ async function main() {
     }
   }, Number(process.env.REPORT_SWEEP_INTERVAL_MS ?? 60_000));
 
+  // Retention (Kenya DPA): redact personal fields in old raw events, purge old pack files and access-log rows,
+  // count financial records past their period. Legal holds are honoured; runs are serialised by an advisory lock.
+  const privacy = app.get(PrivacyService);
+  const retentionSweep = setInterval(() => {
+    privacy.runScheduled().catch((err) => log.error(err));
+  }, Number(process.env.DP_RETENTION_INTERVAL_MS ?? 86_400_000));
+
   const stop = async () => {
+    clearInterval(retentionSweep);
     clearInterval(packSweep);
     clearInterval(sweep);
     clearInterval(promiseSweep);

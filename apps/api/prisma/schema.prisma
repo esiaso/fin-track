@@ -293,6 +293,8 @@ model InboxEvent {
   nextAttemptAt     DateTime?   @map("next_attempt_at") @db.Timestamptz(6)
   receivedAt        DateTime    @default(now()) @map("received_at") @db.Timestamptz(6)
   processedAt       DateTime?   @map("processed_at") @db.Timestamptz(6)
+  /// Personal fields removed from the payload under the retention policy.
+  redactedAt        DateTime?   @map("redacted_at") @db.Timestamptz(6)
 
   journals Journal[]
   traces   PostingTrace[]
@@ -2760,6 +2762,8 @@ model ReportRun {
   requestedBy String          @map("requested_by") @db.Uuid
   createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   finishedAt  DateTime?       @map("finished_at") @db.Timestamptz(6)
+  /// File content removed under the retention policy; the fingerprint stays.
+  purgedAt    DateTime?       @map("purged_at") @db.Timestamptz(6)
 
   schedule ReportSchedule? @relation(fields: [scheduleId], references: [id])
 
@@ -2782,4 +2786,95 @@ model CashForecastItem {
 
   @@index([companyId, active, expectedOn])
   @@map("cb_forecast_items")
+}
+
+// ═════════════════════════════ Increment 9: Data protection ═════════════════════════════
+
+/// Retention period per record class (global policy). Missing rows fall back to the defaults in @fintrack/shared.
+model DpRetentionPolicy {
+  recordClass String   @id @map("record_class")
+  retainDays  Int      @map("retain_days")
+  active      Boolean  @default(true)
+  updatedBy   String   @map("updated_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  note        String?
+
+  @@map("dp_retention_policies")
+}
+
+/// Suspends retention for a record class (or all), optionally for one company, until released by a second person.
+model DpLegalHold {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String?   @map("company_id") @db.Uuid
+  recordClass String?   @map("record_class")
+  reason      String
+  placedBy    String    @map("placed_by") @db.Uuid
+  placedAt    DateTime  @default(now()) @map("placed_at") @db.Timestamptz(6)
+  releasedBy  String?   @map("released_by") @db.Uuid
+  releasedAt  DateTime? @map("released_at") @db.Timestamptz(6)
+  releaseNote String?   @map("release_note")
+
+  @@map("dp_legal_holds")
+}
+
+/// One execution (or preview) of the retention sweep.
+model DpRetentionRun {
+  id          String    @id @default(uuid()) @db.Uuid
+  dryRun      Boolean   @map("dry_run")
+  triggeredBy String    @map("triggered_by") @db.Uuid
+  startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt  DateTime? @map("finished_at") @db.Timestamptz(6)
+  results     Json      @default("[]")
+  error       String?
+
+  @@index([startedAt])
+  @@map("dp_retention_runs")
+}
+
+/// Append-only log of reads, exports and decryption of personal data. occurred_at is set by the database.
+model AccessLog {
+  seq         BigInt   @id @default(autoincrement())
+  occurredAt  DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  actorId     String   @map("actor_id") @db.Uuid
+  companyId   String?  @map("company_id") @db.Uuid
+  action      String
+  subjectType String   @map("subject_type")
+  subjectRef  String?  @map("subject_ref")
+  resource    String
+  recordCount Int      @default(1) @map("record_count")
+  purpose     String?
+
+  @@index([companyId, subjectType, subjectRef])
+  @@index([actorId, occurredAt])
+  @@index([occurredAt])
+  @@map("access_log")
+}
+
+enum DataRequestStatus {
+  OPEN
+  FULFILLED
+  REJECTED
+}
+
+/// A data subject request (access, rectification, erasure, objection) and its outcome.
+model DataRequest {
+  id           String            @id @default(uuid()) @db.Uuid
+  companyId    String            @map("company_id") @db.Uuid
+  subjectType  String            @map("subject_type")
+  subjectRef   String            @map("subject_ref")
+  kind         String
+  receivedOn   DateTime          @map("received_on") @db.Date
+  dueOn        DateTime          @map("due_on") @db.Date
+  channel      String?
+  details      String?
+  status       DataRequestStatus @default(OPEN)
+  createdBy    String            @map("created_by") @db.Uuid
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  handledBy    String?           @map("handled_by") @db.Uuid
+  handledAt    DateTime?         @map("handled_at") @db.Timestamptz(6)
+  responseNote String?           @map("response_note")
+  exportedAt   DateTime?         @map("exported_at") @db.Timestamptz(6)
+
+  @@index([companyId, status, dueOn])
+  @@map("dp_requests")
 }

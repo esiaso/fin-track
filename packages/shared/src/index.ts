@@ -8,3 +8,4 @@ export * from './bank';
 export * from './kpi';
 export * from './forecast';
 export * from './reports';
+export * from './privacy';

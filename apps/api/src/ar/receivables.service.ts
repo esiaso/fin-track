@@ -12,6 +12,7 @@ import { assertScope } from '../auth/scope';
 import { HandlerResult, NonRetryableError } from '../integration/handlers/handler';
 import { addDays, arControlKey, bumpItem, daysBetween, dec, iso, itemOpen, lockItems, resolveAccounts, s4, sumDec } from './ar-common';
 import { AGEING_BUCKETS, bucketFor } from './remittance-matching';
+import { logAccess } from '../privacy/access-log';
 
 type Facility = { id: string; companyId: string; company: { id: string; code: string; baseCurrency: string } };
 
@@ -367,6 +368,7 @@ export class ReceivablesService {
       this.prisma.arInvoice.findMany({ where, include: { payer: { select: { code: true, name: true } }, items: true, claims: { select: { claimNumber: true, status: true } } }, orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }], take: Math.min(q.take ?? 100, 500) }),
       this.prisma.arInvoice.count({ where }),
     ]);
+    if (q.patientRef) await logAccess(this.prisma, user, { companyId: q.companyId, action: 'VIEW', subjectType: 'PATIENT', subjectRef: q.patientRef, resource: 'ar.invoices', recordCount: rows.length });
     return {
       total,
       items: rows.map(({ items, ...inv }) => ({
@@ -400,6 +402,7 @@ export class ReceivablesService {
   async openItems(user: AuthUser, companyId: string, k: DebtorKey) {
     assertScope(user, Permission.AR_READ, companyId);
     const rows = await this.openItemsFor(this.prisma, companyId, k);
+    if (k.party === 'PATIENT') await logAccess(this.prisma, user, { companyId, action: 'VIEW', subjectType: 'PATIENT', subjectRef: k.patientRef, resource: 'ar.open_items', recordCount: rows.length });
     return rows.map((i) => ({ ...i, open: s4(itemOpen(i)) }));
   }
 
@@ -469,6 +472,7 @@ export class ReceivablesService {
       return { date: e.date, type: e.type, reference: e.reference, debit: s4(e.debit), credit: s4(e.credit), balance: s4(bal) };
     });
     const payer = k.party === 'PAYER' ? await this.prisma.payer.findUnique({ where: { id: k.payerId! } }) : null;
+    if (k.party === 'PATIENT') await logAccess(this.prisma, user, { companyId, action: 'VIEW', subjectType: 'PATIENT', subjectRef: k.patientRef, resource: 'ar.statement', recordCount: lines.length });
     return { debtor: { party: k.party, payer: payer && { id: payer.id, code: payer.code, name: payer.name }, patientRef: k.patientRef ?? null }, lines, closingBalance: s4(bal) };
   }
 

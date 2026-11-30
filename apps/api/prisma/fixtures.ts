@@ -176,6 +176,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     claimsManager: await mk('claims.manager@demo.fintrack.local', 'Mary Claims Manager', 'CLAIMS_MANAGER'),
     debtOfficer: await mk('debt.officer@demo.fintrack.local', 'Nelson Debt Officer', 'DEBT_OFFICER'),
     debtOfficer2: await mk('collections@demo.fintrack.local', 'Olive Debt Officer', 'DEBT_OFFICER'),
+    dpo: await mk('dpo@demo.fintrack.local', 'Pauline Data Protection Officer', 'DATA_PROTECTION_OFFICER'),
   };
 
   return { company, facilities: { nbo, ksm }, accounts, payers, creditors, periods, users };

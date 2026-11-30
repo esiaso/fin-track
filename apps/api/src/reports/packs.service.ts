@@ -22,6 +22,7 @@ import { PayrollRemittancesService } from '../payroll/remittances.service';
 import { DoctorReportsService } from '../doctors/reports.service';
 import { KpisService } from '../kpis/kpis.service';
 import { SYSTEM_ACTOR_ID } from '../common/system-actor';
+import { logAccess, PERSONAL_SECTIONS } from '../privacy/access-log';
 
 export const PACK_TIMEZONE = 'Africa/Nairobi';
 const CONTENT_TYPES: Record<ReportFormat, string> = { PDF: 'application/pdf', XLSX: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
@@ -279,6 +280,7 @@ export class PacksService {
     const name = q.name ?? def.title;
     const pack = await this.buildPack(user, { companyId: q.companyId, sections: q.sections as ReportSectionCode[], facilityId: q.facilityId, asOf, from, to, name });
     const content = q.format === 'PDF' ? await renderPdf(pack) : await renderXlsx(pack);
+    for (const code of q.sections) if (PERSONAL_SECTIONS[code]) await logAccess(this.prisma, user, { companyId: q.companyId, action: 'EXPORT', subjectType: PERSONAL_SECTIONS[code], resource: `reports.export:${code}` });
     return { content, contentType: CONTENT_TYPES[q.format as ReportFormat], fileName: `${name.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-${asOf}.${q.format === 'PDF' ? 'pdf' : 'xlsx'}` };
   }
 
@@ -307,7 +309,9 @@ export class PacksService {
     if (!run) throw NotFound('Report run', id);
     assertScope(user, Permission.REPORT_READ, run.companyId);
     if (!this.mayOpen(user, run, run.schedule)) throw Forbidden('Only the person who ran this pack, its recipients or an auditor can open it');
+    if (run.purgedAt) throw new DomainError('REPORT_PURGED', `The file was removed on ${run.purgedAt.toISOString().slice(0, 10)} under the retention policy; its SHA-256 was ${run.sha256}`, 410);
     if (run.status !== 'DONE' || !run.content) throw new DomainError('NOT_READY', `This run is ${run.status}`, 409);
+    for (const code of run.sections) if (PERSONAL_SECTIONS[code]) await logAccess(this.prisma, user, { companyId: run.companyId, action: 'EXPORT', subjectType: PERSONAL_SECTIONS[code], resource: `reports.run:${id}:${code}` });
     return { content: Buffer.from(run.content), contentType: run.contentType!, fileName: run.fileName!, sha256: run.sha256! };
   }
 

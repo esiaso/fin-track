@@ -1,6 +1,16 @@
 import { cn } from '@/lib/utils';
 
 const tones: Record<string, string> = {
+  // data protection
+  FULFILLED: 'bg-green-soft text-green',
+  VIEW: 'bg-blue-soft text-blue',
+  EXPORT: 'bg-primary-soft text-primary',
+  DECRYPT: 'bg-amber-soft text-amber',
+  OVERDUE: 'bg-red-soft text-red',
+  HELD: 'bg-amber-soft text-amber',
+  REDACT: 'bg-blue-soft text-blue',
+  PURGE: 'bg-primary-soft text-primary',
+  REVIEW: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
   POSTED: 'bg-green-soft text-green',
   PROCESSED: 'bg-green-soft text-green',
   OPEN: 'bg-green-soft text-green',

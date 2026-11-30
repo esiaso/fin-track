@@ -12,6 +12,7 @@ import { encryptPii, last4, mask } from '../common/pii';
 import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
 import { HandlerResult, NonRetryableError } from '../integration/handlers/handler';
+import { logAccess } from '../privacy/access-log';
 import {
   PAYROLL_NET,
   POSTED_STATES,
@@ -520,6 +521,7 @@ export class PayrollBatchesService {
     const creditorIds = b.components.filter((c) => c.creditorId).map((c) => c.creditorId!);
     const creditors = await this.prisma.payrollCreditor.findMany({ where: { id: { in: creditorIds } }, select: { id: true, code: true } });
     const credCode = new Map(creditors.map((c) => [c.id, c.code]));
+    await logAccess(this.prisma, user, { companyId: b.companyId, action: 'VIEW', subjectType: 'EMPLOYEE', resource: `payroll.batch:${batchId}`, recordCount: lines.length });
     return {
       ...b,
       components: b.components.map((c) => ({ ...c, department: c.departmentId ? dept.get(c.departmentId)?.code ?? null : null, creditorCode: c.creditorId ? credCode.get(c.creditorId) ?? null : null })),

@@ -5193,6 +5193,493 @@
         ]
       }
     },
+    "/api/v1/privacy/inventory": {
+      "get": {
+        "operationId": "PrivacyController_inventory",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record of processing: personal data held, where, why and how it is protected; retention classes; request deadlines",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/retention/policies": {
+      "get": {
+        "operationId": "PrivacyController_policies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/retention/policies/{recordClass}": {
+      "patch": {
+        "operationId": "PrivacyController_updatePolicy",
+        "parameters": [
+          {
+            "name": "recordClass",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetentionPolicyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change a retention period (not below the class minimum; audited)",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/retention/runs": {
+      "get": {
+        "operationId": "PrivacyController_runs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/retention/preview": {
+      "post": {
+        "operationId": "PrivacyController_preview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Dry run: what the retention sweep would redact, purge or flag today",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/retention/run": {
+      "post": {
+        "operationId": "PrivacyController_run",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Run the retention sweep now (the worker also runs it daily)",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/holds": {
+      "get": {
+        "operationId": "PrivacyController_holds",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "privacy"
+        ]
+      },
+      "post": {
+        "operationId": "PrivacyController_placeHold",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LegalHoldDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suspend retention (e.g. litigation, tax audit) for a class and/or company",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/holds/{id}/release": {
+      "post": {
+        "operationId": "PrivacyController_releaseHold",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseHoldDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Release a legal hold (someone other than the person who placed it)",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/access-log": {
+      "get": {
+        "operationId": "PrivacyController_accessLog",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subjectType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "PATIENT",
+                "EMPLOYEE",
+                "DOCTOR"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "subjectRef",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "VIEW",
+                "EXPORT",
+                "DECRYPT"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who viewed, exported or decrypted patient, employee or doctor data",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/requests": {
+      "get": {
+        "operationId": "PrivacyController_requests",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "OPEN",
+                "FULFILLED",
+                "REJECTED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "privacy"
+        ]
+      },
+      "post": {
+        "operationId": "PrivacyController_createRequest",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Log a data subject request; the due date follows the request type",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/requests/{id}": {
+      "get": {
+        "operationId": "PrivacyController_getRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/requests/{id}/export": {
+      "get": {
+        "operationId": "PrivacyController_export",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "json",
+                "xlsx"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download everything held about the subject (JSON or Excel); logged",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/api/v1/privacy/requests/{id}/close": {
+      "post": {
+        "operationId": "PrivacyController_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record the response: fulfilled (an access request needs an export first) or rejected with the legal ground",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "HealthController_live",
@@ -9710,6 +10197,131 @@
         },
         "required": [
           "accept",
+          "note"
+        ]
+      },
+      "RetentionPolicyDto": {
+        "type": "object",
+        "properties": {
+          "retainDays": {
+            "type": "number",
+            "example": 365,
+            "description": "Days to keep; not below the class minimum"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "description": "Why the policy changed (minuted)"
+          }
+        },
+        "required": [
+          "retainDays",
+          "note"
+        ]
+      },
+      "LegalHoldDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "description": "Limit the hold to one company; omit for all"
+          },
+          "recordClass": {
+            "type": "string",
+            "enum": [
+              "INBOX_PERSONAL_FIELDS",
+              "REPORT_FILES",
+              "ACCESS_LOG",
+              "FINANCIAL_RECORDS"
+            ],
+            "description": "Limit the hold to one record class; omit for all"
+          },
+          "reason": {
+            "type": "string",
+            "example": "KRA audit 2026, notice ref 1234"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ReleaseHoldDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "DataRequestDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string"
+          },
+          "subjectType": {
+            "type": "string",
+            "enum": [
+              "PATIENT",
+              "EMPLOYEE",
+              "DOCTOR"
+            ]
+          },
+          "subjectRef": {
+            "type": "string",
+            "description": "Pseudonymous patient or employee reference, or doctor code",
+            "example": "PT-REF-0001"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ACCESS",
+              "RECTIFICATION",
+              "ERASURE",
+              "OBJECTION"
+            ]
+          },
+          "receivedOn": {
+            "type": "string",
+            "description": "Date received (defaults to today)"
+          },
+          "channel": {
+            "type": "string",
+            "example": "Email to dpo@"
+          },
+          "details": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId",
+          "subjectType",
+          "subjectRef",
+          "kind"
+        ]
+      },
+      "CloseRequestDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "FULFILLED",
+              "REJECTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "description": "Response given to the person, or the legal ground for refusing (e.g. records kept under tax law)"
+          }
+        },
+        "required": [
+          "outcome",
           "note"
         ]
       },

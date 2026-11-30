@@ -7,6 +7,7 @@ import { assertScope } from '../auth/scope';
 import { NotFound } from '../common/errors';
 import { DOCTOR_ADVANCES, DOCTOR_FUND, dec, iso, s4, sumDec } from './doctors-common';
 import { DoctorAdvancesService } from './advances.service';
+import { logAccess } from '../privacy/access-log';
 
 /**
  * Read models. Every figure keeps the five notions apart:
@@ -142,6 +143,7 @@ export class DoctorReportsService {
     const doc = await this.prisma.doctor.findUnique({ where: { id: doctorId } });
     if (!doc) throw NotFound('Doctor', doctorId);
     assertScope(user, Permission.DOCTORS_READ, doc.companyId);
+    await logAccess(this.prisma, user, { companyId: doc.companyId, action: 'VIEW', subjectType: 'DOCTOR', subjectRef: doc.code, resource: 'doctors.statement' });
     const start = new Date(`${from}T00:00:00.000Z`);
     const end = new Date(new Date(`${to}T00:00:00.000Z`).getTime() + 86_400_000);
     // Movements are dated by the journal that posted them (value date), not by when the sync ran.

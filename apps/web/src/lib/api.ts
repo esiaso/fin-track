@@ -395,5 +395,25 @@ export interface ClaimToCash {
   byPayer: { payerId: string; code: string; name: string; type: string; claimable: boolean; invoices: number; billed: string; claimed: string; approved: string; rejected: string; collected: string; open: string; rejectionRate: string | null; collectionRate: string | null; daysToCash: number | null }[];
   direct: { billed: string; collected: string; open: string; note: string };
 }
-export interface ReportRunRow { id: string; scheduleId: string | null; name: string; sections: string[]; facilityId: string | null; asOf: string; format: 'PDF' | 'XLSX'; status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED'; fileName: string | null; sizeBytes: number | null; sha256: string | null; error: string | null; requestedBy: string; requestedByName: string | null; createdAt: string; finishedAt: string | null; schedule: { name: string } | null }
+export interface ReportRunRow { id: string; scheduleId: string | null; name: string; sections: string[]; facilityId: string | null; asOf: string; format: 'PDF' | 'XLSX'; status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED'; fileName: string | null; sizeBytes: number | null; sha256: string | null; error: string | null; requestedBy: string; requestedByName: string | null; createdAt: string; finishedAt: string | null; purgedAt: string | null; schedule: { name: string } | null }
 export interface ReportScheduleRow { id: string; name: string; sections: string[]; formats: string[]; facilityId: string | null; frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY'; dayOfWeek: number | null; dayOfMonth: number | null; timeOfDay: string; timezone: string; recipients: string[]; recipientNames: string[]; active: boolean; ownerId: string; ownerName: string; nextRunAt: string; lastRunAt: string | null }
+
+// ───────────── Data protection ─────────────
+export type SubjectType = 'PATIENT' | 'EMPLOYEE' | 'DOCTOR';
+export const SUBJECT_LABEL: Record<SubjectType, string> = { PATIENT: 'Patient', EMPLOYEE: 'Employee', DOCTOR: 'Doctor' };
+export const REQUEST_KIND_LABEL: Record<string, string> = { ACCESS: 'Access', RECTIFICATION: 'Rectification', ERASURE: 'Erasure', OBJECTION: 'Objection' };
+export interface PrivacyInventory {
+  inventory: { subject: SubjectType | 'STAFF_USER'; data: string; where: string; source: string; purpose: string; protection: string }[];
+  requestDueDays: Record<string, number>;
+}
+export interface RetentionPolicy { code: string; title: string; description: string; action: 'REDACT' | 'PURGE' | 'REVIEW'; clock: string; defaultDays: number; minDays: number; retainDays: number; active: boolean; isDefault: boolean; note: string | null; updatedAt: string | null; updatedBy: string | null }
+export interface LegalHold { id: string; companyId: string | null; recordClass: string | null; reason: string; placedBy: string; placedAt: string; releasedBy: string | null; releasedAt: string | null; releaseNote: string | null; active: boolean; company: { code: string; name: string } | null; placedByName: string | null; releasedByName: string | null }
+export interface RetentionClassResult { recordClass: string; action: string; retainDays: number; cutoff: string; eligible: number; affected: number; heldCompanies: string[]; skipped?: string }
+export interface RetentionRun { id: string; dryRun: boolean; triggeredBy: string; triggeredByName: string | null; startedAt: string; finishedAt: string | null; error: string | null; results: { classes?: RetentionClassResult[]; legacyPayeeValuesSealed?: number } }
+export interface AccessLogEntry { seq: string; occurredAt: string; actorId: string; actorName: string | null; companyId: string | null; action: 'VIEW' | 'EXPORT' | 'DECRYPT'; subjectType: SubjectType; subjectRef: string | null; resource: string; recordCount: number; purpose: string | null }
+export interface AccessLogResult { entries: AccessLogEntry[]; last30Days: { actorId: string; actorName: string | null; action: string; accesses: number; records: number }[] }
+export interface DataRequestRow {
+  id: string; companyId: string; subjectType: SubjectType; subjectRef: string; kind: string; receivedOn: string; dueOn: string; channel: string | null; details: string | null;
+  status: 'OPEN' | 'FULFILLED' | 'REJECTED'; createdBy: string; createdByName: string | null; createdAt: string; handledBy: string | null; handledByName: string | null; handledAt: string | null; responseNote: string | null; exportedAt: string | null; overdue: boolean; daysLeft: number;
+}
+export interface DataRequestDetail extends DataRequestRow { found: { name: string; records: number }[]; history: { action: string; actorName: string | null; occurredAt: string }[] }

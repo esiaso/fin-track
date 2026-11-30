@@ -7,6 +7,14 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 9: Data protection & go-live readiness.** Work for the Kenya Data Protection Act, 2019:
+
+* Employee bank and M-PESA numbers are now encrypted inside stored PeopleTrack events too, and integration screens show them only as "encrypted".
+* An append-only access log records every view, export and decryption of patient, employee and doctor data.
+* Retention policies redact old raw events and delete old pack files and access-log rows. Financial records are only flagged for review. Legal holds pause retention, and a second person releases them.
+* Data subject requests can be logged with deadlines and an export of everything held about the person.
+* New: a DPIA input document, an acceptance-criteria traceability matrix and data protection screens.
+
 **Increment 8: KPIs, reporting packs & cash forecast.** Scorecards for Debt Managers, Debt Officers, Claims Managers and Claims Officers built from a catalogue of 24 KPIs, each with its numerator, denominator, exclusions, attribution and SLA clock; targets and weights by role, facility and period that score only after a second person approves them; items still with the payer excluded so staff are not penalised for payer delays; officer portfolios and claim-submitter attribution; manual review, publishing by someone other than the preparer, and appeals with before/after history; PDF and Excel management packs built with the requester's access and fingerprinted, single-report exports, and daily/weekly/monthly schedules; a 13-week cash forecast; a claim-to-cash funnel by payer; performance and reporting screens.
 
 **Branding.** FinTrack carries the SynergyOne Application Suite identity: the FinTrack mark and Fin Magenta (#BE185D) with Corporate Navy and Suite Blue, Montserrat headings and Inter UI text (bundled locally), and a suite sign-in page with the SynergyOne and Synergy Informatics marks.
@@ -39,6 +47,7 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 * [Architecture](docs/architecture.md) · [ERD](docs/erd.md) · [Deployment](docs/deployment.md)
 * **[Assumptions requiring finance sign-off](docs/assumptions.md)**
+* [Data protection (DPIA inputs)](docs/data-protection.md) · [Acceptance criteria traceability](docs/acceptance.md)
 
 ## Quick start
 

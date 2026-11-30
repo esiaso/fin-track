@@ -166,8 +166,15 @@ Items marked *(Inc N)* apply to a later increment but are listed now so policy c
 | A-FC-03 | **Outflows.** AP invoices cleared for payment, open net pay, statutory liabilities, positive doctor fund balances at month end and approved refunds. Payroll and statutory amounts for months with no batch yet are projected from the last regular batch. Manual items (grants, capex) can be added by `cash:manage`. | Implemented | |
 | A-CTC-01 | **Claim-to-cash funnel** follows invoices dated in the period to claimable payers (SHA and private insurers) through billed, claimed, adjudicated, approved and collected, with leakage (not claimed, rejected, credited, written off, moved to patients, still open), cycle times and vote-head and doctor-share downstream. Direct-billed payers are shown separately. | Implemented | |
 
-## Later increments: policy decisions needed before build
+## Data protection (Increment 9)
 
-| ID | Question | Proposed default |
-|---|---|---|
-| A-DP-01 | Data retention | Financial records 7 years (Kenya tax law); patient identifiers minimised to opaque references; DPIA under Kenya Data Protection Act 2019 before go-live |
+Details and the DPIA inputs are in [data-protection.md](data-protection.md).
+
+| ID | Assumption | Default implemented | Sign-off |
+|---|---|---|---|
+| A-DP-01 | **Retention periods.** Personal fields in raw integration events are redacted 90 days after processing (minimum 30). Report pack files are deleted after 365 days, keeping the run record and fingerprint (minimum 30). Access-log rows are deleted after 730 days (minimum 365, enforced by the database). Financial records are kept at least 7 years and never deleted automatically: records past the period are only counted. Legal holds suspend retention; a second person releases them. | Implemented | **DPO and legal counsel** |
+| A-DP-02 | **Data subject request deadlines.** Access 7 days; rectification, erasure and objection 14 days, counted from receipt. An access request is fulfilled only after the data has been exported. Erasure of financial records is refused on the statutory-retention ground, with the reason recorded. | Implemented | **Legal counsel** (confirm against the Data Protection (General) Regulations, 2021) |
+| A-DP-03 | **Leavers' payee details** stay encrypted until PeopleTrack sends an update. Removing them after a year with no net pay due is not implemented yet. | Not implemented | DPO |
+| A-DP-04 | **Who sees the access log.** Data protection officers, auditors and finance controllers within their company scope. Retention policy, legal holds and retention runs need a grant covering all companies. | Implemented | DPO |
+| A-DP-05 | **Lawful basis**: contract (care, employment), legal obligation (tax, statutory deductions, company law) and the hospital's legitimate interest in collecting debts. FinTrack does not rely on consent. | Documented | **Legal counsel** |
+| A-DP-06 | **Personal data minimisation**: FinTrack accepts only pseudonymous patient and employee references; identity stays in CliniTrack and PeopleTrack. Payee numbers are encrypted at rest, including inside stored raw events. | Implemented | |

@@ -1,0 +1,34 @@
+# Acceptance criteria traceability
+
+Each acceptance test named in the FinTrack specification, and the automated test that proves it. Integration tests run against real PostgreSQL (`apps/api/test`). Unit tests cover the pure engines (`apps/api/src/**/*.spec.ts`, `packages/shared/src/*.spec.ts`). CI runs all of them on every pull request.
+
+| Specification test | Where it is proven |
+|---|---|
+| **Duplicate invoices** | AP: `ap.int.spec.ts`: *rejects hard duplicate invoices (formatting variants) and never posts them twice*; *flags a soft duplicate … for review*; `matching.spec.ts`: *treats formatting variants as the same invoice*. Integration: `integration.int.spec.ts`: *treats redelivery of the same event as a duplicate and never double-posts* |
+| **3-way matching tolerance** | `ap.int.spec.ts`: *accepts price variance inside tolerance and routes variance beyond it to the exception queue (never posted)*; *flags invoicing beyond received quantity (3-way) …*; *keeps non-PO invoices in a controlled exception …*; `matching.spec.ts` (price %, absolute cap, quantity, tax, currency) |
+| **Partial AP settlement** | `ap.int.spec.ts`: *settles partially then fully, posting withholding separately and exactly* |
+| **Supplier credit notes** | `ap.int.spec.ts`: *applies supplier credit notes against the original invoice* |
+| **Payroll run replay** | `payroll.int.spec.ts`: *prevents payroll run replay: same version, same content under a new id, and a second regular run for the period*; `integration.int.spec.ts`: *does not repost the same source version delivered under a new event_id* |
+| **Statutory liability settlement** | `payroll.int.spec.ts`: *settles statutory liabilities through approved remittances, with ageing and no overpayment* |
+| **Payment failures** | `ap.int.spec.ts`: *handles payment failures: rejected items post nothing; returned payments are reversed*; `payroll.int.spec.ts`: *… failed and returned payments are re-queued* |
+| **Invoice-line remittance matching** | `ar.int.spec.ts`: *matches one remittance to many invoices at line level, keeping unmatched cash unapplied*; `remittance-matching.spec.ts` (line-specific advice, FIFO, claim-level advice, many-to-many) |
+| **Doctor advances** | `doctors.int.spec.ts`: *RETENTION_ADVANCE: advance within the approved limit, over-allocation refused, concurrent approvals serialised, recovered from first collect*; *HYBRID_ADVANCE …* |
+| **Over-allocation** | `ap.int.spec.ts`: *prevents over-allocation, including across concurrent payment runs*; `ar.int.spec.ts`: *prevents over-allocation, including concurrent allocations of the same item*; `payroll.int.spec.ts`: *never pays more than the open net pay*; `budgets.int.spec.ts` (allocation rules on matched cash only) |
+| **Concurrent settlement** | `ap.int.spec.ts`: *records each payment result exactly once under concurrent bank callbacks*; `payroll.int.spec.ts`: *serialises concurrent pay runs and remittances so nothing is scheduled twice*; `doctors.int.spec.ts`: *posts an entitlement change exactly once under concurrent syncs*; `cash.int.spec.ts`: *lets one of two concurrent matches win*; `ledger.int.spec.ts`: *posts a journal exactly once under concurrent post requests*; `integration.int.spec.ts`: *processes an event exactly once under concurrent workers* |
+| **Ledger balancing** (per currency and company) | `ledger.int.spec.ts`: *rejects unbalanced journals before they are stored*; *requires each currency to balance independently*; *refuses to post an unbalanced journal even via raw SQL*; `balance.spec.ts`; plus a sub-ledger-to-GL reconciliation check in each of AP, AR, payroll, doctors and cash |
+
+## Other requirements from the specification
+
+| Requirement | Where it is proven |
+|---|---|
+| Traceability upstream ↔ downstream; reruns never duplicate postings | `integration.int.spec.ts`: *ingests, posts a balanced journal and links it to the source event*; *applies a corrected version as reversal + repost …* |
+| Signed, idempotent ingestion; retry and dead-letter | `integration.int.spec.ts` (signatures, event_id reuse, retries, dead-letter, replay); `signature.spec.ts` |
+| Maker-checker, separation of duties, approval limits | `ledger.int.spec.ts`: *maker cannot approve own journal*; equivalents in every sub-ledger suite; `kpis-reports.int.spec.ts`: target sets, scorecards and appeals; `privacy.int.spec.ts`: legal hold release |
+| Immutable posting, reversal-only corrections, period locks | `ledger.int.spec.ts`: *makes posted lines and headers immutable*; *corrects posted journals only by reversal*; *blocks posting into a soft-closed period …*; `payroll.int.spec.ts`: *locks a payroll period …* |
+| Tamper-evident audit log | `ledger.int.spec.ts`: *keeps the audit log append-only and hash-chain verifiable* |
+| Claim status separate from settlement | `ar.int.spec.ts`: *tracks claim status separately from settlement, and blocks double claiming* |
+| Payer and patient debtors without double counting | `ar.int.spec.ts`: *splits each invoice line into payer and patient items, recognising revenue once* |
+| Vote-head allocation is not a bank transfer or expense; commitments relieved | `budgets.int.spec.ts` (requisition → PO → GRN → invoice; allocations memo-only; claw-back) |
+| KPIs: approved targets, payer delays excluded, review and appeal | `kpis-reports.int.spec.ts` |
+| PDF/Excel export and scheduled packs | `kpis-reports.int.spec.ts`: *packs render PDF and Excel …*; *schedules run once per slot …* |
+| Data protection: encryption, access logging, retention, requests | `privacy.int.spec.ts`; `pii.spec.ts`; `privacy.spec.ts` |
