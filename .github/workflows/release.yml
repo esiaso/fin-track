@@ -59,13 +59,10 @@ jobs:
       # A release is refused while it carries a critical or high vulnerability that has a fix. Accepted exceptions
       # go in .trivyignore with a reason and a review date.
       - name: Scan for vulnerabilities
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: fintrack-${{ matrix.app }}:scan
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: '1'
-          trivyignores: .trivyignore
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore:/work/.trivyignore:ro" \
+            ghcr.io/aquasecurity/trivy:0.58.1 image --quiet --severity CRITICAL,HIGH --ignore-unfixed \
+            --ignorefile /work/.trivyignore --exit-code 1 fintrack-${{ matrix.app }}:scan
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io

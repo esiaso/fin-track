@@ -158,13 +158,12 @@ jobs:
           curl -fsSI http://localhost:3000/login | grep -i "content-security-policy: .*connect-src 'self';"
           docker run --rm --network host -e DATABASE_URL="$APP_DB" fintrack-api:ci node dist/ops/verify-database.js
       - name: Vulnerability report (enforced on release)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: fintrack-api:ci
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: '0'
-          trivyignores: .trivyignore
+        run: |
+          for img in fintrack-api:ci fintrack-web:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore:/work/.trivyignore:ro" \
+              ghcr.io/aquasecurity/trivy:0.58.1 image --quiet --severity CRITICAL,HIGH --ignore-unfixed \
+              --ignorefile /work/.trivyignore --exit-code 0 "$img"
+          done
 
   helm:
     # The Kubernetes chart renders with its defaults and with every option on, and the output is valid Kubernetes.
