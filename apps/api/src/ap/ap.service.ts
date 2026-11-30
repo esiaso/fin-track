@@ -134,7 +134,7 @@ export class ApService {
       if (inv.controlState !== 'NONE') throw new DomainError('ON_HOLD', `Invoice is ${inv.controlState}`, 409);
       if (inv.matchStatus !== 'MATCHED' && inv.matchStatus !== 'OVERRIDDEN') throw new DomainError('UNRESOLVED_EXCEPTIONS', 'Resolve or override all match exceptions first', 409);
       if (inv.exceptions.some((e) => e.resolvedBy === user.id)) throw new DomainError('SOD_VIOLATION', 'The person who overrode an exception cannot approve the invoice', 403);
-      await assertApprovalLimit(tx, user, inv.companyId, 'AP_INVOICE', dec(inv.total));
+      await assertApprovalLimit(tx, user, inv.companyId, 'AP_INVOICE', dec(inv.total), { currency: inv.currency, date: iso(inv.invoiceDate) });
       if (inv.matchStatus === 'OVERRIDDEN') await this.consumePoQuantities(tx, inv.lines);
       return this.approveAndPost(tx, invoiceId, user.id);
     });
@@ -175,12 +175,16 @@ export class ApService {
     const credit = inv.kind === 'CREDIT_NOTE';
     const side = (amount: Decimal, debit: boolean) => (debit !== credit ? { debit: s4(amount), credit: '0' } : { debit: '0', credit: s4(amount) });
     const dims = { supplier_id: inv.supplierId, ap_invoice_id: inv.id, invoice_number: inv.invoiceNumber };
+    // A credit note is booked at its invoice's rate, so applying it leaves no exchange difference (A-FX-03).
+    // Otherwise the rate is the register rate on the invoice date.
+    const original = credit && inv.creditForId ? await tx.apInvoice.findUnique({ where: { id: inv.creditForId }, select: { fxRate: true, currency: true } }) : null;
+    const fxRate = original && original.currency === inv.currency ? original.fxRate.toString() : undefined;
 
     const lines: LineInput[] = inv.lines
       .filter((l) => dec(l.netAmount).gt(0))
-      .map((l) => ({ accountId: acct.get(expenseKey(l))!, currency: inv.currency, ...side(dec(l.netAmount), true), facilityId: inv.facilityId, description: l.description, dimensions: { ...dims, line_no: l.lineNo } }));
-    if (dec(inv.taxAmount).gt(0)) lines.push({ accountId: acct.get('VAT_INPUT')!, currency: inv.currency, ...side(dec(inv.taxAmount), true), facilityId: inv.facilityId, description: 'Input VAT', dimensions: dims });
-    lines.push({ accountId: acct.get('AP_CONTROL')!, currency: inv.currency, ...side(dec(inv.total), false), facilityId: inv.facilityId, description: `${credit ? 'Credit note' : 'Invoice'} ${inv.invoiceNumber}`, dimensions: dims });
+      .map((l) => ({ accountId: acct.get(expenseKey(l))!, currency: inv.currency, fxRate, ...side(dec(l.netAmount), true), facilityId: inv.facilityId, description: l.description, dimensions: { ...dims, line_no: l.lineNo } }));
+    if (dec(inv.taxAmount).gt(0)) lines.push({ accountId: acct.get('VAT_INPUT')!, currency: inv.currency, fxRate, ...side(dec(inv.taxAmount), true), facilityId: inv.facilityId, description: 'Input VAT', dimensions: dims });
+    lines.push({ accountId: acct.get('AP_CONTROL')!, currency: inv.currency, fxRate, ...side(dec(inv.total), false), facilityId: inv.facilityId, description: `${credit ? 'Credit note' : 'Invoice'} ${inv.invoiceNumber}`, dimensions: dims });
 
     const { journal } = await this.journals.postSystemJournal(tx, actorId, {
       companyId: inv.companyId,
@@ -194,6 +198,8 @@ export class ApService {
       sourceVersion: inv.sourceVersion,
       lines,
     });
+    const used = journal.lines.find((l) => l.currency === inv.currency.toUpperCase())?.fxRate;
+    if (used) await tx.apInvoice.update({ where: { id: inv.id }, data: { fxRate: used } });
     return journal.id;
   }
 

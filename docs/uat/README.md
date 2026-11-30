@@ -43,6 +43,7 @@ The demo year is 2026, and most activity falls in October and November. Some ite
 | Cash & bank | Bank, M-PESA and cash accounts; November statement imported and auto-matched; charges and interest posted; a reconciliation submitted at zero difference | A bulk payment to match (CB-01), a suspense entry (CB-02), the reconciliation (CB-03), a refund (CB-04) |
 | KPIs & reports | Approved targets for four roles, portfolios, November scorecards (reviewed and published), an appeal; two pack schedules; forecast items | Targets drafted for Q1 2027 (KP-02) |
 | Data protection | Logged statement views, a legal hold, a released hold, three data subject requests | Holds and requests (DP-01 to DP-03) |
+| Foreign exchange | Daily USD and EUR rates imported from a CBK-style file and approved; a USD bank account; a US-dollar insurer (Cigna) with one invoice paid and one open; a US-dollar supplier invoice (Siemens) | The 30 Nov USD rate (FX-01), a USD receipt (FX-02), a USD to KES conversion (FX-03), the November revaluation (FX-04) |
 
 ## 3. Running the tests
 

@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { sum } from '@fintrack/shared';
-import { Account, api, Journal } from '@/lib/api';
+import { Account, api, CURRENCIES, Journal } from '@/lib/api';
 import { useCompany } from '@/lib/company';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -36,6 +36,7 @@ export default function NewJournalPage() {
   const router = useRouter();
   const { companyId } = useCompany();
   const [idemKey] = useState(() => crypto.randomUUID());
+  const [currency, setCurrency] = useState('KES');
   const accounts = useQuery({ queryKey: ['accounts', companyId], enabled: !!companyId, queryFn: () => api<Account[]>(`/accounts?companyId=${companyId}`) });
   const manual = useMemo(() => (accounts.data ?? []).filter((a) => a.isPostable && a.active && a.controlType === 'NONE'), [accounts.data]);
 
@@ -57,7 +58,7 @@ export default function NewJournalPage() {
       api<{ journal: Journal }>('/journals', {
         method: 'POST',
         idempotencyKey: idemKey,
-        body: JSON.stringify({ companyId, ...v, lines: v.lines.map((l) => ({ ...l, currency: 'KES' })) }),
+        body: JSON.stringify({ companyId, ...v, lines: v.lines.map((l) => ({ ...l, currency })) }),
       }),
     onSuccess: (r) => router.push(`/journals/${r.journal.id}`),
   });
@@ -70,10 +71,15 @@ export default function NewJournalPage() {
         {create.error ? <ErrorNotice error={create.error} /> : null}
         <Card>
           <CardHeader title="Journal details" subtitle="Manual journals cannot touch sub-ledger control accounts. A second person must approve and post." />
-          <CardBody className="grid gap-5 md:grid-cols-3">
+          <CardBody className="grid gap-5 md:grid-cols-4">
             <div>
               <label className="label" htmlFor="journalDate">Journal date</label>
               <input id="journalDate" type="date" className="input" {...form.register('journalDate')} />
+            </div>
+            <div>
+              <label className="label" htmlFor="currency">Currency</label>
+              <select id="currency" className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
+              {currency !== 'KES' && <p className="mt-1 text-xs">Converted at the approved rate for the journal date.</p>}
             </div>
             <div className="md:col-span-2">
               <label className="label" htmlFor="description">Description</label>
@@ -84,7 +90,7 @@ export default function NewJournalPage() {
         </Card>
 
         <Card>
-          <CardHeader title="Lines" subtitle="Amounts in KES" action={<Button type="button" variant="outline" size="sm" onClick={() => lines.append({ accountId: '', debit: '0', credit: '0' })}><Plus size={16} /> Add line</Button>} />
+          <CardHeader title="Lines" subtitle={`Amounts in ${currency}`} action={<Button type="button" variant="outline" size="sm" onClick={() => lines.append({ accountId: '', debit: '0', credit: '0' })}><Plus size={16} /> Add line</Button>} />
           <CardBody className="space-y-3">
             {lines.fields.map((f, i) => (
               <div key={f.id} className="grid grid-cols-12 items-start gap-3 rounded-lg border border-stroke p-3 dark:border-stroke-dark">

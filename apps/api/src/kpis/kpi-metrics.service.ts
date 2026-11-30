@@ -97,7 +97,7 @@ export class KpiMetricsService {
         SELECT i.id, i.party, i.payer_id, i.debtor_type::text, i.due_date, i.control_state::text, i.amount, inv.invoice_number,
                CASE WHEN i.transferred_from_id IS NULL THEN inv.invoice_date ELSE i.created_at::date END AS base_date
           FROM ar_items i JOIN ar_invoices inv ON inv.id = i.invoice_id
-         WHERE i.company_id = ${s.companyId}::uuid AND i.status <> 'REVERSED'
+         WHERE i.company_id = ${s.companyId}::uuid AND i.status <> 'REVERSED' AND i.currency = (SELECT base_currency FROM companies WHERE id = ${s.companyId}::uuid)
            ${s.facilityId ? Prisma.sql`AND inv.facility_id = ${s.facilityId}::uuid` : Prisma.empty}
       )
       SELECT it.*,
@@ -248,7 +248,7 @@ export class KpiMetricsService {
       const allocs = await this.prisma.$queryRaw<{ amount: Prisma.Decimal; received_date: Date; reversed_on: Date | null; party: string; payer_id: string | null; debtor_type: string; reference: string }[]>`
         SELECT a.amount, r.received_date, a.reversed_at::date AS reversed_on, i.party::text, i.payer_id, i.debtor_type::text, r.reference
           FROM ar_allocations a JOIN ar_remittances r ON r.id = a.remittance_id JOIN ar_items i ON i.id = a.item_id JOIN ar_invoices inv ON inv.id = i.invoice_id
-         WHERE i.company_id = ${s.companyId}::uuid
+         WHERE i.company_id = ${s.companyId}::uuid AND i.currency = (SELECT base_currency FROM companies WHERE id = ${s.companyId}::uuid)
            AND (r.received_date BETWEEN ${s.from}::date AND ${s.to}::date OR a.reversed_at::date BETWEEN ${s.from}::date AND ${s.to}::date)
            ${s.facilityId ? Prisma.sql`AND inv.facility_id = ${s.facilityId}::uuid` : Prisma.empty}`;
       let total = d(0);
@@ -323,7 +323,7 @@ export class KpiMetricsService {
              (SELECT MIN(t.created_at::date) FROM ar_claim_lines cl JOIN ar_items t ON t.transferred_from_id = cl.item_id WHERE cl.claim_id = c.id AND t.status <> 'REVERSED' AND t.created_at::date >= c.rejected_at) AS transfer_on,
              (SELECT MIN(w.decided_at::date) FROM ar_claim_lines cl JOIN ar_write_offs w ON w.item_id = cl.item_id WHERE cl.claim_id = c.id AND w.status = 'POSTED' AND w.decided_at::date >= c.rejected_at) AS write_off_on
         FROM ar_claims c JOIN ar_invoices inv ON inv.id = c.invoice_id
-       WHERE c.company_id = ${s.companyId}::uuid AND c.first_submitted_date <= ${s.to}::date
+       WHERE c.company_id = ${s.companyId}::uuid AND inv.currency = (SELECT base_currency FROM companies WHERE id = ${s.companyId}::uuid) AND c.first_submitted_date <= ${s.to}::date
          AND (c.first_submitted_date >= ${s.from}::date OR c.adjudicated_at >= ${s.from}::date OR c.rejected_at >= ${lookback}::date)
          ${s.facilityId ? Prisma.sql`AND inv.facility_id = ${s.facilityId}::uuid` : Prisma.empty}`;
   }
@@ -358,7 +358,7 @@ export class KpiMetricsService {
     const backlog = await this.prisma.$queryRaw<{ invoice_number: string; invoice_date: Date; amount: Prisma.Decimal }[]>`
       SELECT inv.invoice_number, inv.invoice_date, i.amount
         FROM ar_items i JOIN ar_invoices inv ON inv.id = i.invoice_id
-       WHERE i.company_id = ${s.companyId}::uuid AND i.party = 'PAYER' AND i.transferred_from_id IS NULL AND i.status <> 'REVERSED'
+       WHERE i.company_id = ${s.companyId}::uuid AND i.party = 'PAYER' AND i.transferred_from_id IS NULL AND i.status <> 'REVERSED' AND i.currency = (SELECT base_currency FROM companies WHERE id = ${s.companyId}::uuid)
          AND i.debtor_type::text IN (${Prisma.join(CLAIMED_TYPES)}) AND inv.invoice_date <= ${s.to}::date
          ${s.facilityId ? Prisma.sql`AND inv.facility_id = ${s.facilityId}::uuid` : Prisma.empty}
          AND NOT EXISTS (SELECT 1 FROM ar_claim_lines cl JOIN ar_claims c ON c.id = cl.claim_id WHERE cl.item_id = i.id AND c.first_submitted_date <= ${s.to}::date)`;

@@ -73,6 +73,7 @@ export type Party = 'PAYER' | 'PATIENT';
 export interface PayerRef { id?: string; code: string; name: string }
 export interface Payer extends Required<PayerRef> { type: string; creditTermsDays: number; active: boolean }
 export interface ArSummary {
+  currency: string; otherCurrencies: { currency: string; open: string }[];
   totalOpen: string; overdue: string; disputed: string; unapplied: string;
   byDebtorType: { type: string; amount: string }[];
   buckets: { bucket: string; amount: string }[];
@@ -120,7 +121,7 @@ export interface RemittanceDetail extends RemittanceRow {
   lines: { id: string; lineNo: number; invoiceNumber: string; sourceLineId: string | null; claimNumber: string | null; amount: string; matchedAmount: string; matchNote: string | null }[];
   allocations: { id: string; amount: string; createdAt: string; reversedAt: string | null; reversalReason: string | null; journalId: string; item: { id: string; party: Party; invoice: { id: string; invoiceNumber: string }; line: { sourceLineId: string; serviceLine: string } } }[];
 }
-export interface OpenItem { id: string; party: Party; open: string; dueDate: string; invoice: { invoiceNumber: string }; line: { lineNo: number; sourceLineId: string }; controlState: string }
+export interface OpenItem { id: string; party: Party; currency: string; open: string; dueDate: string; invoice: { invoiceNumber: string }; line: { lineNo: number; sourceLineId: string }; controlState: string }
 export interface WorklistRow {
   party: Party; payer: Required<PayerRef> | null; patientRef: string | null; debtorType: string; open: string; overdue: string; disputed: string; oldestDays: number; bucket: string;
   promise: { id: string; amount: string; promisedDate: string; collected: string } | null;
@@ -129,7 +130,7 @@ export interface WorklistRow {
 export interface PromiseRow { id: string; currency?: string; party: Party; payer: PayerRef | null; patientRef: string | null; amount: string; collected: string; promisedDate: string; status: string; note: string | null; createdAt: string }
 export interface WriteOffRow { id: string; amount: string; reason: string; status: string; requestedBy: string; decidedBy: string | null; decisionNote: string | null; createdAt: string; journalId: string | null; item: { id: string; party: Party; patientRef: string | null; invoice: { id: string; invoiceNumber: string }; payer: PayerRef | null } }
 export interface ProvisionRun { id: string; asOfDate: string; status: string; required: string; existing: string; delta: string; createdBy: string; approvedBy: string | null; journalId: string | null; createdAt: string; details: { debtorType: string; bucket: string; exposure: string; rate: string; provision: string }[] }
-export interface ReconRow { accountId: string; code: string; name: string; glBalance: string; subledgerBalance: string; difference: string; mappingKeys: string[] }
+export interface ReconRow { accountId: string; code: string; name: string; currency: string; glBalance: string; subledgerBalance: string; difference: string; mappingKeys: string[] }
 
 export const AR_BUCKETS = [
   ['current', 'Current'],
@@ -306,7 +307,7 @@ export interface MatchRow extends Omit<WbProposal, 'total'> { status: string; st
 export interface MatchRule { id: string; bankAccountId: string | null; name: string; kind: 'REFERENCE' | 'GROUP' | 'AMOUNT_DATE' | 'BANK_CHARGE'; priority: number; dateWindowDays: number; autoConfirm: boolean; keywords: string | null; offsetAccountId: string | null; active: boolean }
 export interface RulesResponse { rules: MatchRule[]; defaultsInUse: boolean; defaults: { name: string; kind: string; dateWindowDays: number; autoConfirm: boolean; priority: number }[] }
 export interface BankEntryRow { id: string; entryNo: string; entryDate: string; amount: string; description: string; status: string; ruleId: string | null; journalId: string | null; createdBy: string; rejectReason: string | null; offsetAccount: { code: string; name: string } | null; bankAccount: { id: string; code: string; name: string } | null; statementLines: { id: string; txnDate: string; reference: string | null; description: string; amount: string }[] }
-export interface TransferRow { id: string; transferNo: string; transferDate: string; amount: string; reference: string; description: string | null; status: string; journalId: string | null; createdBy: string; rejectReason: string | null; from: { code: string; name: string } | null; to: { code: string; name: string } | null }
+export interface TransferRow { id: string; transferNo: string; transferDate: string; amount: string; toAmount: string | null; reference: string; description: string | null; status: string; journalId: string | null; createdBy: string; rejectReason: string | null; from: { code: string; name: string; currency: string } | null; to: { code: string; name: string; currency: string } | null }
 export interface ReconItem { id: string; date: string; amount: string; ref: string | null; description: string }
 export interface ReconFigures { statementBalance: string; glBalance: string; depositsInTransit: string; unpresentedPayments: string; unrecordedCredits: string; unrecordedDebits: string; adjustedBank: string; adjustedBook: string; difference: string }
 export interface ReconPreview extends ReconFigures { asOfDate: string; statementRef: string; unclearedGl: ReconItem[]; unrecordedStatement: ReconItem[]; continuityGaps: { statementRef: string; difference: string }[] }
@@ -417,3 +418,16 @@ export interface DataRequestRow {
   status: 'OPEN' | 'FULFILLED' | 'REJECTED'; createdBy: string; createdByName: string | null; createdAt: string; handledBy: string | null; handledByName: string | null; handledAt: string | null; responseNote: string | null; exportedAt: string | null; overdue: boolean; daysLeft: number;
 }
 export interface DataRequestDetail extends DataRequestRow { found: { name: string; records: number }[]; history: { action: string; actorName: string | null; occurredAt: string }[] }
+
+// ───────────── Foreign exchange ─────────────
+export const CURRENCIES = ['KES', 'USD', 'EUR', 'GBP', 'UGX', 'TZS'] as const;
+export interface FxRateRow { id: string; currency: string; rateDate: string; rate: string; source: string; status: 'DRAFT' | 'APPROVED' | 'SUPERSEDED' | 'REJECTED'; createdBy: string; createdAt: string; decidedBy: string | null; decidedAt: string | null; rejectReason: string | null }
+export interface FxLatest { baseCurrency: string; maxAgeDays: number; rates: { currency: string; rateDate: string; rate: string }[] }
+export interface FxExposureLine { accountId: string; accountCode: string; accountName: string; controlType: string; currency: string; foreignBalance: string; bookBase: string; rate: string; rateDate: string; revaluedBase: string; difference: string }
+export interface FxExposure { asOf: string; baseCurrency: string; lines: FxExposureLine[]; currencies: { currency: string; rate: string | null; rateDate: string | null; difference: string | null }[]; netDifference: string | null }
+export interface FxRevaluationRow { id: string; revaluationNo: string; asOfDate: string; reversalDate: string; status: 'DRAFT' | 'POSTED' | 'REJECTED' | 'CANCELLED'; netDifference: string; journalId: string | null; reversalJournalId: string | null; createdBy: string; createdAt: string; decidedBy: string | null; decidedAt: string | null; rejectReason: string | null; _count?: { lines: number } }
+export interface FxRevaluationDetail extends FxRevaluationRow {
+  lines: { id: string; accountId: string; currency: string; foreignBalance: string; bookBase: string; rate: string; revaluedBase: string; difference: string; account: { code: string; name: string } | null }[];
+  journal: { id: string; journalNo: string | null; journalDate: string } | null;
+  reversalJournal: { id: string; journalNo: string | null; journalDate: string } | null;
+}

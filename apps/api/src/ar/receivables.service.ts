@@ -46,7 +46,6 @@ export class ReceivablesService {
    */
   async ingestInvoice(tx: Tx, ev: InboxEvent, f: Facility, p: CliniTrackInvoiceFinalizedPayload): Promise<HandlerResult> {
     const company = f.company;
-    if (p.currency !== company.baseCurrency) throw new NonRetryableError(`Foreign-currency invoices need an FX rate source (A-FX-01); got ${p.currency}`);
     const selfPay = p.debtor_type === 'PATIENT';
 
     let payer: { id: string; type: string; creditTermsDays: number } | null = null;
@@ -117,6 +116,8 @@ export class ReceivablesService {
       lines,
     });
     traces.push({ targetType: 'JOURNAL', targetId: journal.id });
+    // Booking rate (A-FX-01): the register rate the journal used; settlements clear the items at this rate.
+    const fxRate = journal.lines.find((l) => l.currency === p.currency.toUpperCase())?.fxRate.toString() ?? '1';
 
     const invoiceDate = new Date(p.invoice_date);
     const inv = await tx.arInvoice.create({
@@ -128,6 +129,7 @@ export class ReceivablesService {
         sourceVersion: ev.sourceVersion,
         invoiceDate,
         currency: p.currency,
+        fxRate,
         debtorType: p.debtor_type,
         payerId: payer?.id ?? null,
         patientRef: p.patient_ref ?? null,
@@ -143,7 +145,7 @@ export class ReceivablesService {
       const line = await tx.arInvoiceLine.create({
         data: { invoiceId: inv.id, lineNo: idx + 1, sourceLineId: l.line_id, serviceLine: l.service_line, revenueKey: l.revenue_mapping_key, departmentId: l.department_code ? deptByCode.get(l.department_code) ?? null : null, amount: s4(l.amount), doctorRef: l.doctor_ref ?? null },
       });
-      const base = { companyId: company.id, invoiceId: inv.id, lineId: line.id, currency: p.currency };
+      const base = { companyId: company.id, invoiceId: inv.id, lineId: line.id, currency: p.currency, fxRate };
       if (l.payer.gt(0)) await tx.arItem.create({ data: { ...base, party: 'PAYER', debtorType: p.debtor_type, payerId: payer!.id, amount: s4(l.payer), dueDate: payerDue } });
       if (l.patient.gt(0)) await tx.arItem.create({ data: { ...base, party: 'PATIENT', debtorType: 'PATIENT', patientRef: p.patient_ref!, amount: s4(l.patient), dueDate: invoiceDate } });
     }
@@ -227,8 +229,10 @@ export class ReceivablesService {
       byRevenue.set(a.revenueKey, (byRevenue.get(a.revenueKey) ?? d(0)).plus(a.amount));
       byControl.set(a.item.debtorType, (byControl.get(a.item.debtorType) ?? d(0)).plus(a.amount));
     }
-    for (const [k, v] of byRevenue) jl.push({ accountId: acct.get(`REVENUE:${k}`)!, currency: inv.currency, debit: s4(v), credit: '0', facilityId: inv.facilityId, description: `Credit ${p.credit_number}`, dimensions: dims });
-    for (const [k, v] of byControl) jl.push({ accountId: acct.get(arControlKey(k))!, currency: inv.currency, debit: '0', credit: s4(v), facilityId: inv.facilityId, description: `Credit ${p.credit_number} on ${p.invoice_number}`, dimensions: { ...dims, debtor_type: k } });
+    // At the invoice's booking rate: a credit note undoes part of the invoice, so no exchange difference arises.
+    const rate = inv.fxRate.toString();
+    for (const [k, v] of byRevenue) jl.push({ accountId: acct.get(`REVENUE:${k}`)!, currency: inv.currency, fxRate: rate, debit: s4(v), credit: '0', facilityId: inv.facilityId, description: `Credit ${p.credit_number}`, dimensions: dims });
+    for (const [k, v] of byControl) jl.push({ accountId: acct.get(arControlKey(k))!, currency: inv.currency, fxRate: rate, debit: '0', credit: s4(v), facilityId: inv.facilityId, description: `Credit ${p.credit_number} on ${p.invoice_number}`, dimensions: { ...dims, debtor_type: k } });
 
     const { journal } = await this.journals.postSystemJournal(tx, SYSTEM_ACTOR_ID, {
       companyId: f.companyId,
@@ -290,13 +294,13 @@ export class ReceivablesService {
         sourceEntityType: 'ar_item',
         sourceEntityId: item.id,
         lines: [
-          { accountId: acct.get(arControlKey('PATIENT'))!, currency: item.currency, debit: s4(amount), credit: '0', facilityId: item.invoice.facilityId, description: input.reason, dimensions: { ...dims, party: 'PATIENT', patient_ref: patientRef } },
-          { accountId: acct.get(arControlKey(item.debtorType))!, currency: item.currency, debit: '0', credit: s4(amount), facilityId: item.invoice.facilityId, description: input.reason, dimensions: { ...dims, party: 'PAYER', payer_id: item.payerId } },
+          { accountId: acct.get(arControlKey('PATIENT'))!, currency: item.currency, fxRate: item.fxRate.toString(), debit: s4(amount), credit: '0', facilityId: item.invoice.facilityId, description: input.reason, dimensions: { ...dims, party: 'PATIENT', patient_ref: patientRef } },
+          { accountId: acct.get(arControlKey(item.debtorType))!, currency: item.currency, fxRate: item.fxRate.toString(), debit: '0', credit: s4(amount), facilityId: item.invoice.facilityId, description: input.reason, dimensions: { ...dims, party: 'PAYER', payer_id: item.payerId } },
         ],
       });
       await bumpItem(tx, item.id, { amountTransferred: amount });
       const created = await tx.arItem.create({
-        data: { companyId: item.companyId, invoiceId: item.invoiceId, lineId: item.lineId, party: 'PATIENT', debtorType: 'PATIENT', patientRef, currency: item.currency, amount: s4(amount), transferredFromId: item.id, dueDate: new Date(date) },
+        data: { companyId: item.companyId, invoiceId: item.invoiceId, lineId: item.lineId, party: 'PATIENT', debtorType: 'PATIENT', patientRef, currency: item.currency, fxRate: item.fxRate, amount: s4(amount), transferredFromId: item.id, dueDate: new Date(date) },
       });
       await this.audit.record(tx, { actorId: user.id, action: 'AR_TRANSFERRED_TO_PATIENT', entityType: 'ar_item', entityId: item.id, companyId: item.companyId, data: { amount: s4(amount), newItemId: created.id, journalId: journal.id, reason: input.reason } });
       return created;
@@ -482,41 +486,55 @@ export class ReceivablesService {
    */
   async reconciliation(user: AuthUser, companyId: string) {
     assertScope(user, Permission.AR_READ, companyId);
+    const company = await this.prisma.company.findUniqueOrThrow({ where: { id: companyId }, select: { baseCurrency: true } });
     const maps = await this.prisma.accountMapping.findMany({ where: { companyId, OR: [{ mappingKey: { startsWith: 'AR_CONTROL:' } }, { mappingKey: 'AR_UNAPPLIED' }] }, include: { account: true } });
     const accountIds = [...new Set(maps.map((m) => m.accountId))];
-    const gl = await this.prisma.journalLine.groupBy({ by: ['accountId'], where: { accountId: { in: accountIds }, journal: { companyId, status: { in: ['POSTED', 'REVERSED'] } } }, _sum: { debit: true, credit: true } });
-    const glBal = new Map(gl.map((g) => [g.accountId, dec(g._sum.debit).minus(dec(g._sum.credit))]));
+    // Compared per currency in transaction currency: a foreign item is carried at its foreign amount on both sides.
+    const gl = await this.prisma.journalLine.groupBy({ by: ['accountId', 'currency'], where: { accountId: { in: accountIds }, journal: { companyId, status: { in: ['POSTED', 'REVERSED'] } } }, _sum: { debit: true, credit: true } });
+    const k = (acc: string, ccy: string) => `${acc}|${ccy}`;
+    const glBal = new Map(gl.map((g) => [k(g.accountId, g.currency), dec(g._sum.debit).minus(dec(g._sum.credit))]));
     const items = await this.prisma.arItem.findMany({ where: { companyId, status: { in: ['POSTED', 'PARTIALLY_SETTLED'] } } });
     const sub = new Map<string, Decimal>();
     const keyToAccount = new Map(maps.map((m) => [m.mappingKey, m.accountId]));
     for (const it of items) {
       const acc = keyToAccount.get(arControlKey(it.debtorType));
-      if (acc) sub.set(acc, (sub.get(acc) ?? d(0)).plus(itemOpen(it)));
+      if (acc) sub.set(k(acc, it.currency), (sub.get(k(acc, it.currency)) ?? d(0)).plus(itemOpen(it)));
     }
     const unappliedAcc = keyToAccount.get('AR_UNAPPLIED');
     if (unappliedAcc) {
       const rem = await this.prisma.remittance.findMany({ where: { companyId } });
       // Liability: the sub-ledger balance is shown as a negative (credit) figure to compare with the GL debit-credit.
-      sub.set(unappliedAcc, sumDec(rem, (r) => dec(r.amount).minus(dec(r.amountAllocated)).minus(dec(r.amountRefunded))).neg());
+      for (const r of rem) {
+        const key = k(unappliedAcc, r.currency);
+        sub.set(key, (sub.get(key) ?? d(0)).minus(dec(r.amount).minus(dec(r.amountAllocated)).minus(dec(r.amountRefunded))));
+      }
     }
-    return accountIds.map((id) => {
+    const keys = new Set<string>([...accountIds.map((id) => k(id, company.baseCurrency)), ...[...glBal.keys(), ...sub.keys()].filter((key) => !(glBal.get(key) ?? d(0)).isZero() || !(sub.get(key) ?? d(0)).isZero())]);
+    return [...keys].map((key) => {
+      const [id, currency] = key.split('|');
       const a = maps.find((m) => m.accountId === id)!.account;
-      const g = glBal.get(id) ?? d(0);
-      const s = sub.get(id) ?? d(0);
-      return { accountId: id, code: a.code, name: a.name, glBalance: s4(g), subledgerBalance: s4(s), difference: s4(g.minus(s)), mappingKeys: maps.filter((m) => m.accountId === id).map((m) => m.mappingKey) };
-    }).sort((a, b) => a.code.localeCompare(b.code));
+      const g = glBal.get(key) ?? d(0);
+      const s = sub.get(key) ?? d(0);
+      return { accountId: id, code: a.code, name: a.name, currency, glBalance: s4(g), subledgerBalance: s4(s), difference: s4(g.minus(s)), mappingKeys: maps.filter((m) => m.accountId === id).map((m) => m.mappingKey) };
+    }).sort((a, b) => a.code.localeCompare(b.code) || (a.currency === company.baseCurrency ? -1 : b.currency === company.baseCurrency ? 1 : a.currency.localeCompare(b.currency)));
   }
 
   /** Headline numbers for the receivables overview page. */
   async summary(user: AuthUser, companyId: string, asOf: string) {
     assertScope(user, Permission.AR_READ, companyId);
-    const ageing = await this.ageing(user, companyId, asOf);
+    const company = await this.prisma.company.findUniqueOrThrow({ where: { id: companyId }, select: { baseCurrency: true } });
+    const all = await this.ageing(user, companyId, asOf);
+    // Headline figures are in base currency; foreign-currency balances are listed separately rather than added at a rate.
+    const ageing = all.filter((r) => r.currency === company.baseCurrency);
+    const foreign = new Map<string, Decimal>();
+    for (const r of all) if (r.currency !== company.baseCurrency) foreign.set(r.currency, (foreign.get(r.currency) ?? d(0)).plus(d(r.total)));
     const byType = new Map<string, Decimal>();
     for (const r of ageing) byType.set(r.debtorType, (byType.get(r.debtorType) ?? d(0)).plus(d(r.total)));
-    const claims = await this.prisma.claim.groupBy({ by: ['status'], where: { companyId }, _count: { _all: true }, _sum: { claimedAmount: true, approvedAmount: true, rejectedAmount: true } });
-    const rem = await this.prisma.remittance.findMany({ where: { companyId, status: { not: 'ALLOCATED' } } });
+    const claims = await this.prisma.claim.groupBy({ by: ['status'], where: { companyId, invoice: { currency: company.baseCurrency } }, _count: { _all: true }, _sum: { claimedAmount: true, approvedAmount: true, rejectedAmount: true } });
+    const rem = await this.prisma.remittance.findMany({ where: { companyId, currency: company.baseCurrency, status: { not: 'ALLOCATED' } } });
     const overdue = ageing.reduce((a, r) => a.plus(d(r.total)).minus(d(r.current)), d(0));
     return {
+      currency: company.baseCurrency,
       totalOpen: s4(ageing.reduce((a, r) => a.plus(d(r.total)), d(0))),
       overdue: s4(overdue),
       disputed: s4(ageing.reduce((a, r) => a.plus(d(r.disputed)), d(0))),
@@ -524,6 +542,7 @@ export class ReceivablesService {
       byDebtorType: [...byType.entries()].map(([type, amount]) => ({ type, amount: s4(amount) })).sort((a, b) => d(b.amount).comparedTo(d(a.amount))),
       buckets: AGEING_BUCKETS.map((b) => ({ bucket: b, amount: s4(ageing.reduce((a, r) => a.plus(d(r[b])), d(0))) })),
       claims: claims.map((c) => ({ status: c.status, count: c._count._all, claimed: s4(dec(c._sum.claimedAmount)), approved: s4(dec(c._sum.approvedAmount)), rejected: s4(dec(c._sum.rejectedAmount)) })),
+      otherCurrencies: [...foreign.entries()].map(([currency, open]) => ({ currency, open: s4(open) })).sort((a, b) => a.currency.localeCompare(b.currency)),
     };
   }
 }

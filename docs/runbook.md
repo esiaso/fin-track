@@ -16,6 +16,7 @@ The API refuses to start in production (`NODE_ENV=production`) when a required s
 | `PII_ENCRYPTION_KEY` | Yes | 32 bytes, base64. See key rotation below. |
 | `TRUST_PROXY` | When behind a load balancer | Number of proxy hops (e.g. `1`) or the proxy subnet, so rate limits see the real client address. |
 | `API_DOCS_ENABLED` | No | Swagger at `/api/docs` is off in production unless this is `true`. `docs/openapi.json` has the same content. |
+| `FX_RATE_MAX_AGE_DAYS` | Defaults to `7` | How old the latest approved exchange rate may be before foreign-currency documents are refused (A-FX-01). |
 
 Every token must also carry a subject (`sub`) and an expiry (`exp`). A token without an expiry is refused.
 
@@ -51,8 +52,9 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 4. Integration secrets have been exchanged with CliniTrack, SupplyTrack and PeopleTrack, and the integration endpoint is reachable only privately or through mTLS.
 5. The end-to-end suite has passed against the release candidate (see section 6).
 6. Monitoring and alerts from section 3 are wired up.
-7. The legal and finance sign-offs listed in [assumptions.md](assumptions.md) are recorded.
-8. A restore from backup has been rehearsed, and `GET /api/v1/audit/verify` returns `valid: true` on the restored copy.
+7. If the company has foreign-currency payers, suppliers or bank accounts: the mappings `FX_REALISED`, `FX_UNREALISED`, `FX_CLEARING` and `BANK:<CCY>` for each currency exist, and approved rates are loaded for the current week.
+8. The legal and finance sign-offs listed in [assumptions.md](assumptions.md) are recorded.
+9. A restore from backup has been rehearsed, and `GET /api/v1/audit/verify` returns `valid: true` on the restored copy.
 
 ## 3. Monitoring
 
@@ -63,12 +65,14 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 | Rate limiting | The same metric with `status="429"` | A steady stream from one integration source, or from many users at once |
 | Inbox processing | `fintrack_inbox_events_total`; *Integration* screen | Any dead-lettered event; inbox backlog older than 15 minutes |
 | Audit chain | `GET /api/v1/audit/verify` (daily) | `valid` is false |
+| Exchange rates | *Exchange rates*; dead-lettered events with `FX_RATE_MISSING` | No approved rate for a currency in use for more than 2 business days |
 | Data protection | *Data protection* screens | A retention run failed, or a data request is overdue |
 
 ## 4. Routine operations
 
 * **Dead-lettered events.** Open *Integration*, read the error, and fix the cause: usually a missing mapping, a closed period or a source-side defect. Then replay the event (`POST /api/v1/integration/inbox/{id}/replay`). Replays never double-post.
-* **Period close.** Soft-close the period, clear the exception queues (AP matching, unapplied cash, unreconciled bank lines), check the trial balance and the sub-ledger reconciliations, then lock.
+* **Exchange rates.** Each business day Treasury imports the CBK indicative rates file (*Exchange rates → Import daily rates*) and a Finance Controller or Chief Accountant approves it. A corrected rate is entered for the same day and approved; it replaces the old one for postings from then on. Events that dead-lettered for a missing rate are replayed after approval.
+* **Period close.** Approve the month-end closing rates, then prepare and approve the *FX revaluation* as at the last day of the month (it reverses on the first day of the next). Soft-close the period, clear the exception queues (AP matching, unapplied cash, unreconciled bank lines), check the trial balance and the sub-ledger reconciliations, then lock.
 * **Encryption key rotation (`PII_ENCRYPTION_KEY`).** Not yet automated (assumption A-OPS-02). Until it is, the key stays in KMS with access restricted to the deployment pipeline.
 * **JWT secret rotation.** Rotate together with the identity service. Every open session signs out and signs back in.
 * **Reports.** Scheduled packs run from the worker. A failed run shows on *Reports → Schedules* and can be re-run with *Run now*.

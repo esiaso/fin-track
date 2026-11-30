@@ -59,12 +59,14 @@ export class ReceiptsService {
       const payer = await tx.payer.findUnique({ where: { id: input.payerId } });
       if (!payer || payer.companyId !== input.companyId) throw NotFound('Payer', input.payerId);
       const company = await tx.company.findUniqueOrThrow({ where: { id: input.companyId } });
-      if (input.currency !== company.baseCurrency) throw new DomainError('CURRENCY', 'Foreign-currency receipts need an FX rate source (A-FX-01)');
+      const currency = input.currency.toUpperCase();
+      const foreign = currency !== company.baseCurrency;
       const dup = await tx.remittance.findUnique({ where: { companyId_party_reference: { companyId: input.companyId, party: 'PAYER', reference: input.reference } } });
       if (dup) throw new DomainError('DUPLICATE_REMITTANCE', `Remittance ${input.reference} was already recorded`, 409, { id: dup.id });
       const rem = await this.postReceipt(tx, user.id, {
-        companyId: input.companyId, party: 'PAYER', payerId: payer.id, reference: input.reference, receivedDate: input.receivedDate, currency: input.currency, amount,
-        method: input.method ?? 'BANK_TRANSFER', bankMappingKey: input.bankMappingKey ?? BANK_FOR_METHOD[input.method ?? 'BANK_TRANSFER'], description: `Remittance ${input.reference} from ${payer.name}`,
+        companyId: input.companyId, party: 'PAYER', payerId: payer.id, reference: input.reference, receivedDate: input.receivedDate, currency, amount,
+        // Foreign-currency cash lands in that currency's bank account (mapping BANK:<currency>, A-FX-02).
+        method: input.method ?? 'BANK_TRANSFER', bankMappingKey: input.bankMappingKey ?? (foreign ? `BANK:${currency}` : BANK_FOR_METHOD[input.method ?? 'BANK_TRANSFER']), description: `Remittance ${input.reference} from ${payer.name}`,
         lines: input.lines,
       });
       if (input.autoMatch ?? true) await this.autoMatchInTx(tx, rem.id, user.id);
@@ -96,9 +98,10 @@ export class ReceiptsService {
         { accountId: acct.get('AR_UNAPPLIED')!, currency: r.currency, debit: '0', credit: s4(r.amount), facilityId: r.facilityId ?? null, description: r.description, dimensions: dims },
       ],
     });
+    const fxRate = journal.lines.find((l) => l.currency === r.currency.toUpperCase())?.fxRate ?? 1;
     const rem = await tx.remittance.create({
       data: {
-        companyId: r.companyId, facilityId: r.facilityId ?? null, party: r.party, payerId: r.payerId ?? null, patientRef: r.patientRef ?? null, reference: r.reference, receivedDate: new Date(r.receivedDate), currency: r.currency,
+        companyId: r.companyId, facilityId: r.facilityId ?? null, party: r.party, payerId: r.payerId ?? null, patientRef: r.patientRef ?? null, reference: r.reference, receivedDate: new Date(r.receivedDate), currency: r.currency, fxRate,
         amount: s4(r.amount), method: r.method, bankMappingKey: r.bankMappingKey, journalId: journal.id, createdBy: actorId, sourceSystem: r.source?.system ?? null, sourceEntityId: r.source?.entityId ?? null,
         lines: r.lines?.length ? { create: r.lines.map((l, i) => ({ lineNo: i + 1, invoiceNumber: l.invoiceNumber, sourceLineId: l.sourceLineId ?? null, claimNumber: l.claimNumber ?? null, amount: s4(d(l.amount)) })) } : undefined,
       },
@@ -195,16 +198,21 @@ export class ReceiptsService {
       if (amt.gt(open)) throw new DomainError('OVER_ALLOCATION', `${it.invoice.invoiceNumber}: ${amt.toFixed(2)} exceeds the open ${open.toFixed(2)}`, 409, { itemId: id, open: s4(open) });
     }
 
-    const byType = new Map<string, Decimal>();
+    // Cash leaves unapplied at the receipt's rate; items clear at their booking rate; the difference is realised (A-FX-03).
+    const byType = new Map<string, { type: string; rate: string; amount: Decimal }>();
     for (const a of allocs) {
-      const t = items.get(a.itemId)!.debtorType;
-      byType.set(t, (byType.get(t) ?? d(0)).plus(a.amount));
+      const it = items.get(a.itemId)!;
+      const k = `${it.debtorType}|${it.fxRate.toString()}`;
+      const g = byType.get(k) ?? { type: it.debtorType, rate: it.fxRate.toString(), amount: d(0) };
+      g.amount = g.amount.plus(a.amount);
+      byType.set(k, g);
     }
-    const acct = await resolveAccounts(tx, rem.companyId, ['AR_UNAPPLIED', ...[...byType.keys()].map(arControlKey)]);
+    const foreign = rem.currency !== (await tx.company.findUniqueOrThrow({ where: { id: rem.companyId }, select: { baseCurrency: true } })).baseCurrency;
+    const acct = await resolveAccounts(tx, rem.companyId, ['AR_UNAPPLIED', ...[...byType.values()].map((g) => arControlKey(g.type)), ...(foreign ? ['FX_REALISED'] : [])]);
     const batch = randomUUID();
     const dims = { remittance_reference: rem.reference, allocation_batch: batch };
-    const lines: LineInput[] = [{ accountId: acct.get('AR_UNAPPLIED')!, currency: rem.currency, debit: s4(total), credit: '0', facilityId: rem.facilityId, description: `Apply ${rem.reference}`, dimensions: dims }];
-    for (const [t, v] of byType) lines.push({ accountId: acct.get(arControlKey(t))!, currency: rem.currency, debit: '0', credit: s4(v), facilityId: rem.facilityId, description: `Apply ${rem.reference}`, dimensions: { ...dims, debtor_type: t } });
+    const lines: LineInput[] = [{ accountId: acct.get('AR_UNAPPLIED')!, currency: rem.currency, fxRate: rem.fxRate.toString(), debit: s4(total), credit: '0', facilityId: rem.facilityId, description: `Apply ${rem.reference}`, dimensions: dims }];
+    for (const g of byType.values()) lines.push({ accountId: acct.get(arControlKey(g.type))!, currency: rem.currency, fxRate: g.rate, debit: '0', credit: s4(g.amount), facilityId: rem.facilityId, description: `Apply ${rem.reference}`, dimensions: { ...dims, debtor_type: g.type } });
     const { journal } = await this.journals.postSystemJournal(tx, actorId, {
       companyId: rem.companyId,
       facilityId: rem.facilityId,
@@ -214,6 +222,7 @@ export class ReceiptsService {
       source: 'FINTRACK',
       sourceEntityType: 'ar_remittance',
       sourceEntityId: rem.id,
+      fxDifferenceAccountId: foreign ? acct.get('FX_REALISED') : undefined,
       lines,
     });
     for (const a of allocs) {
@@ -241,7 +250,9 @@ export class ReceiptsService {
       await lockItems(tx, [a0.itemId]);
       const a = await tx.arAllocation.findUniqueOrThrow({ where: { id: allocationId }, include: { item: true, remittance: true } });
       if (a.reversedAt) throw new DomainError('ALREADY_REVERSED', 'Allocation already reversed', 409);
-      const acct = await resolveAccounts(tx, a.remittance.companyId, ['AR_UNAPPLIED', arControlKey(a.item.debtorType)]);
+      const company = await tx.company.findUniqueOrThrow({ where: { id: a.remittance.companyId }, select: { baseCurrency: true } });
+      const foreign = a.remittance.currency !== company.baseCurrency;
+      const acct = await resolveAccounts(tx, a.remittance.companyId, ['AR_UNAPPLIED', arControlKey(a.item.debtorType), ...(foreign ? ['FX_REALISED'] : [])]);
       const dims = { remittance_reference: a.remittance.reference, ar_allocation_id: a.id };
       const date = iso(new Date());
       const { journal } = await this.journals.postSystemJournal(tx, user.id, {
@@ -253,9 +264,10 @@ export class ReceiptsService {
         source: 'FINTRACK',
         sourceEntityType: 'ar_allocation',
         sourceEntityId: a.id,
+        fxDifferenceAccountId: foreign ? acct.get('FX_REALISED') : undefined,
         lines: [
-          { accountId: acct.get(arControlKey(a.item.debtorType))!, currency: a.remittance.currency, debit: s4(dec(a.amount)), credit: '0', facilityId: a.remittance.facilityId, description: reason, dimensions: dims },
-          { accountId: acct.get('AR_UNAPPLIED')!, currency: a.remittance.currency, debit: '0', credit: s4(dec(a.amount)), facilityId: a.remittance.facilityId, description: reason, dimensions: dims },
+          { accountId: acct.get(arControlKey(a.item.debtorType))!, currency: a.remittance.currency, fxRate: a.item.fxRate.toString(), debit: s4(dec(a.amount)), credit: '0', facilityId: a.remittance.facilityId, description: reason, dimensions: dims },
+          { accountId: acct.get('AR_UNAPPLIED')!, currency: a.remittance.currency, fxRate: a.remittance.fxRate.toString(), debit: '0', credit: s4(dec(a.amount)), facilityId: a.remittance.facilityId, description: reason, dimensions: dims },
         ],
       });
       await tx.arAllocation.update({ where: { id: a.id }, data: { reversedAt: new Date(), reversedBy: user.id, reversalReason: reason, reversalJournal: journal.id } });
@@ -272,17 +284,18 @@ export class ReceiptsService {
    * open items (the named invoice first, then oldest due). Anything left is held as a patient deposit.
    */
   async ingestPatientPayment(tx: Tx, ev: InboxEvent, f: { id: string; companyId: string; company: { baseCurrency: string } }, p: PatientPaymentPayload): Promise<HandlerResult> {
-    if (p.currency !== f.company.baseCurrency) throw new DomainError('CURRENCY', 'Foreign-currency receipts need an FX rate source (A-FX-01)');
+    const currency = p.currency.toUpperCase();
+    const foreign = currency !== f.company.baseCurrency;
     const amount = d(p.amount);
     const rem = await this.postReceipt(tx, SYSTEM_ACTOR_ID, {
-      companyId: f.companyId, facilityId: f.id, party: 'PATIENT', patientRef: p.patient_ref, reference: p.receipt_number, receivedDate: p.received_date, currency: p.currency, amount,
-      method: p.method === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : p.method, bankMappingKey: BANK_FOR_METHOD[p.method], description: `Patient receipt ${p.receipt_number}`,
+      companyId: f.companyId, facilityId: f.id, party: 'PATIENT', patientRef: p.patient_ref, reference: p.receipt_number, receivedDate: p.received_date, currency, amount,
+      method: p.method === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : p.method, bankMappingKey: foreign ? `BANK:${currency}` : BANK_FOR_METHOD[p.method], description: `Patient receipt ${p.receipt_number}`,
       source: { system: ev.sourceSystem, entityId: ev.sourceEntityId, entityType: ev.sourceEntityType, eventId: ev.id, correlationId: ev.correlationId, version: ev.sourceVersion },
     });
     const traces: HandlerResult['traces'] = [{ targetType: 'JOURNAL', targetId: rem.journalId! }, { targetType: 'AR_REMITTANCE', targetId: rem.id }];
 
     const key = { party: 'PATIENT' as const, patientRef: p.patient_ref };
-    let open: (ArItem & { invoice: { invoiceNumber: string } })[] = await this.ar.openItemsFor(tx, f.companyId, key);
+    let open: (ArItem & { invoice: { invoiceNumber: string } })[] = (await this.ar.openItemsFor(tx, f.companyId, key)).filter((i) => i.currency === currency);
     if (p.invoice_number) open = [...open.filter((i) => i.invoice.invoiceNumber === p.invoice_number), ...open.filter((i) => i.invoice.invoiceNumber !== p.invoice_number)];
     await lockItems(tx, open.map((i) => i.id));
     const lockedById = new Map((await tx.arItem.findMany({ where: { id: { in: open.map((i) => i.id) } } })).map((i) => [i.id, i]));

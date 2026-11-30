@@ -195,8 +195,8 @@ export class CollectionsService {
         sourceEntityType: 'ar_write_off',
         sourceEntityId: id,
         lines: [
-          { accountId: acct.get('AR_ALLOWANCE')!, currency: w.item.currency, debit: s4(amt), credit: '0', facilityId: w.item.invoice.facilityId, description: w.reason, dimensions: dims },
-          { accountId: acct.get(arControlKey(w.item.debtorType))!, currency: w.item.currency, debit: '0', credit: s4(amt), facilityId: w.item.invoice.facilityId, description: w.reason, dimensions: dims },
+          { accountId: acct.get('AR_ALLOWANCE')!, currency: w.item.currency, fxRate: w.item.fxRate.toString(), debit: s4(amt), credit: '0', facilityId: w.item.invoice.facilityId, description: w.reason, dimensions: dims },
+          { accountId: acct.get(arControlKey(w.item.debtorType))!, currency: w.item.currency, fxRate: w.item.fxRate.toString(), debit: '0', credit: s4(amt), facilityId: w.item.invoice.facilityId, description: w.reason, dimensions: dims },
         ],
       });
       await bumpItem(tx, w.itemId, { amountWrittenOff: amt });

@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { d, Permission } from '@fintrack/shared';
+import { d, Permission, toBase } from '@fintrack/shared';
+import { approvedRateOn } from '../ledger/fx-rates.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { JournalsService } from '../ledger/journals.service';
 import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
 import { DomainError, NotFound, isUniqueViolation } from '../common/errors';
-import { addDays, assertApprovalLimit, bankAccountFor, iso, lastApprovedAsOf, lockBankAccount, nextDocNo, s4, SOD, statementText, sumOf } from './cash-common';
+import { addDays, assertApprovalLimit, resolveAccounts, bankAccountFor, iso, lastApprovedAsOf, lockBankAccount, nextDocNo, s4, SOD, statementText, sumOf } from './cash-common';
 import { MatchingService } from './matching.service';
 
 export interface BankEntryInput {
@@ -23,6 +24,8 @@ export interface TransferInput {
   toBankAccountId: string;
   transferDate: string;
   amount: string;
+  /** Amount credited to the receiving account in its currency; required when the two currencies differ. */
+  toAmount?: string;
   reference: string;
   description?: string;
 }
@@ -186,10 +189,13 @@ export class BankEntriesService {
       if (!to || to.companyId !== input.companyId) throw NotFound('Bank account', input.toBankAccountId);
       if (from.id === to.id) throw new DomainError('VALIDATION', 'Transfer to the same account', 422);
       if (!from.active || !to.active) throw new DomainError('INACTIVE', 'Both accounts must be active', 422);
-      if (from.currency !== to.currency) throw new DomainError('VALIDATION', `Cross-currency transfers (${from.currency} to ${to.currency}) are not supported yet`, 422);
+      const cross = from.currency !== to.currency;
+      if (cross && !input.toAmount) throw new DomainError('VALIDATION', `A ${from.currency} to ${to.currency} transfer needs the ${to.currency} amount received`, 422);
+      if (!cross && input.toAmount && !d(input.toAmount).eq(d(input.amount))) throw new DomainError('VALIDATION', 'Both accounts are in the same currency; the amount received must equal the amount sent', 422);
+      if (cross && d(input.toAmount!).lte(0)) throw new DomainError('VALIDATION', 'The amount received must be positive', 422);
       const transferNo = await nextDocNo(tx, input.companyId, 'CASH_TRANSFER', 'TRF');
       try {
-        const t = await tx.cbTransfer.create({ data: { companyId: input.companyId, transferNo, fromBankAccountId: from.id, toBankAccountId: to.id, transferDate: new Date(input.transferDate), amount: s4(d(input.amount)), reference: input.reference, description: input.description, createdBy: user.id } });
+        const t = await tx.cbTransfer.create({ data: { companyId: input.companyId, transferNo, fromBankAccountId: from.id, toBankAccountId: to.id, transferDate: new Date(input.transferDate), amount: s4(d(input.amount)), toAmount: cross ? s4(d(input.toAmount!)) : null, reference: input.reference, description: input.description, createdBy: user.id } });
         await this.audit.record(tx, { actorId: user.id, action: 'BANK_TRANSFER_DRAFTED', entityType: 'cb_transfer', entityId: t.id, companyId: t.companyId, data: { transferNo, amount: t.amount.toString(), from: from.code, to: to.code } });
         return t;
       } catch (e) {
@@ -208,10 +214,17 @@ export class BankEntriesService {
       const t = await tx.cbTransfer.findUniqueOrThrow({ where: { id } });
       if (t.status !== 'DRAFT') throw new DomainError('INVALID_STATUS', `Transfer is ${t.status}`, 409);
       if (t.createdBy === user.id) throw SOD('transfer');
-      await assertApprovalLimit(tx, user, t.companyId, 'BANK_TRANSFER', d(t.amount.toString()));
       const [from, to] = await Promise.all([tx.bankAccount.findUniqueOrThrow({ where: { id: t.fromBankAccountId } }), tx.bankAccount.findUniqueOrThrow({ where: { id: t.toBankAccountId } })]);
+      await assertApprovalLimit(tx, user, t.companyId, 'BANK_TRANSFER', d(t.amount.toString()), { currency: from.currency, date: iso(t.transferDate) });
       const amt = s4(d(t.amount.toString()));
-      const dims = { transfer: t.transferNo, bank_reference: t.reference };
+      const received = t.toAmount ? s4(d(t.toAmount.toString())) : amt;
+      const cross = from.currency !== to.currency;
+      // Cross-currency (A-FX-05): each bank moves at the register rate of the day. A journal balances in each currency,
+      // so the legs meet in FX clearing; the sending leg is valued at the deal (what was received), which keeps clearing
+      // at zero in base, and the dealing spread against the register rate is a realised difference.
+      const fxKey = cross ? await resolveAccounts(tx, t.companyId, ['FX_REALISED', 'FX_CLEARING']) : null;
+      const receivedBase = cross ? toBase(received, (await approvedRateOn(tx, t.companyId, to.currency, iso(t.transferDate))).rate) : null;
+      const dims = { transfer: t.transferNo, bank_reference: t.reference, ...(cross ? { implied_rate: d(received).div(d(amt)).toFixed(6) } : {}) };
       const { journal } = await this.journals.postSystemJournal(tx, user.id, {
         companyId: t.companyId,
         journalDate: iso(t.transferDate),
@@ -220,10 +233,18 @@ export class BankEntriesService {
         source: 'FINTRACK',
         sourceEntityType: 'cb_transfer',
         sourceEntityId: t.id,
-        lines: [
-          { accountId: to.accountId, currency: to.currency, debit: amt, credit: '0', facilityId: to.facilityId, description: `${t.transferNo} from ${from.code} ${t.reference}`, dimensions: dims },
-          { accountId: from.accountId, currency: from.currency, debit: '0', credit: amt, facilityId: from.facilityId, description: `${t.transferNo} to ${to.code} ${t.reference}`, dimensions: dims },
-        ],
+        fxDifferenceAccountId: fxKey?.get('FX_REALISED'),
+        lines: cross
+          ? [
+              { accountId: to.accountId, currency: to.currency, debit: received, credit: '0', facilityId: to.facilityId, description: `${t.transferNo} from ${from.code} ${t.reference}`, dimensions: dims },
+              { accountId: fxKey!.get('FX_CLEARING')!, currency: to.currency, debit: '0', credit: received, facilityId: to.facilityId, description: `${t.transferNo} ${to.currency} leg`, dimensions: dims },
+              { accountId: fxKey!.get('FX_CLEARING')!, currency: from.currency, debit: amt, credit: '0', fxRate: receivedBase!.div(d(amt)).toFixed(10), baseDebit: receivedBase!.toFixed(4), baseCredit: '0', facilityId: from.facilityId, description: `${t.transferNo} ${from.currency} leg`, dimensions: dims },
+              { accountId: from.accountId, currency: from.currency, debit: '0', credit: amt, facilityId: from.facilityId, description: `${t.transferNo} to ${to.code} ${t.reference}`, dimensions: dims },
+            ]
+          : [
+              { accountId: to.accountId, currency: to.currency, debit: amt, credit: '0', facilityId: to.facilityId, description: `${t.transferNo} from ${from.code} ${t.reference}`, dimensions: dims },
+              { accountId: from.accountId, currency: from.currency, debit: '0', credit: amt, facilityId: from.facilityId, description: `${t.transferNo} to ${to.code} ${t.reference}`, dimensions: dims },
+            ],
       });
       const out = await tx.cbTransfer.update({ where: { id }, data: { status: 'POSTED', journalId: journal.id, decidedBy: user.id, decidedAt: new Date() } });
       await this.audit.record(tx, { actorId: user.id, action: 'BANK_TRANSFER_POSTED', entityType: 'cb_transfer', entityId: id, companyId: t.companyId, data: { transferNo: t.transferNo, journalId: journal.id } });
@@ -249,7 +270,7 @@ export class BankEntriesService {
   async listTransfers(user: AuthUser, companyId: string) {
     assertScope(user, Permission.CASH_READ, companyId);
     const rows = await this.prisma.cbTransfer.findMany({ where: { companyId }, orderBy: { createdAt: 'desc' }, take: 300 });
-    const banks = await this.prisma.bankAccount.findMany({ where: { companyId }, select: { id: true, code: true, name: true } });
+    const banks = await this.prisma.bankAccount.findMany({ where: { companyId }, select: { id: true, code: true, name: true, currency: true } });
     const bm = new Map(banks.map((b) => [b.id, b]));
     return rows.map((r) => ({ ...r, from: bm.get(r.fromBankAccountId) ?? null, to: bm.get(r.toBankAccountId) ?? null }));
   }

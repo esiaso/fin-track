@@ -45,7 +45,7 @@ export const PAYER_FOR_TYPE: Record<string, string | undefined> = { SHA: 'SHA', 
 
 export function invoiceEvent(
   ref: Reference,
-  opts: { invoice?: string; version?: number; eventId?: string; amounts?: string[]; patientShares?: string[]; date?: string; debtorType?: string; payerCode?: string; patientRef?: string; doctorRefs?: (string | undefined)[]; serviceLines?: string[] } = {},
+  opts: { invoice?: string; version?: number; eventId?: string; amounts?: string[]; patientShares?: string[]; date?: string; debtorType?: string; payerCode?: string; patientRef?: string; doctorRefs?: (string | undefined)[]; serviceLines?: string[]; currency?: string } = {},
 ) {
   const invoice = opts.invoice ?? `INV-${randomUUID().slice(0, 8)}`;
   const amounts = opts.amounts ?? ['1500.00', '2350.50'];
@@ -63,7 +63,7 @@ export function invoiceEvent(
     payload: {
       invoice_number: invoice,
       company_code: ref.company.code,
-      currency: 'KES',
+      currency: opts.currency ?? 'KES',
       invoice_date: opts.date ?? '2026-11-15',
       debtor_type: opts.debtorType ?? 'SHA',
       debtor_ref: 'SHA-MEMBER-REDACTED',

@@ -47,7 +47,7 @@ export class CashForecastService {
       this.prisma.$queryRaw<{ billed: Prisma.Decimal; collected: Prisma.Decimal }[]>`
         SELECT COALESCE(SUM(i.amount), 0) AS billed, COALESCE(SUM(i.amount_settled), 0) AS collected
           FROM ar_items i JOIN ar_invoices inv ON inv.id = i.invoice_id
-         WHERE i.company_id = ${companyId}::uuid AND i.party = 'PATIENT' AND i.status <> 'REVERSED'
+         WHERE i.company_id = ${companyId}::uuid AND i.party = 'PATIENT' AND i.status <> 'REVERSED' AND i.currency = ${ccy}
            AND inv.invoice_date BETWEEN ${since}::date AND ${date}::date`,
       this.prisma.$queryRaw<{ id: string; party: 'PAYER' | 'PATIENT'; payer_id: string | null; due_date: Date; open: Prisma.Decimal; disputed: boolean; with_payer: boolean; ref: string }[]>`
         SELECT i.id, i.party, i.payer_id, i.due_date, inv.invoice_number AS ref,

@@ -554,6 +554,450 @@
         ]
       }
     },
+    "/api/v1/fx/rates": {
+      "get": {
+        "operationId": "FxController_listRates",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "currency",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fx"
+        ]
+      },
+      "post": {
+        "operationId": "FxController_createRate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFxRateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fx"
+        ]
+      }
+    },
+    "/api/v1/fx/rates/latest": {
+      "get": {
+        "operationId": "FxController_latest",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fx"
+        ]
+      }
+    },
+    "/api/v1/fx/rates/lookup": {
+      "get": {
+        "operationId": "FxController_lookup",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "currency",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The rate a posting in this currency on this date would use",
+        "tags": [
+          "fx"
+        ]
+      }
+    },
+    "/api/v1/fx/rates/import": {
+      "post": {
+        "operationId": "FxController_importRates",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFxRatesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fx"
+        ]
+      }
+    },
+    "/api/v1/fx/rates/approve": {
+      "post": {
+        "operationId": "FxController_approveRates",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveFxRatesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fx"
+        ]
+      }
+    },
+    "/api/v1/fx/rates/{id}/reject": {
+      "post": {
+        "operationId": "FxController_rejectRate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reject (approver) or withdraw (whoever entered it) a pending rate",
+        "tags": [
+          "fx"
+        ]
+      }
+    },
+    "/api/v1/fx/exposure": {
+      "get": {
+        "operationId": "FxController_exposure",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Foreign-currency monetary balances at a date and their unrealised difference at the closing rate",
+        "tags": [
+          "fx"
+        ]
+      }
+    },
+    "/api/v1/fx/revaluations": {
+      "get": {
+        "operationId": "FxController_listRevaluations",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fx"
+        ]
+      },
+      "post": {
+        "operationId": "FxController_prepare",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareRevaluationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fx"
+        ]
+      }
+    },
+    "/api/v1/fx/revaluations/{id}": {
+      "get": {
+        "operationId": "FxController_getRevaluation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fx"
+        ]
+      }
+    },
+    "/api/v1/fx/revaluations/{id}/approve": {
+      "post": {
+        "operationId": "FxController_approveRevaluation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fx"
+        ]
+      }
+    },
+    "/api/v1/fx/revaluations/{id}/reject": {
+      "post": {
+        "operationId": "FxController_rejectRevaluation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reject (approver) or cancel (preparer) a draft revaluation",
+        "tags": [
+          "fx"
+        ]
+      }
+    },
     "/api/v1/integration/events": {
       "post": {
         "operationId": "IntegrationController_ingest",
@@ -8689,6 +9133,98 @@
           "reason"
         ]
       },
+      "CreateFxRateDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string",
+            "example": "USD"
+          },
+          "rateDate": {
+            "type": "string",
+            "example": "2026-11-30"
+          },
+          "rate": {
+            "type": "string",
+            "example": "129.2500",
+            "description": "Base-currency units for one unit of the currency"
+          }
+        },
+        "required": [
+          "companyId",
+          "currency",
+          "rateDate",
+          "rate"
+        ]
+      },
+      "ImportFxRatesDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "csv": {
+            "type": "string",
+            "description": "CSV with a date, a currency and a rate (or mean) column, e.g. the CBK indicative rates download"
+          }
+        },
+        "required": [
+          "companyId",
+          "csv"
+        ]
+      },
+      "ApproveFxRatesDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "ids"
+        ]
+      },
+      "ReasonDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "PrepareRevaluationDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asOfDate": {
+            "type": "string",
+            "example": "2026-11-30"
+          }
+        },
+        "required": [
+          "companyId",
+          "asOfDate"
+        ]
+      },
       "PackRunDto": {
         "type": "object",
         "properties": {
@@ -8958,17 +9494,6 @@
         },
         "required": [
           "reference"
-        ]
-      },
-      "ReasonDto": {
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "reason"
         ]
       },
       "SettlementRunDto": {

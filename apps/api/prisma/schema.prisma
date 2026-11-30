@@ -613,6 +613,8 @@ model ApInvoice {
   approvedAt        DateTime?    @map("approved_at") @db.Timestamptz(6)
   postedAt          DateTime?    @map("posted_at") @db.Timestamptz(6)
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Rate to base currency at the invoice date (1 for base-currency invoices).
+  fxRate            Decimal      @default(1) @map("fx_rate") @db.Decimal(20, 10)
 
   supplier    Supplier         @relation(fields: [supplierId], references: [id])
   po          PurchaseOrder?   @relation(fields: [poId], references: [id])
@@ -840,6 +842,8 @@ model ArInvoice {
   status         DocStatus  @default(POSTED)
   journalId      String?    @unique @map("journal_id") @db.Uuid
   createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Rate to base currency at the invoice date (1 for base-currency invoices).
+  fxRate         Decimal    @default(1) @map("fx_rate") @db.Decimal(20, 10)
 
   payer       Payer?          @relation(fields: [payerId], references: [id])
   lines       ArInvoiceLine[]
@@ -897,6 +901,8 @@ model ArItem {
   controlState      ControlState @default(NONE) @map("control_state")
   dueDate           DateTime     @map("due_date") @db.Date
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Booking rate of the item (the invoice rate); settlements clear the control account at this rate.
+  fxRate            Decimal      @default(1) @map("fx_rate") @db.Decimal(20, 10)
 
   invoice         ArInvoice          @relation(fields: [invoiceId], references: [id])
   line            ArInvoiceLine      @relation(fields: [lineId], references: [id])
@@ -1020,6 +1026,8 @@ model Remittance {
   sourceEntityId  String?          @map("source_entity_id")
   createdBy       String           @map("created_by") @db.Uuid
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Rate to base currency on the receipt date (1 for base-currency receipts).
+  fxRate          Decimal          @default(1) @map("fx_rate") @db.Decimal(20, 10)
 
   lines       RemittanceLine[]
   allocations ArAllocation[]
@@ -2480,6 +2488,8 @@ model CbTransfer {
   decidedBy         String?     @map("decided_by") @db.Uuid
   decidedAt         DateTime?   @map("decided_at") @db.Timestamptz(6)
   rejectReason      String?     @map("reject_reason")
+  /// Amount credited to the receiving account, in its currency. Null = same currency, same amount.
+  toAmount          Decimal?    @map("to_amount") @db.Decimal(20, 4)
 
   @@unique([companyId, transferNo])
   @@unique([companyId, reference])
@@ -2877,4 +2887,87 @@ model DataRequest {
 
   @@index([companyId, status, dueOn])
   @@map("dp_requests")
+}
+
+// ───────────────────────────── Foreign exchange (Increment 12) ─────────────────────────────
+
+enum FxRateStatus {
+  DRAFT
+  APPROVED
+  SUPERSEDED
+  REJECTED
+}
+
+/// Daily exchange rate: base-currency units for one unit of `currency`. Maker-checker; an approved rate is never
+/// edited: a corrected rate for the same date supersedes it when approved. Postings keep the rate they used.
+model FxRate {
+  id           String       @id @default(uuid()) @db.Uuid
+  companyId    String       @map("company_id") @db.Uuid
+  currency     String       @db.Char(3)
+  rateDate     DateTime     @map("rate_date") @db.Date
+  rate         Decimal      @db.Decimal(20, 10)
+  /// MANUAL | IMPORT (e.g. the CBK daily indicative rates file)
+  source       String       @default("MANUAL")
+  status       FxRateStatus @default(DRAFT)
+  createdBy    String       @map("created_by") @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy    String?      @map("decided_by") @db.Uuid
+  decidedAt    DateTime?    @map("decided_at") @db.Timestamptz(6)
+  rejectReason String?      @map("reject_reason")
+
+  @@index([companyId, currency, rateDate])
+  @@map("fx_rates")
+}
+
+enum FxRevaluationStatus {
+  DRAFT
+  POSTED
+  REJECTED
+  CANCELLED
+}
+
+/// Period-end revaluation of foreign-currency monetary balances at the closing rate. Unrealised differences are
+/// posted at the as-of date and reversed automatically the next day. Prepared by one person, approved by another.
+model FxRevaluation {
+  id                String              @id @default(uuid()) @db.Uuid
+  companyId         String              @map("company_id") @db.Uuid
+  revaluationNo     String              @map("revaluation_no")
+  asOfDate          DateTime            @map("as_of_date") @db.Date
+  reversalDate      DateTime            @map("reversal_date") @db.Date
+  status            FxRevaluationStatus @default(DRAFT)
+  /// Net unrealised difference in base currency (positive = gain).
+  netDifference     Decimal             @map("net_difference") @db.Decimal(20, 4)
+  journalId         String?             @unique @map("journal_id") @db.Uuid
+  reversalJournalId String?             @unique @map("reversal_journal_id") @db.Uuid
+  createdBy         String              @map("created_by") @db.Uuid
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy         String?             @map("decided_by") @db.Uuid
+  decidedAt         DateTime?           @map("decided_at") @db.Timestamptz(6)
+  rejectReason      String?             @map("reject_reason")
+
+  lines FxRevaluationLine[]
+
+  @@unique([companyId, revaluationNo])
+  @@index([companyId, asOfDate])
+  @@map("fx_revaluations")
+}
+
+model FxRevaluationLine {
+  id             String  @id @default(uuid()) @db.Uuid
+  revaluationId  String  @map("revaluation_id") @db.Uuid
+  accountId      String  @map("account_id") @db.Uuid
+  currency       String  @db.Char(3)
+  /// Balance in the foreign currency (debit positive).
+  foreignBalance Decimal @map("foreign_balance") @db.Decimal(20, 4)
+  /// Base-currency balance as booked, at historical rates.
+  bookBase       Decimal @map("book_base") @db.Decimal(20, 4)
+  rate           Decimal @db.Decimal(20, 10)
+  revaluedBase   Decimal @map("revalued_base") @db.Decimal(20, 4)
+  /// revaluedBase - bookBase (positive = the balance gains base value).
+  difference     Decimal @db.Decimal(20, 4)
+
+  revaluation FxRevaluation @relation(fields: [revaluationId], references: [id], onDelete: Cascade)
+
+  @@unique([revaluationId, accountId, currency])
+  @@map("fx_revaluation_lines")
 }

@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-46 cases in 11 areas. Cases marked **control** check that something is refused.
+51 cases in 12 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -10,13 +10,13 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 | Sign in as | Role | Tests |
 |---|---|---|
-| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03 |
-| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04 |
-| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, CB-05, KP-02, RP-01, RP-02 |
+| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05 |
+| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FX-03, FX-04 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, CB-05, KP-02, RP-01, RP-02, FX-01 |
 | Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03 |
 | Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
-| Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, CB-04 |
+| Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, CB-04, FX-02 |
 | Irene Claims Officer | Claims Officer | AR-04 |
 | James Debt Manager | Debt Manager | AR-05, KP-01 |
 | Kevin Payroll Accountant | Payroll Accountant | PR-04 |
@@ -722,6 +722,99 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 * Closing as fulfilled is not possible before an export.
 * The export masks payment details; the export and the close appear in the history and the access log.
 
+## Foreign exchange
+
+### FX-01. Approve the 30 November US dollar rate
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* Only rates a second person has approved are used to convert foreign-currency documents.
+
+**Steps**
+
+1. Open General ledger → Exchange rates. Rates in use shows USD at 130.2800 dated 27 Nov 2026.
+2. Under Awaiting approval, find USD 30 Nov 2026 at 130.5500 (entered by the Treasury Officer).
+3. Sign in as the Treasury Officer and try to approve it.
+4. Sign back in as the Finance Controller, tick it and choose Approve selected.
+
+**Expected**
+
+* At step 3 the approval is refused.
+* After step 4, Rates in use shows USD 130.5500 dated 30 Nov 2026, and the rate moves to Rate history as APPROVED.
+
+### FX-02. Receive US dollars against a US dollar invoice
+
+**Tester:** Hassan AR Officer (AR Officer)
+
+*Why:* A foreign invoice is cleared at the rate it was booked at; the change in rate since then is a realised exchange gain or loss.
+
+**Steps**
+
+1. Do FX-01 first.
+2. Open Remittances → Record remittance. Payer Cigna Global Health (USD), bank reference CIGNA-SWIFT-90122, value date 30 Nov 2026, currency USD, amount 600.00.
+3. Open items lists only the USD lines of NBO-INV-24233. Add an advice line for NBO-INV-24233 of 600.00 and choose Post and match.
+4. Open the allocation journal from the remittance.
+
+**Expected**
+
+* The remittance is ALLOCATED at rate 130.55: 1020 Bank - USD Account is debited USD 600 (KES 78,330).
+* The allocation credits 1110 Debtors - Private Insurers USD 600 at the invoice rate of 4 Nov (KES 77,874), and credits 4950 Realised Exchange Gains and Losses KES 456.00.
+* Receivables overview shows USD 520.00 still open for Cigna, listed apart from the shilling totals.
+
+### FX-03. Approve the conversion of US dollars into shillings
+
+**Tester:** Brian Chief Accountant (Chief Accountant)
+
+*Why:* A conversion between own accounts moves each account at the day’s rate; the difference from the bank’s deal is a realised gain or loss.
+
+**Steps**
+
+1. Open Cash & bank → Bank entries & transfers. Transfer FXDEAL-1128 (EQ-USD → EQ-OPS, USD 1,000 → KES 130,950, 28 Nov) awaits approval.
+2. Sign in as the Treasury Officer and try to approve it.
+3. As the Chief Accountant, approve it and open its journal.
+
+**Expected**
+
+* At step 2 the approval is refused.
+* The journal debits 1000 Bank - Operating KES 130,950 and credits 1020 Bank - USD Account USD 1,000 at the 27 Nov rate (KES 130,280).
+* Both legs pass through 1990 Foreign Exchange Clearing, which nets to zero; 4950 is credited KES 670.00.
+
+### FX-04. Revalue foreign-currency balances at 30 November (control)
+
+**Tester:** Amina Accountant (Accountant), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Month-end balances in foreign currency are restated at the closing rate, and the restatement reverses on the first day of the next month.
+
+**Steps**
+
+1. Do FX-01 to FX-03 first.
+2. Open General ledger → FX revaluation, as at 30 Nov 2026.
+3. Check the exposure, then choose Prepare revaluation.
+4. Try Approve & post as yourself.
+5. Sign in as the Chief Accountant and choose Approve & post. Open both journals from the revaluation.
+
+**Expected**
+
+* Exposure at 130.5500: 1020 USD 1,300 (difference +648.00), 1110 USD 520 (+395.20), 2000 Trade Creditors USD −9,600 (−10,656.00). Net −9,612.80. 1990 Foreign Exchange Clearing is not listed.
+* At step 4 the approval is refused: the preparer cannot approve.
+* The revaluation journal is dated 30 Nov, with the net to 4960 Unrealised Exchange Gains and Losses; its reversal is dated 1 Dec 2026.
+* Exposure as at 30 Nov now shows a net difference of 0.00.
+
+### FX-05. No rate, no posting (control)
+
+**Tester:** Amina Accountant (Accountant)
+
+*Why:* A foreign-currency document is never converted at a guessed or stale rate.
+
+**Steps**
+
+1. Open New journal, date 15 Oct 2026, currency EUR.
+2. Enter 6100 Utilities debit 500 and 2300 Accrued Expenses credit 500, and save.
+
+**Expected**
+
+* The journal is refused: no approved EUR rate on or in the 7 days before 15 Oct 2026 (EUR rates start on 2 Nov).
+
 ## Access and audit
 
 ### X-01. Each role can do only its own job (control)
@@ -783,6 +876,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Doctors' fees | DR-01 to DR-04 passed; Contract models and advance limits agreed with the medical advisory committee | Finance Controller |
 | Budgets and vote heads | BG-01 to BG-03 passed; Vote-head mapping and allocation rules agreed | Finance Controller |
 | Cash and bank | CB-01 to CB-05 passed; Bank statement formats confirmed with each bank | Treasury Officer |
+| Foreign exchange | FX-01 to FX-05 passed; Source of daily rates and the maximum rate age agreed (A-FX-*); Revaluation scope agreed with the auditors | Chief Accountant / Treasury Officer |
 | Performance and reports | KP-01, KP-02, RP-01, RP-02 passed; KPI targets and weights signed off (A-KPI-*) | Finance Controller |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
 | Access, audit and go-live | X-01 to X-03 passed; All Fail results fixed and re-tested, or accepted in writing; Runbook go-live checklist complete (docs/runbook.md) | Finance Director |

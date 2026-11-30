@@ -9,3 +9,4 @@ export * from './kpi';
 export * from './forecast';
 export * from './reports';
 export * from './privacy';
+export * from './fx';

@@ -24,7 +24,8 @@ export interface BalanceResult {
 
 /**
  * Pure balancing check: a journal balances iff debits = credits for every transaction currency
- * AND in company base currency. Mirrors the DB trigger ft_guard_journals (which is the final authority).
+ * AND in company base currency. A line is single-sided in its own currency, or (an exchange difference) has no
+ * transaction-currency amount and a single-sided base amount. Mirrors the DB trigger ft_guard_journals (which is the final authority).
  */
 export function checkBalance(lines: BalanceLine[]): BalanceResult {
   const errors: string[] = [];
@@ -35,15 +36,19 @@ export function checkBalance(lines: BalanceLine[]): BalanceResult {
   lines.forEach((l, i) => {
     const dr = d(l.debit);
     const cr = d(l.credit);
-    if (dr.isNeg() || cr.isNeg()) errors.push(`Line ${i + 1}: amounts must be non-negative`);
-    if (dr.isZero() === cr.isZero()) errors.push(`Line ${i + 1}: exactly one of debit/credit must be non-zero`);
+    const bdr = d(l.baseDebit ?? l.debit);
+    const bcr = d(l.baseCredit ?? l.credit);
+    if (dr.isNeg() || cr.isNeg() || bdr.isNeg() || bcr.isNeg()) errors.push(`Line ${i + 1}: amounts must be non-negative`);
+    // An exchange-difference line carries no transaction-currency amount, only a one-sided base amount.
+    const fxDifference = dr.isZero() && cr.isZero() && bdr.isZero() !== bcr.isZero();
+    if (dr.isZero() === cr.isZero() && !fxDifference) errors.push(`Line ${i + 1}: exactly one of debit/credit must be non-zero`);
     const cur = l.currency.toUpperCase();
     const g = groups.get(cur) ?? { dr: d(0), cr: d(0) };
     g.dr = g.dr.plus(dr);
     g.cr = g.cr.plus(cr);
     groups.set(cur, g);
-    baseDr = baseDr.plus(d(l.baseDebit ?? l.debit));
-    baseCr = baseCr.plus(d(l.baseCredit ?? l.credit));
+    baseDr = baseDr.plus(bdr);
+    baseCr = baseCr.plus(bcr);
   });
   const byCurrency = [...groups.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
