@@ -7,6 +7,14 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 14: Users and roles administration.**
+
+* *Users & access*: everyone with their roles, company or facility scope, last sign-in, open sessions and SynergyOne link, with search, a filter for disabled people and an access-review CSV.
+* Adding a person gives no access. Role grants, removals and re-enabling are asked for by the System Administrator and approved by the Finance Controller on *Access approvals*; nobody can change their own access.
+* Role conflicts (for example AP Officer with Treasury Officer) are flagged with the reason, need a written justification and are checked again at approval.
+* Disabling a leaver, removing a role, ending sessions and unlinking SynergyOne take effect at once; FinTrack refuses any change that would leave nobody able to manage access.
+* Every request and decision is in the audit trail. UAT cases AC-01 to AC-03.
+
 **Increment 13: SynergyOne sign-in.**
 
 * Sign-in through SynergyOne Identity using OpenID Connect (authorization code with PKCE). FinTrack checks the provider's signed ID token and never handles passwords.

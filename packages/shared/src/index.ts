@@ -10,3 +10,4 @@ export * from './forecast';
 export * from './reports';
 export * from './privacy';
 export * from './fx';
+export * from './access';

@@ -3,7 +3,7 @@
 Everything the finance team needs to test FinTrack before go-live:
 
 * **The UAT company.** A demo hospital group with months of realistic activity in every module, built with one command.
-* **Test scripts.** 52 step-by-step cases, one tester per case: [test-scripts.md](test-scripts.md).
+* **Test scripts.** 55 step-by-step cases, one tester per case: [test-scripts.md](test-scripts.md).
 * **The workbook.** The same cases in Excel, with result, defect and sign-off sheets: [FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx).
 
 ## 1. Set up the UAT environment
@@ -44,6 +44,7 @@ The demo year is 2026, and most activity falls in October and November. Some ite
 | KPIs & reports | Approved targets for four roles, portfolios, November scorecards (reviewed and published), an appeal; two pack schedules; forecast items | Targets drafted for Q1 2027 (KP-02) |
 | Data protection | Logged statement views, a legal hold, a released hold, three data subject requests | Holds and requests (DP-01 to DP-03) |
 | Foreign exchange | Daily USD and EUR rates imported from a CBK-style file and approved; a USD bank account; a US-dollar insurer (Cigna) with one invoice paid and one open; a US-dollar supplier invoice (Siemens) | The 30 Nov USD rate (FX-01), a USD receipt (FX-02), a USD to KES conversion (FX-03), the November revaluation (FX-04) |
+| Users and access | A System Administrator; Peter Leaver with AR Officer | A new starter's AP Officer grant (AC-01) and Faith's conflicting Treasury Officer grant (AC-02) to decide; Peter to disable (AC-03) |
 
 ## 3. Running the tests
 

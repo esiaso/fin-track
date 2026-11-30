@@ -56,7 +56,7 @@ Limits are per caller per minute. A caller is the bearer token when there is one
    * FinTrack is registered with SynergyOne Identity, `GET /api/v1/auth/config` shows `enabled: true`, and a finance user can sign in and out.
    * Every FinTrack user's email matches their SynergyOne account, so the first sign-in links them (A-SSO-03).
 2. `prisma migrate deploy` has been run as the migrator role.
-3. At least two all-company `DATA_PROTECTION_OFFICER` grants exist, and maker and checker roles are held by different people.
+3. At least two all-company `DATA_PROTECTION_OFFICER` grants exist, maker and checker roles are held by different people, and at least one active person holds each of all-company System Administrator and Finance Controller (A-ACC-05). Create these first two grants in the database at go-live and record them in the go-live log; every later change goes through *Users & access*.
 4. Integration secrets have been exchanged with CliniTrack, SupplyTrack and PeopleTrack, and the integration endpoint is reachable only privately or through mTLS.
 5. The end-to-end suite has passed against the release candidate (see section 6).
 6. Monitoring and alerts from section 3 are wired up.
@@ -83,7 +83,10 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 * **Period close.** Approve the month-end closing rates, then prepare and approve the *FX revaluation* as at the last day of the month (it reverses on the first day of the next). Soft-close the period, clear the exception queues (AP matching, unapplied cash, unreconciled bank lines), check the trial balance and the sub-ledger reconciliations, then lock.
 * **Encryption key rotation (`PII_ENCRYPTION_KEY`).** Not yet automated (assumption A-OPS-02). Until it is, the key stays in KMS with access restricted to the deployment pipeline.
 * **JWT secret rotation.** `JWT_SECRET` now only signs FinTrack's own sessions. Rotating it signs everyone out; they sign in again through SynergyOne.
-* **A person leaves or loses a device.** Set the user inactive, or end their sessions (`POST /api/v1/auth/users/{id}/revoke-sessions`). Their tokens stop working within 15 seconds. Also disable them at SynergyOne.
+* **Joiners.** HR confirms the start date. The System Administrator adds the person on *Users & access* with the email of their SynergyOne account, then uses *Ask for a role* with the role, the company or facility and the HR reference. The Finance Controller approves it on *Access approvals*. The person signs in on their first day.
+* **Movers.** Ask for the new role first and, once approved, ask to remove the old one. A role pair that conflicts (A-ACC-03) is flagged to the approver; keep any overlap short and say why.
+* **A person leaves or loses a device.** On *Users & access*, choose the person and *Disable now* with the reason. Their sessions end at once and their tokens stop within 15 seconds. Also disable them at SynergyOne. For a lost device only, *End sessions* signs them out everywhere without disabling them.
+* **Access review (quarterly).** The System Administrator downloads *Access review (CSV)* on *Users & access* and sends it to each Finance Controller, who confirms every person and role for their company. Removals go through *Ask to remove*. Keep the signed file with the audit evidence.
 * **Sign-in fails for everyone.** Check `GET /api/v1/auth/config` (`enabled: false` means the provider cannot be reached or reports a different issuer), then the API log for `SSO_UNAVAILABLE`.
 * **Reports.** Scheduled packs run from the worker. A failed run shows on *Reports → Schedules* and can be re-run with *Run now*.
 

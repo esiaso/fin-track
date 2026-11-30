@@ -37,6 +37,7 @@ export const TESTERS: Tester[] = [
   { key: 'debtOfficer', name: 'Nelson Debt Officer', role: 'Debt Officer', does: 'SHA and AAR portfolio' },
   { key: 'debtOfficer2', name: 'Olive Debt Officer', role: 'Debt Officer', does: 'Corporate, government and patient portfolio' },
   { key: 'dpo', name: 'Pauline Data Protection Officer', role: 'Data Protection Officer (company)', does: 'Access log, holds, data requests' },
+  { key: 'admin', name: 'Sam System Administrator', role: 'System Administrator', does: 'Adds people and asks for role changes; disables leavers' },
   { key: 'groupDpo', name: 'Ruth Group Data Protection Officer', role: 'Data Protection Officer (group)', does: 'Retention runs and group legal holds' },
 ];
 
@@ -341,6 +342,25 @@ export const CASES: UatCase[] = [
     steps: ['Open New journal, date 15 Oct 2026, currency EUR.', 'Enter 6100 Utilities debit 500 and 2300 Accrued Expenses credit 500, and save.'],
     expected: ['The journal is refused: no approved EUR rate on or in the 7 days before 15 Oct 2026 (EUR rates start on 2 Nov).'],
   },
+  // ── Users and access ──
+  {
+    id: 'AC-01', area: 'Users and access', tester: 'controller', with: 'admin', control: true, title: 'Approve a new starter’s role',
+    why: 'Nobody gets access on one person’s say-so: one person asks, another approves.',
+    steps: ['As the System Administrator, open Users & access, find Wanjiru New AP Officer and note that she has no roles yet.', 'Sign in as the Finance Controller and open Access approvals.', 'Find "Grant AP Officer" for Wanjiru New AP Officer, read the reason and choose Approve.', 'As the System Administrator, open Users & access and choose your own name. Try Ask for a role for yourself.'],
+    expected: ['After step 3 the request moves to Decided as APPROVED and Wanjiru shows AP Officer for the UAT company.', 'At step 4 the request is refused: nobody may ask for a change to their own access.', 'The Audit trail shows ACCESS_REQUESTED and ACCESS_APPROVED with both names.'],
+  },
+  {
+    id: 'AC-02', area: 'Users and access', tester: 'controller', control: true, title: 'Conflicting roles are flagged before approval',
+    why: 'Separation of duties: the same person should not both enter and release payments.',
+    steps: ['Open Access approvals and find "Grant Treasury Officer" for Faith AP Officer.', 'Read the warning under the reason.', 'Type a note (e.g. "Use a second Treasury Officer instead") and choose Reject.'],
+    expected: ['The request shows "Conflicts with AP Officer" and why.', 'Reject is only possible with a note; the request moves to Decided as REJECTED and Faith keeps only AP Officer.'],
+  },
+  {
+    id: 'AC-03', area: 'Users and access', tester: 'admin', with: 'controller', title: 'Disable a leaver at once and review access',
+    why: 'A leaver loses access the moment they leave; getting it back needs approval.',
+    steps: ['Open Users & access and choose Peter Leaver.', 'Enter a reason (e.g. "Left the organisation on 30 Nov") and choose Disable now.', 'Choose Ask to enable with a reason, then as the Finance Controller reject it with a note on Access approvals.', 'Back on Users & access, choose Access review (CSV) and open the file.'],
+    expected: ['Peter shows as Disabled straight away and any open sessions are ended.', 'Enabling waits for the Finance Controller; after the rejection Peter stays disabled.', 'The CSV lists every person with their roles, scope, last sign-in and status, ready for the periodic access review.'],
+  },
   // ── Cross-cutting ──
   {
     id: 'X-01', area: 'Access and audit', tester: 'apOfficer', control: true, title: 'Each role can do only its own job',
@@ -379,5 +399,6 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Foreign exchange', checks: ['FX-01 to FX-05 passed', 'Source of daily rates and the maximum rate age agreed (A-FX-*)', 'Revaluation scope agreed with the auditors'], signer: 'Chief Accountant / Treasury Officer' },
   { area: 'Performance and reports', checks: ['KP-01, KP-02, RP-01, RP-02 passed', 'KPI targets and weights signed off (A-KPI-*)'], signer: 'Finance Controller' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
+  { area: 'Users and access', checks: ['AC-01 to AC-03 passed', 'Role conflicts list and who approves access agreed (A-ACC-*)', 'Joiner, mover and leaver procedure agreed with HR (docs/runbook.md)'], signer: 'Finance Controller' },
   { area: 'Access, audit and go-live', checks: ['X-01 to X-04 passed', 'SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03)', 'All Fail results fixed and re-tested, or accepted in writing', 'Runbook go-live checklist complete (docs/runbook.md)'], signer: 'Finance Director' },
 ];

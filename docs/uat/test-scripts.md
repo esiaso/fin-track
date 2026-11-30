@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-52 cases in 12 areas. Cases marked **control** check that something is refused.
+55 cases in 13 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -12,7 +12,7 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 |---|---|---|
 | Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05 |
 | Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FX-03, FX-04 |
-| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, CB-05, KP-02, RP-01, RP-02, FX-01, X-04 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, CB-05, KP-02, RP-01, RP-02, FX-01, AC-01, AC-02, AC-03, X-04 |
 | Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03, X-04 |
 | Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
@@ -25,6 +25,7 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 | Nelson Debt Officer | Debt Officer | KP-01 |
 | Olive Debt Officer | Debt Officer | AR-06 |
 | Pauline Data Protection Officer | Data Protection Officer (company) | DP-01, DP-02, DP-03 |
+| Sam System Administrator | System Administrator | AC-01, AC-03 |
 | Ruth Group Data Protection Officer | Data Protection Officer (group) | DP-02 |
 
 ## General ledger
@@ -815,6 +816,63 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 * The journal is refused: no approved EUR rate on or in the 7 days before 15 Oct 2026 (EUR rates start on 2 Nov).
 
+## Users and access
+
+### AC-01. Approve a new starter’s role (control)
+
+**Tester:** Carol Finance Controller (Finance Controller), with Sam System Administrator (System Administrator)
+
+*Why:* Nobody gets access on one person’s say-so: one person asks, another approves.
+
+**Steps**
+
+1. As the System Administrator, open Users & access, find Wanjiru New AP Officer and note that she has no roles yet.
+2. Sign in as the Finance Controller and open Access approvals.
+3. Find "Grant AP Officer" for Wanjiru New AP Officer, read the reason and choose Approve.
+4. As the System Administrator, open Users & access and choose your own name. Try Ask for a role for yourself.
+
+**Expected**
+
+* After step 3 the request moves to Decided as APPROVED and Wanjiru shows AP Officer for the UAT company.
+* At step 4 the request is refused: nobody may ask for a change to their own access.
+* The Audit trail shows ACCESS_REQUESTED and ACCESS_APPROVED with both names.
+
+### AC-02. Conflicting roles are flagged before approval (control)
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* Separation of duties: the same person should not both enter and release payments.
+
+**Steps**
+
+1. Open Access approvals and find "Grant Treasury Officer" for Faith AP Officer.
+2. Read the warning under the reason.
+3. Type a note (e.g. "Use a second Treasury Officer instead") and choose Reject.
+
+**Expected**
+
+* The request shows "Conflicts with AP Officer" and why.
+* Reject is only possible with a note; the request moves to Decided as REJECTED and Faith keeps only AP Officer.
+
+### AC-03. Disable a leaver at once and review access
+
+**Tester:** Sam System Administrator (System Administrator), with Carol Finance Controller (Finance Controller)
+
+*Why:* A leaver loses access the moment they leave; getting it back needs approval.
+
+**Steps**
+
+1. Open Users & access and choose Peter Leaver.
+2. Enter a reason (e.g. "Left the organisation on 30 Nov") and choose Disable now.
+3. Choose Ask to enable with a reason, then as the Finance Controller reject it with a note on Access approvals.
+4. Back on Users & access, choose Access review (CSV) and open the file.
+
+**Expected**
+
+* Peter shows as Disabled straight away and any open sessions are ended.
+* Enabling waits for the Finance Controller; after the rejection Peter stays disabled.
+* The CSV lists every person with their roles, scope, last sign-in and status, ready for the periodic access review.
+
 ## Access and audit
 
 ### X-01. Each role can do only its own job (control)
@@ -900,4 +958,5 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Foreign exchange | FX-01 to FX-05 passed; Source of daily rates and the maximum rate age agreed (A-FX-*); Revaluation scope agreed with the auditors | Chief Accountant / Treasury Officer |
 | Performance and reports | KP-01, KP-02, RP-01, RP-02 passed; KPI targets and weights signed off (A-KPI-*) | Finance Controller |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
+| Users and access | AC-01 to AC-03 passed; Role conflicts list and who approves access agreed (A-ACC-*); Joiner, mover and leaver procedure agreed with HR (docs/runbook.md) | Finance Controller |
 | Access, audit and go-live | X-01 to X-04 passed; SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03); All Fail results fixed and re-tested, or accepted in writing; Runbook go-live checklist complete (docs/runbook.md) | Finance Director |

@@ -185,6 +185,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     debtOfficer: await mk('debt.officer@demo.fintrack.local', 'Nelson Debt Officer', 'DEBT_OFFICER'),
     debtOfficer2: await mk('collections@demo.fintrack.local', 'Olive Debt Officer', 'DEBT_OFFICER'),
     dpo: await mk('dpo@demo.fintrack.local', 'Pauline Data Protection Officer', 'DATA_PROTECTION_OFFICER'),
+    admin: await mk('admin@demo.fintrack.local', 'Sam System Administrator', 'SYSTEM_ADMIN'),
   };
 
   return { company, facilities: { nbo, ksm }, accounts, payers, creditors, periods, users };

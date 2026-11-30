@@ -37,6 +37,17 @@ Items marked *(Inc N)* apply to a later increment but are listed now so policy c
 | A-SSO-05 | **Tokens that did not come through sign-in** (seeded development and UAT tokens) are refused in production once `OIDC_ISSUER` is set, and accepted elsewhere. `AUTH_DIRECT_TOKENS` overrides this. | Implemented | |
 | A-SSO-06 | Every sign-in, refused sign-in (with the reason), sign-out and session revocation is in the audit trail. Sign-in attempts share the tighter rate limit of exports and downloads. | Implemented | |
 
+## Users and access (Increment 14)
+
+| ID | Assumption | Default | Sign-off |
+|---|---|---|---|
+| A-ACC-01 | **Maker-checker for access.** Adding a person gives no access. Granting or removing a role, and enabling a disabled person, is asked for by someone with *user:manage* (System Administrator) and approved or rejected by someone else with *user:approve* (Finance Controller). Nobody may ask for, approve or reject a change to their own access; the database enforces this too. | Implemented | |
+| A-ACC-02 | **Scope.** A request needs *user:manage* over the company it is for, and the approver needs *user:approve* over the same company. A grant over every company can only be asked for and approved by people whose own grants cover every company. | Implemented | |
+| A-ACC-03 | **Role conflicts (separation of duties).** These pairs are flagged when they would apply to the same company: Accountant + Chief Accountant, AP Officer + Treasury Officer, AP Officer + Chief Accountant, Payroll Accountant + Treasury Officer, AR Officer + Debt Manager, Accountant + Treasury Officer, Internal Auditor + any role that changes the books, and System Administrator + any other role. A conflicting request needs a reason of at least 20 characters and is shown to the approver with the conflict; it is checked again at approval. **Confirm the list with the Finance Controller and internal audit.** | Implemented, list to confirm | |
+| A-ACC-04 | **Disable is immediate.** Disabling a person needs a reason, ends their sessions at once and cancels any grant waiting for them. Enabling them again goes through approval. | Implemented | |
+| A-ACC-05 | **Someone can always manage access.** A change that would leave no active person with all-company *user:manage* or all-company *user:approve* is refused (`LAST_ADMINISTRATOR`). | Implemented | |
+| A-ACC-06 | **When changes apply.** An approved grant applies at the person's next sign-in. An approved removal ends their sessions at once, so the role stops working within `AUTH_CHECK_CACHE_MS`. Every request, decision, disable and unlink is in the audit trail. | Implemented | |
+
 ## Periods
 
 | ID | Assumption | Default | Sign-off |
