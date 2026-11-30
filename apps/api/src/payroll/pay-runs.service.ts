@@ -11,6 +11,7 @@ import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
 import { PayrollBatchesService } from './batches.service';
 import { PAYROLL_NET, POSTED_STATES, assertApprovalLimit, bankKeyFor, dec, iso, lineOpen, lineStatus, lockRows, nextDocNo, refreshBatchStatus, resolveAccounts, s4, sumDec } from './payroll-common';
+import { logAccess } from '../privacy/access-log';
 
 export interface PayRunInput {
   companyId: string;
@@ -150,6 +151,7 @@ export class PayRunsService {
     });
     // Log that destinations were disclosed, and to whom; never the values themselves.
     await this.audit.record(tx, { actorId: user.id, action, entityType: 'pr_pay_run', entityId: runId, companyId: run.companyId, data: { piiAccess: 'payee_accounts', records: out.length } });
+    await logAccess(tx, user, { companyId: run.companyId, action: 'DECRYPT', subjectType: 'EMPLOYEE', resource: `payroll.pay_run:${runId}`, recordCount: out.length, purpose: action === 'PAYROLL_RUN_RELEASED' ? 'Pay run release' : 'Payment file reissue' });
     return out;
   }
 

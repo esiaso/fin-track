@@ -105,7 +105,7 @@ export default function Reports() {
                     <TD>{kb(r.sizeBytes)}</TD>
                     <TD>{r.requestedByName ?? '—'}<div className="text-xs">{new Date(r.createdAt).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' })}</div></TD>
                     <TD className="font-mono text-xs">{r.sha256 ? r.sha256.slice(0, 12) + '…' : '—'}</TD>
-                    <TD className="text-right">{r.status === 'DONE' && <Button size="sm" variant="outline" onClick={() => dl(r)}><Download size={15} />Download</Button>}</TD>
+                    <TD className="text-right">{r.purgedAt ? <span className="text-xs">File removed (retention)</span> : r.status === 'DONE' && <Button size="sm" variant="outline" onClick={() => dl(r)}><Download size={15} />Download</Button>}</TD>
                   </TR>
                 ))}
                 {!runs.isLoading && !runs.data?.length && <EmptyRow cols={8}>No packs yet.</EmptyRow>}

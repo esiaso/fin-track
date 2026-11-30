@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { Conflict, DomainError, NotFound } from '../common/errors';
 import { canonicalJson, sha256 } from '../common/hash';
+import { maskPayload, openPayload, sealPayload } from '../common/pii';
 import { AuthUser } from '../auth/auth.types';
 import { secretFor, verifySignature } from './signature';
 import { EVENT_HANDLERS, EventHandler, NonRetryableError } from './handlers/handler';
@@ -70,7 +71,7 @@ export class InboxService {
       occurredAt: new Date(env.occurred_at),
       facilityExtId: env.facility_id,
       correlationId: env.correlation_id,
-      payload: env.payload as Prisma.InputJsonValue,
+      payload: sealPayload(env.payload) as Prisma.InputJsonValue,
       payloadHash,
       signatureVerified: true,
     };
@@ -80,7 +81,7 @@ export class InboxService {
       INSERT INTO inbox_events (id, source_system, event_id, event_type, source_entity_type, source_entity_id, source_version,
                                 occurred_at, facility_ext_id, correlation_id, payload, payload_hash, signature_verified, status, attempts, received_at)
       VALUES (gen_random_uuid(), ${data.sourceSystem}, ${data.eventId}, ${data.eventType}, ${data.sourceEntityType}, ${data.sourceEntityId},
-              ${data.sourceVersion}, ${data.occurredAt}, ${data.facilityExtId}, ${data.correlationId}, ${JSON.stringify(env.payload)}::jsonb,
+              ${data.sourceVersion}, ${data.occurredAt}, ${data.facilityExtId}, ${data.correlationId}, ${JSON.stringify(sealPayload(env.payload))}::jsonb,
               ${payloadHash}, true, 'RECEIVED', 0, now())
       ON CONFLICT (source_system, event_id) DO NOTHING
       RETURNING id`;
@@ -108,7 +109,8 @@ export class InboxService {
              WHERE id = ${inboxId}::uuid AND status IN ('RECEIVED','FAILED')
              FOR UPDATE SKIP LOCKED`;
           if (!claimed.length) return 'SKIPPED' as const;
-          const ev = await tx.inboxEvent.findUniqueOrThrow({ where: { id: inboxId } });
+          const stored = await tx.inboxEvent.findUniqueOrThrow({ where: { id: inboxId } });
+          const ev = { ...stored, payload: openPayload(stored.payload) };
 
           // Serialise all events for the same upstream entity (prevents concurrent v1/v2 races).
           const entityKey = `${ev.sourceSystem}|${ev.sourceEntityType}|${ev.sourceEntityId}`;
@@ -195,12 +197,13 @@ export class InboxService {
     });
   }
 
-  list(q: { status?: InboxStatus; sourceSystem?: string; take?: number }): Promise<InboxEvent[]> {
-    return this.prisma.inboxEvent.findMany({
+  async list(q: { status?: InboxStatus; sourceSystem?: string; take?: number }): Promise<InboxEvent[]> {
+    const rows = await this.prisma.inboxEvent.findMany({
       where: { status: q.status, sourceSystem: q.sourceSystem },
       orderBy: { receivedAt: 'desc' },
       take: Math.min(q.take ?? 50, 200),
     });
+    return rows.map(masked);
   }
 
   /** Upstream -> downstream: everything produced by an inbox event; downstream -> upstream: source of a journal. */
@@ -208,9 +211,12 @@ export class InboxService {
     if (q.inboxId) {
       const ev = await this.prisma.inboxEvent.findUnique({ where: { id: q.inboxId }, include: { traces: true } });
       if (!ev) throw NotFound('Inbox event', q.inboxId);
-      return ev;
+      return masked(ev);
     }
     const traces = await this.prisma.postingTrace.findMany({ where: { targetType: 'JOURNAL', targetId: q.journalId }, include: { inboxEvent: true } });
-    return traces.map((t) => t.inboxEvent);
+    return traces.map((t) => masked(t.inboxEvent));
   }
 }
+
+/** Payee numbers never leave the API in clear, even to integration admins. */
+const masked = <T extends { payload: Prisma.JsonValue }>(e: T): T => ({ ...e, payload: maskPayload(e.payload) as Prisma.JsonValue });

@@ -399,3 +399,52 @@ erDiagram
     bool active
   }
 ```
+
+## Data protection (Increment 9)
+
+```mermaid
+erDiagram
+  dp_retention_policies ||--o{ dp_retention_runs : "applied by"
+  dp_legal_holds }o--o| companies : "optional scope"
+  access_log }o--|| users : "actor"
+  dp_requests }o--|| companies : ""
+  inbox_events {
+    jsonb payload "payee numbers sealed (pii:v1...)"
+    timestamptz redacted_at "personal fields removed"
+  }
+  report_runs {
+    timestamptz purged_at "file removed, sha256 kept"
+  }
+  dp_retention_policies {
+    string record_class PK "INBOX_PERSONAL_FIELDS REPORT_FILES ACCESS_LOG FINANCIAL_RECORDS"
+    int retain_days "class minimum enforced"
+    bool active
+  }
+  dp_legal_holds {
+    string record_class "null = all"
+    uuid company_id "null = all"
+    uuid placed_by
+    uuid released_by "must differ from placed_by"
+  }
+  dp_retention_runs {
+    bool dry_run
+    jsonb results "per class: eligible, affected, held"
+  }
+  access_log {
+    bigint seq PK
+    timestamptz occurred_at "set by the database"
+    enum action "VIEW EXPORT DECRYPT"
+    enum subject_type "PATIENT EMPLOYEE DOCTOR"
+    string subject_ref
+    string resource
+    int record_count
+  }
+  dp_requests {
+    enum kind "ACCESS RECTIFICATION ERASURE OBJECTION"
+    date received_on
+    date due_on
+    enum status "OPEN FULFILLED REJECTED"
+    string response_note "required to close"
+    timestamptz exported_at
+  }
+```

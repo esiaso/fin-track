@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, BookOpenText, FileWarning, Wallet, Clock3, FilePlus2, Scale, CalendarClock, Inbox, ShieldCheck, Settings,
-  Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, FileSpreadsheet, ArrowLeftRight, BadgeCheck, Repeat, Undo2, Building, TrendingUp, SlidersHorizontal, Gavel, Briefcase, FileBarChart, Filter, AlarmClock, type LucideIcon,
+  Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, FileSpreadsheet, ArrowLeftRight, BadgeCheck, Repeat, Undo2, Building, TrendingUp, SlidersHorizontal, Gavel, Briefcase, FileBarChart, Filter, AlarmClock, Lock, Eye, UserSearch, type LucideIcon,
 } from 'lucide-react';
 
 export interface NavItem { title: string; href: string; icon: LucideIcon; soon?: boolean }
@@ -96,6 +96,14 @@ export const NAV: NavGroup[] = [
       { title: 'Reports & packs', href: '/reports', icon: FileBarChart },
       { title: 'Claim-to-cash', href: '/reports/claim-to-cash', icon: Filter },
       { title: 'Scheduled packs', href: '/reports/schedules', icon: AlarmClock },
+    ],
+  },
+  {
+    label: 'Data protection',
+    items: [
+      { title: 'Retention & holds', href: '/privacy', icon: Lock },
+      { title: 'Access log', href: '/privacy/access-log', icon: Eye },
+      { title: 'Data requests', href: '/privacy/requests', icon: UserSearch },
     ],
   },
   {

@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
+import { mapPii, PII_SEALED_KEYS, SEALED_PREFIX } from '@fintrack/shared';
 
 /**
  * Column-level encryption for payroll PII (payee bank accounts / M-PESA numbers), AES-256-GCM.
@@ -43,3 +44,16 @@ export function decryptPii(cipher: string): string {
 
 export const last4 = (s: string) => s.replace(/\s+/g, '').slice(-4);
 export const mask = (l4: string) => `••••${l4}`;
+
+/** Encrypts personal values inside an integration payload before it is stored (`pii:` + ciphertext). */
+export function sealPayload<T>(payload: T): T {
+  return mapPii(payload, PII_SEALED_KEYS, (v) => (v.startsWith(SEALED_PREFIX) ? v : SEALED_PREFIX + encryptPii(v))) as T;
+}
+/** Decrypts sealed values so a handler sees the payload as the source sent it. */
+export function openPayload<T>(payload: T): T {
+  return mapPii(payload, PII_SEALED_KEYS, (v) => (v.startsWith(SEALED_PREFIX) ? decryptPii(v.slice(SEALED_PREFIX.length)) : v)) as T;
+}
+/** For display: sealed values become "[encrypted]"; clear values (legacy rows) are masked to their last four characters. */
+export function maskPayload<T>(payload: T): T {
+  return mapPii(payload, PII_SEALED_KEYS, (v) => (v.startsWith(SEALED_PREFIX) ? '[encrypted]' : mask(last4(v)))) as T;
+}
