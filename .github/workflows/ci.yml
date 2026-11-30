@@ -67,7 +67,7 @@ jobs:
       - run: pnpm --filter @fintrack/shared build
       - run: pnpm --filter @fintrack/api build
       - run: pnpm --filter @fintrack/api exec prisma migrate deploy
-      - run: pnpm --filter @fintrack/api seed
+      - run: pnpm --filter @fintrack/api prisma:seed
       - run: pnpm --filter @fintrack/web build
       - name: Start API, worker and web app
         run: |
