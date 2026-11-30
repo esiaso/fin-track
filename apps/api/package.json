@@ -15,7 +15,10 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "prisma:seed": "ts-node prisma/seed.ts",
-    "openapi": "ts-node scripts/export-openapi.ts"
+    "openapi": "ts-node scripts/export-openapi.ts",
+    "uat:build": "ts-node --transpile-only scripts/uat/build-uat-company.ts",
+    "uat:docs": "ts-node --transpile-only scripts/uat/publish.ts",
+    "load:settlement": "ts-node --transpile-only scripts/load/concurrent-settlement.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

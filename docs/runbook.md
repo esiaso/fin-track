@@ -82,17 +82,32 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 
 ## 6. End-to-end tests
 
-The browser suite (`apps/web/e2e`, Playwright) signs in as seeded users and checks:
+The browser suite (`apps/web/e2e`, Playwright) runs against the UAT company ([uat/README.md](uat/README.md)), signs in as its users and checks:
 
 * Every page in the sidebar, as the finance controller: it loads with no error notice, no failed API call, no console error (CSP violations included) and no request to another host.
 * Every page as an auditor, an AP officer, a data protection officer and an accountant: no server errors, crashes or outside requests. "Not permitted" is expected on pages outside a role.
 * A manual journal from draft to posted. The maker cannot approve their own journal; a second person approves and posts.
+* A supplier payment run: the AP officer prepares it and cannot approve it; the chief accountant approves; treasury releases it and records the payment.
+* An unmatched corporate remittance applied to invoice lines: applying more than was received is refused, and the rest stays unapplied.
 * Signed-out visitors are sent to sign-in, and pages carry the security headers.
 
-CI runs the suite on every pull request against a freshly migrated and seeded database. To run it locally, with the API, worker and web app running (`next start`, so the production CSP applies):
+CI runs the suite on every pull request, on a freshly migrated database with the UAT company built. To run it locally, use a fresh database with the API, worker and web app running against it (`next start`, so the production CSP applies):
 
 ```bash
+pnpm --filter @fintrack/api uat:build
 pnpm --filter @fintrack/web exec playwright test
 ```
+
+The payment-run and remittance tests act on UAT documents. Re-running them needs a rebuilt UAT company.
+
+### Concurrent settlement load test
+
+`pnpm --filter @fintrack/api load:settlement` (CI runs it after the browser tests) uses the tokens from the UAT build:
+
+* 25 people schedule the same supplier invoice in full at the same moment.
+* 25 allocations of the same unapplied cash go to the same open item.
+* Several users hammer the busiest screens' reads.
+
+Exactly one payment and one allocation may succeed, and there may be no server errors. The read p95 must stay under `LOAD_P95_MS` (default 1500 ms); `LOAD_CONCURRENCY` sets the race size. The test changes data, so never run it on the environment the finance team is testing.
 
 The tests sign in with tokens from `apps/api/scripts/dev-tokens.ts`, which refuses to run in production. Point the suite at another environment with `E2E_BASE_URL` and `NEXT_PUBLIC_API_URL`.

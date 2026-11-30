@@ -33,4 +33,6 @@ Each acceptance test named in the FinTrack specification, and the automated test
 | PDF/Excel export and scheduled packs | `kpis-reports.int.spec.ts`: *packs render PDF and Excel …*; *schedules run once per slot …* |
 | Data protection: encryption, access logging, retention, requests | `privacy.int.spec.ts`; `pii.spec.ts`; `privacy.spec.ts` |
 | Go-live hardening: security headers, rate limits, token checks, production config check | `hardening.int.spec.ts`; `security.spec.ts` |
-| Every screen works for every role, with no outside requests; maker-checker through the UI | Browser end-to-end: `apps/web/e2e/pages.spec.ts`, `journal.spec.ts` (CI job `e2e`) |
+| Every screen works for every role, with no outside requests; maker-checker through the UI | Browser end-to-end on the UAT company: `apps/web/e2e/pages.spec.ts`, `journal.spec.ts`, `ap-payment.spec.ts`, `ar-remittance.spec.ts` (CI job `e2e`) |
+| Concurrent settlement under load | `apps/api/scripts/load/concurrent-settlement.ts` (CI job `e2e`): 25 simultaneous payments of one invoice and 25 allocations of the same cash, exactly one wins |
+| User acceptance by the finance team | [uat/](uat/README.md): UAT company, 46 test scripts, workbook and sign-off |

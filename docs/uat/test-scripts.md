@@ -1,0 +1,788 @@
+# UAT test scripts
+
+Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
+
+46 cases in 11 areas. Cases marked **control** check that something is refused.
+
+Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
+
+## Testers
+
+| Sign in as | Role | Tests |
+|---|---|---|
+| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03 |
+| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, CB-05, KP-02, RP-01, RP-02 |
+| Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03 |
+| Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, X-01 |
+| George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
+| Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, CB-04 |
+| Irene Claims Officer | Claims Officer | AR-04 |
+| James Debt Manager | Debt Manager | AR-05, KP-01 |
+| Kevin Payroll Accountant | Payroll Accountant | PR-04 |
+| Lucy Doctor Fees Accountant | Accountant (doctors’ fees) | DR-01, DR-02, DR-03 |
+| Mary Claims Manager | Claims Manager | KP-02 |
+| Nelson Debt Officer | Debt Officer | KP-01 |
+| Olive Debt Officer | Debt Officer | AR-06 |
+| Pauline Data Protection Officer | Data Protection Officer (company) | DP-01, DP-02, DP-03 |
+| Ruth Group Data Protection Officer | Data Protection Officer (group) | DP-02 |
+
+## General ledger
+
+### GL-01. Post a manual journal with maker-checker
+
+**Tester:** Amina Accountant (Accountant), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Manual journals need a second person, and only balanced journals reach the ledger.
+
+**Steps**
+
+1. Open General ledger → New journal.
+2. Enter date 15 Nov 2026 and a description. Add two lines on non-control accounts (e.g. 6100 Utilities debit 10,000; 2300 Accrued Expenses credit 10,000).
+3. Change the credit to 9,000 and try to save.
+4. Put the credit back to 10,000 and choose Save draft, then Validate.
+5. Try Approve as yourself.
+6. Sign in as the Chief Accountant, open the journal from Journals, Approve, then Post to ledger.
+
+**Expected**
+
+* At step 3 the form shows "Difference 1000.00" and will not save.
+* At step 5 the approval is refused: the maker cannot approve their own journal.
+* After step 6 the journal is POSTED with a journal number, and appears in the Trial balance.
+
+### GL-02. Manual journals cannot touch control accounts (control)
+
+**Tester:** Amina Accountant (Accountant)
+
+*Why:* Bank, debtors, creditors and payroll control accounts are only changed by their sub-ledgers.
+
+**Steps**
+
+1. Open New journal.
+2. Look for 1000 Bank, 1100 Debtors - SHA or 2000 Trade Creditors in the account list.
+
+**Expected**
+
+* Control accounts are not offered for manual journals. (Through the API the posting is refused with CONTROL_ACCOUNT.)
+
+### GL-03. Approve the pending prepayment reclass
+
+**Tester:** Brian Chief Accountant (Chief Accountant)
+
+*Why:* Work waiting for a checker is visible and can be completed.
+
+**Steps**
+
+1. Open Journals and find "Reclass prepaid insurance" (status VALIDATED).
+2. Approve, then Post to ledger.
+
+**Expected**
+
+* The journal is POSTED. Prepayments (1500) falls by 41,666.67 in the Trial balance.
+
+### GL-04. Correct a posted journal by reversal only
+
+**Tester:** Brian Chief Accountant (Chief Accountant)
+
+*Why:* Posted history is never edited.
+
+**Steps**
+
+1. Open a POSTED journal (e.g. "Accrue October water bill").
+2. Look for a way to edit amounts.
+3. Enter a reason and choose Reverse journal.
+
+**Expected**
+
+* Posted lines cannot be edited.
+* A reversing journal is posted and linked; the original shows REVERSED. Both stay in the audit trail.
+
+### GL-05. Trial balance balances for the company
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* Debits equal credits after everything the build posted.
+
+**Steps**
+
+1. Open Trial balance for 30 Nov 2026.
+
+**Expected**
+
+* Total debits equal total credits. Control accounts (debtors, creditors, payroll, doctors) show balances.
+
+### GL-06. Soft-close a period and block back-dated postings (control)
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* Closed periods protect reported numbers.
+
+**Steps**
+
+1. Open Periods and soft-close 2026-09.
+2. As the Accountant, try to save and validate a journal dated 15 Sep 2026; as the Chief Accountant try to post it.
+3. Re-open 2026-09 if your process allows, or leave it closed.
+
+**Expected**
+
+* Posting into 2026-09 is refused while it is closed.
+
+## Accounts payable
+
+### AP-01. Review the 3-way match price exception
+
+**Tester:** Faith AP Officer (AP Officer)
+
+*Why:* Invoices outside tolerance never post on their own.
+
+**Steps**
+
+1. Open Accounts payable → Match exceptions.
+2. Open invoice AFD-1177 from Afya Diagnostics.
+
+**Expected**
+
+* AFD-1177 is held because its price (2,650) is 6% above the PO price (2,500). It has not posted to the ledger.
+* The Chief Accountant can Override (with a reason) or the invoice can be put on Hold or Disputed.
+
+### AP-02. A resent duplicate invoice is not recorded twice (control)
+
+**Tester:** Faith AP Officer (AP Officer)
+
+*Why:* Duplicate supplier invoices must never be paid twice.
+
+**Steps**
+
+1. Open Integration and filter on dead-lettered events.
+2. Find the SupplyTrack invoice " kms 8902 " (the same invoice as KMS-8902 with different formatting).
+3. Open Supplier invoices and search 8902.
+
+**Expected**
+
+* The resent invoice is dead-lettered as DUPLICATE_INVOICE, naming KMS-8902.
+* Only one KMS-8902 exists in Supplier invoices.
+
+### AP-03. Pay a supplier through a payment run
+
+**Tester:** Faith AP Officer (AP Officer), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Payments need preparer, approver and releaser, and settle invoices partially or fully.
+
+**Steps**
+
+1. Open Payment runs → New, pick KMS-8902 (34,800 due) and Create run.
+2. As the Chief Accountant, open the run and Approve.
+3. As the Treasury Officer, Release to bank, then record one item as paid with a bank reference.
+
+**Expected**
+
+* The AP Officer cannot approve their own run.
+* Paid items reduce the supplier balance; withholding tax is posted separately to 2120.
+* A part-paid invoice stays open for the remainder.
+
+### AP-04. Record a rejected bank payment
+
+**Tester:** George Treasury Officer (Treasury Officer)
+
+*Why:* A failed payment must not reduce what we owe.
+
+**Steps**
+
+1. Open the payment run PR-000001 (one item still awaiting the bank).
+2. Record the remaining item as rejected, with a reason.
+
+**Expected**
+
+* Nothing is posted for the rejected item; the invoice is payable again.
+
+### AP-05. Supplier ageing ties to the ledger
+
+**Tester:** Dan Internal Auditor (Internal Auditor)
+
+*Why:* The sub-ledger agrees with the AP control account.
+
+**Steps**
+
+1. Open Supplier ageing as at 30 Nov 2026.
+2. Compare the total with account 2000 Trade Creditors in the Trial balance.
+
+**Expected**
+
+* The ageing total equals the 2000 balance (the reconciliation check shows no difference).
+
+## Receivables & claims
+
+### AR-01. Payer and patient shares are tracked separately, revenue once
+
+**Tester:** Hassan AR Officer (AR Officer)
+
+*Why:* Co-pays must not double-count revenue.
+
+**Steps**
+
+1. Open Debtor invoices and open NBO-INV-24110 (AAR, patient PT-7Q2K91).
+
+**Expected**
+
+* Each line shows an AAR item and a patient item (10% co-pay). Revenue is the line total, posted once.
+
+### AR-02. Match a remittance to invoice lines and keep the rest unapplied
+
+**Tester:** Hassan AR Officer (AR Officer)
+
+*Why:* Remittance advice is matched line by line; unknown items never disappear.
+
+**Steps**
+
+1. Open Remittances and open SHA-EFT-261120-01.
+2. Look at how 14,000 was applied.
+
+**Expected**
+
+* 13,550 is applied to claim SHA-CLM-0901 on NBO-INV-24001 (the 1,000 tariff rejection is not paid).
+* 450 for NBO-INV-23950 (unknown to FinTrack) stays unapplied, visible and refundable.
+
+### AR-03. Apply an unmatched corporate payment (control)
+
+**Tester:** Hassan AR Officer (AR Officer)
+
+*Why:* Cash received without advice can be applied later.
+
+**Steps**
+
+1. Open remittance KPC-EFT-118230 (10,000, not matched).
+2. Allocate it to NBO-INV-24150 lines.
+3. Try to allocate more than 10,000 in total.
+
+**Expected**
+
+* Allocations reduce the KPC debtor balance.
+* Allocating more than the remittance or more than an item’s balance is refused.
+
+### AR-04. Claim status is separate from settlement
+
+**Tester:** Irene Claims Officer (Claims Officer)
+
+*Why:* A payer’s decision and the cash are different facts.
+
+**Steps**
+
+1. Open Claims.
+2. Compare SHA-CLM-0901 (adjudicated, paid), SHA-CLM-0944 (queried) and SHA-CLM-1012 (submitted).
+
+**Expected**
+
+* Each claim shows its payer status (approved / queried / submitted) and, separately, how much has been settled.
+
+### AR-05. Write off a patient balance with approval
+
+**Tester:** James Debt Manager (Debt Manager), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Write-offs need a reason and a second person.
+
+**Steps**
+
+1. Open Write-offs & provisions and find the 4,200 write-off for NBO-INV-24072.
+2. As the Chief Accountant, choose Approve & post.
+
+**Expected**
+
+* The Debt Manager could not approve their own request.
+* After approval the patient balance is zero and 6500 Bad and Doubtful Debts is charged.
+
+### AR-06. Record collections follow-up
+
+**Tester:** Olive Debt Officer (Debt Officer)
+
+*Why:* Promises and contacts drive the collections worklist and KPIs.
+
+**Steps**
+
+1. Open Collections.
+2. For Ministry of Health, Save contact (call) and Record promise for 15,000 on 20 Dec 2026.
+
+**Expected**
+
+* The contact and promise appear on the worklist with the next action date.
+
+### AR-07. Debtor ageing and statements
+
+**Tester:** Dan Internal Auditor (Internal Auditor)
+
+*Why:* Ageing by payer agrees with the debtors control accounts.
+
+**Steps**
+
+1. Open Receivables overview.
+2. Compare debtor totals with 1100-1130 in the Trial balance.
+
+**Expected**
+
+* The AR reconciliation shows no difference.
+
+## Payroll liabilities
+
+### PR-01. Approve the Kisumu payroll batch
+
+**Tester:** Brian Chief Accountant (Chief Accountant)
+
+*Why:* Payroll posts only after finance approves the PeopleTrack batch against its control totals.
+
+**Steps**
+
+1. Open Payroll batches and open PT-KSM-2026-11 (pending).
+2. Check the control totals, then Approve and post.
+
+**Expected**
+
+* Expense, net salaries and each statutory liability (PAYE, NSSF, SHIF, AHL, SACCO) are posted once.
+
+### PR-02. A corrected batch replaces the original; replays are refused (control)
+
+**Tester:** Dan Internal Auditor (Internal Auditor)
+
+*Why:* Payroll must never be posted twice.
+
+**Steps**
+
+1. Open PT-NBO-2026-11.
+2. Look at its versions.
+3. Open Integration and look for any second copy.
+
+**Expected**
+
+* Version 2 (late overtime) is the posted one; version 1 was superseded before approval.
+* There is only one regular November batch for Nairobi.
+
+### PR-03. Release the approved M-PESA pay run
+
+**Tester:** George Treasury Officer (Treasury Officer)
+
+*Why:* Net pay is released by treasury and every reveal of account numbers is logged.
+
+**Steps**
+
+1. Open Salary pay runs and open the November M-PESA run (approved).
+2. Release to M-PESA, Get payment file, then record the results (all paid).
+
+**Expected**
+
+* Payee numbers appear only in the payment file; the access log records the decryption.
+* Net salaries payable for those staff falls to zero.
+
+### PR-04. Re-pay the failed bank payment
+
+**Tester:** Kevin Payroll Accountant (Payroll Accountant)
+
+*Why:* Failed salary payments are re-queued, not lost.
+
+**Steps**
+
+1. Open the November bank run: one item FAILED (account dormant).
+2. Create a new bank run; the failed amount is offered again.
+
+**Expected**
+
+* The failed net pay is still owed and can be paid in a new run; nothing is paid twice.
+
+### PR-05. Approve and pay the November PAYE remittance
+
+**Tester:** Brian Chief Accountant (Chief Accountant), with George Treasury Officer (Treasury Officer)
+
+*Why:* Statutory liabilities are settled through approved remittances, never overpaid.
+
+**Steps**
+
+1. Open Statutory remittances: KRA-PRN-2026120800117 is awaiting approval.
+2. Approve it; as Treasury, record it as paid.
+
+**Expected**
+
+* PAYE payable (2110) falls by the remitted amount and the November PAYE no longer shows as due in the ageing.
+
+### PR-06. A locked payroll period cannot be changed (control)
+
+**Tester:** Amina Accountant (Accountant)
+
+*Why:* October is closed for payroll.
+
+**Steps**
+
+1. Try to approve or post anything for payroll period 2026-10 (e.g. an adjustment).
+
+**Expected**
+
+* It is refused: 2026-10 is locked.
+
+## Doctors' fees
+
+### DR-01. Fees follow collections, under each contract model
+
+**Tester:** Lucy Doctor Fees Accountant (Accountant (doctors’ fees))
+
+*Why:* Doctors are paid from money actually collected for their lines.
+
+**Steps**
+
+1. Open Doctors' fees overview.
+2. Open Dr Brian Mwangi (100% of collected) and Dr Fatuma Hassan (60% share, 40% on lab).
+
+**Expected**
+
+* Entitlements equal the collected amounts × the contract rates; uncollected lines earn nothing yet.
+
+### DR-02. Advances stay within the approved limit and line capacity (control)
+
+**Tester:** Lucy Doctor Fees Accountant (Accountant (doctors’ fees)), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Pre-collection advances are capped.
+
+**Steps**
+
+1. Open Advances & exposure. Dr Grace Wanjiru has a 10,000 advance awaiting approval.
+2. Request another advance of 50,000 for her.
+3. As the Chief Accountant, approve the 10,000 advance.
+
+**Expected**
+
+* The 50,000 request is refused (OVER_ALLOCATION) with what she is eligible for.
+* The 10,000 advance is approved and shows as exposure until collections recover it.
+
+### DR-03. Prepare and approve the November settlement run
+
+**Tester:** Lucy Doctor Fees Accountant (Accountant (doctors’ fees)), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Settlements pay what is due net of advances and withholding tax.
+
+**Steps**
+
+1. Open Settlement runs and Prepare settlement run for 2026-11.
+2. As the Chief Accountant, Approve; as Treasury, record results.
+
+**Expected**
+
+* Each doctor’s amount is entitlement less recovered advances less withholding tax; a guaranteed-minimum top-up is added where the share falls short.
+* Dr Hassan’s failed October payment is still owed.
+
+### DR-04. Doctors’ fund reconciles to the ledger
+
+**Tester:** Dan Internal Auditor (Internal Auditor)
+
+*Why:* The doctors’ fund sub-ledger agrees with 2200 and 1310.
+
+**Steps**
+
+1. Open Doctors' fees overview → reconciliation.
+
+**Expected**
+
+* No difference between the fund statements and accounts 2200 / 1310.
+
+## Budgets & vote heads
+
+### BG-01. Budget vs commitment vs actual
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* Commitments show before money is spent.
+
+**Steps**
+
+1. Open Budget vs actual for FY2026.
+2. Drill into VH-DRUGS and VH-UTIL.
+
+**Expected**
+
+* VH-DRUGS shows the IV sets PO as committed and the gloves invoice as actual.
+* VH-UTIL is over budget (available below zero) once the power-factor PO is committed, and the over-budget exception is listed; SupplyTrack was not blocked.
+
+### BG-02. Approve the supplementary budget
+
+**Tester:** Brian Chief Accountant (Chief Accountant)
+
+*Why:* Budget changes need approval.
+
+**Steps**
+
+1. Open Appropriations; the 650,000 ultrasound supplementary is pending.
+2. Approve it.
+
+**Expected**
+
+* VH-CAPEX current budget rises by 650,000; the original and the revision are both visible.
+
+### BG-03. Allocate verified receipts to vote heads
+
+**Tester:** Amina Accountant (Accountant), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Allocations are memo only: not a bank transfer, not an expense.
+
+**Steps**
+
+1. Open Receipt allocations; one run (from the 27 Nov SHA receipt) is awaiting approval.
+2. Review the lines by rule, then approve as the Chief Accountant.
+3. Check the bank balance and the Trial balance.
+
+**Expected**
+
+* Amounts follow the rule order (SHA lab 40% to the reagents fund, consultations 35% to doctors’ fees, …).
+* No journal is posted and no bank balance moves.
+
+## Cash & bank
+
+### CB-01. Match the doctors’ bulk payment
+
+**Tester:** George Treasury Officer (Treasury Officer)
+
+*Why:* One bank line can settle several ledger lines.
+
+**Steps**
+
+1. Open Reconcile for EQ-OPS.
+2. Select the bank line "BULK PAYMENT DOCTOR FEES" and the matching ledger lines (EQB-BULK-5521-…).
+3. Match them.
+
+**Expected**
+
+* After matching, the bank line and its ledger lines leave the unmatched lists, and the unrecorded-debits figure drops by 82,650.
+
+### CB-02. Approve the suspense entry for the unidentified deposit
+
+**Tester:** Brian Chief Accountant (Chief Accountant)
+
+*Why:* Bank-only items post through approved bank entries.
+
+**Steps**
+
+1. Open Bank entries & transfers; the 4,800 branch deposit to suspense awaits approval.
+2. Approve it.
+
+**Expected**
+
+* 1999 Suspense is credited 4,800; the bank line is matched.
+
+### CB-03. Approve the November bank reconciliation
+
+**Tester:** Brian Chief Accountant (Chief Accountant), with Amina Accountant (Accountant)
+
+*Why:* A reconciliation is approved only at zero difference.
+
+**Steps**
+
+1. Open Reconciliations; the November month-end reconciliation is submitted.
+2. Review deposits in transit and unpresented payments; approve.
+
+**Expected**
+
+* Adjusted bank equals adjusted book (difference 0.00). Approved matches are frozen.
+
+### CB-04. Refund unapplied cash, never more than is unapplied (control)
+
+**Tester:** Hassan AR Officer (AR Officer), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Refunds come only from unapplied receipts.
+
+**Steps**
+
+1. Open Refunds and raise a refund of 450 on SHA-EFT-261120-01 (450 unapplied).
+2. Try a refund of 5,000 on the same remittance.
+3. As the Chief Accountant, approve the 450 refund.
+
+**Expected**
+
+* The 5,000 refund is refused: more than is unapplied.
+* The 450 refund is approved; the remittance has nothing left unapplied.
+
+### CB-05. Cash position and 13-week forecast
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* Treasury sees today’s cash and the coming weeks.
+
+**Steps**
+
+1. Open Cash position, then Cash forecast.
+
+**Expected**
+
+* Balances by account; the forecast includes the capitation grant (15 Dec) and loan instalment (5 Jan) and expected payer receipts.
+
+## Performance
+
+### KP-01. See my scorecard and appeal a KPI
+
+**Tester:** Nelson Debt Officer (Debt Officer), with James Debt Manager (Debt Manager)
+
+*Why:* Officers can see how they are measured and challenge it.
+
+**Steps**
+
+1. Open KPI scorecards and open your November scorecard (published).
+2. Open Appeals; your appeal on "collected" is pending.
+
+**Expected**
+
+* The scorecard shows each KPI with target, actual, weight and score; payer-delayed items are excluded.
+* The appeal waits for the Debt Manager’s decision, with before/after history.
+
+### KP-02. Targets score only after a second person approves them (control)
+
+**Tester:** Carol Finance Controller (Finance Controller), with Mary Claims Manager (Claims Manager)
+
+*Why:* Nobody sets and approves their own team’s targets.
+
+**Steps**
+
+1. Open Targets & weights; the Claims Officer targets for Q1 2027 are a draft by the Claims Manager.
+2. As the Claims Manager, try to approve them.
+3. As the Finance Controller, approve them.
+
+**Expected**
+
+* The Claims Manager cannot approve; the Finance Controller can.
+
+## Reports
+
+### RP-01. Build a management pack in PDF and Excel
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* Month-end packs come straight from the ledger.
+
+**Steps**
+
+1. Open Reports, choose trial balance, AR ageing, budget vs actual and doctors’ fund; build as PDF and as Excel.
+2. Download both.
+
+**Expected**
+
+* Both files open; figures match the screens; each run records a SHA-256 fingerprint.
+
+### RP-02. Scheduled packs
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* Packs arrive without anyone running them.
+
+**Steps**
+
+1. Open Schedules; the weekly cash & collections pack ran once. Choose Run now on the month-end pack.
+
+**Expected**
+
+* The run appears with its files; recipients can download it.
+
+## Data protection
+
+### DP-01. Access log shows who saw personal data
+
+**Tester:** Pauline Data Protection Officer (Data Protection Officer (company))
+
+*Why:* Every view of patient, employee or doctor data is accountable.
+
+**Steps**
+
+1. Open Access log.
+2. Filter on patient PT-7Q2K91.
+
+**Expected**
+
+* The AR Officer’s statement view and the data request export are listed with who, when and how many records. Nobody can edit the log.
+
+### DP-02. Legal holds need a second person to release (control)
+
+**Tester:** Pauline Data Protection Officer (Data Protection Officer (company)), with Ruth Group Data Protection Officer (Data Protection Officer (group))
+
+*Why:* One officer cannot lift a hold and purge records.
+
+**Steps**
+
+1. Open Retention & holds. Place a hold on report files for this company.
+2. Try to Release it yourself.
+3. As the group DPO, release it with a note.
+
+**Expected**
+
+* Your own release is refused; the group DPO’s release is recorded with the note.
+
+### DP-03. Answer an access request
+
+**Tester:** Pauline Data Protection Officer (Data Protection Officer (company))
+
+*Why:* Data subject requests meet their deadlines.
+
+**Steps**
+
+1. Open Data requests and log a new ACCESS request for patient PT-3M8D20.
+2. Try to close it as fulfilled.
+3. Export Excel, then close it as fulfilled with a note of what was sent.
+
+**Expected**
+
+* Closing as fulfilled is not possible before an export.
+* The export masks payment details; the export and the close appear in the history and the access log.
+
+## Access and audit
+
+### X-01. Each role can do only its own job (control)
+
+**Tester:** Faith AP Officer (AP Officer)
+
+*Why:* Separation of duties is enforced by the system, not by habit.
+
+**Steps**
+
+1. As the AP Officer, open Journals, open "Reclass prepaid insurance" (if not yet approved) and try Approve.
+2. As the Internal Auditor, try any action button (e.g. Approve on a pending budget revision).
+
+**Expected**
+
+* Both are refused with a "missing permission" message; nothing changes.
+
+### X-02. Audit trail is complete and untampered
+
+**Tester:** Dan Internal Auditor (Internal Auditor)
+
+*Why:* Every approval is attributable and the trail cannot be altered.
+
+**Steps**
+
+1. Open Audit trail and look at the entries made during these tests.
+2. Check the chain status shown at the top of the page.
+
+**Expected**
+
+* Each approval in these tests appears with the person and time.
+* The chain is reported as intact.
+
+### X-03. Trace a posting to its source and back
+
+**Tester:** Dan Internal Auditor (Internal Auditor)
+
+*Why:* Every source event links to its journals.
+
+**Steps**
+
+1. Open Integration, open CliniTrack invoice NBO-INV-24001, then its journal.
+2. From the journal, go back to the source event.
+
+**Expected**
+
+* The link works both ways; reruns never created a second journal.
+
+## Sign-off
+
+Each area is signed off by its owner once its cases pass. The full checklist with signature lines is on the *Sign-off* sheet of the workbook.
+
+| Area | Checks | Signed off by |
+|---|---|---|
+| General ledger and close | GL-01 to GL-06 passed; Chart of accounts and mappings reviewed; Period-close procedure agreed | Chief Accountant |
+| Accounts payable | AP-01 to AP-05 passed; Match tolerances agreed (assumptions A-AP-*); Payment authority matrix agreed | Finance Controller |
+| Receivables and claims | AR-01 to AR-07 passed; Provision matrix and write-off limits agreed | Debt Manager / Claims Manager |
+| Payroll liabilities | PR-01 to PR-06 passed; Component-to-account mapping agreed with HR | Payroll Accountant / Chief Accountant |
+| Doctors' fees | DR-01 to DR-04 passed; Contract models and advance limits agreed with the medical advisory committee | Finance Controller |
+| Budgets and vote heads | BG-01 to BG-03 passed; Vote-head mapping and allocation rules agreed | Finance Controller |
+| Cash and bank | CB-01 to CB-05 passed; Bank statement formats confirmed with each bank | Treasury Officer |
+| Performance and reports | KP-01, KP-02, RP-01, RP-02 passed; KPI targets and weights signed off (A-KPI-*) | Finance Controller |
+| Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
+| Access, audit and go-live | X-01 to X-03 passed; All Fail results fixed and re-tested, or accepted in writing; Runbook go-live checklist complete (docs/runbook.md) | Finance Director |

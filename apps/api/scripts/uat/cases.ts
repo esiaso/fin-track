@@ -1,0 +1,345 @@
+/**
+ * The UAT test cases, written once and published two ways by `pnpm --filter @fintrack/api uat:docs`:
+ * docs/uat/test-scripts.md (to read) and docs/uat/FinTrack-UAT-workbook.xlsx (for testers to record results).
+ * Every case runs against the UAT company built by build-uat-company.ts. Screen and button names are as shown in
+ * the app; document numbers are those the build creates.
+ */
+
+export interface Tester { key: string; name: string; role: string; does: string }
+export interface UatCase {
+  id: string;
+  area: string;
+  tester: string; // Tester.key
+  title: string;
+  /** What the case proves, in the finance team's words. */
+  why: string;
+  steps: string[];
+  expected: string[];
+  /** A second person needed for the case (maker-checker). */
+  with?: string;
+  /** The case checks a control: something that must be refused. */
+  control?: boolean;
+}
+
+export const TESTERS: Tester[] = [
+  { key: 'maker', name: 'Amina Accountant', role: 'Accountant', does: 'Drafts journals, budgets, vote heads, allocations and bank entries' },
+  { key: 'checker', name: 'Brian Chief Accountant', role: 'Chief Accountant', does: 'Approves and posts: journals, invoices, payment runs, payroll, budgets, provisions' },
+  { key: 'controller', name: 'Carol Finance Controller', role: 'Finance Controller', does: 'Second approvals, period close, KPI targets and publishing, settings' },
+  { key: 'auditor', name: 'Dan Internal Auditor', role: 'Internal Auditor', does: 'Reads everything; checks the audit trail' },
+  { key: 'apOfficer', name: 'Faith AP Officer', role: 'AP Officer', does: 'Supplier invoices, match exceptions, payment runs' },
+  { key: 'treasury', name: 'George Treasury Officer', role: 'Treasury Officer', does: 'Releases payments, records bank results, matches the bank' },
+  { key: 'arOfficer', name: 'Hassan AR Officer', role: 'AR Officer', does: 'Remittances and receipts' },
+  { key: 'claimsOfficer', name: 'Irene Claims Officer', role: 'Claims Officer', does: 'Claims follow-up' },
+  { key: 'debtManager', name: 'James Debt Manager', role: 'Debt Manager', does: 'Collections, write-offs, provisions, officer targets and reviews' },
+  { key: 'payrollAccountant', name: 'Kevin Payroll Accountant', role: 'Payroll Accountant', does: 'Pay runs and statutory remittances' },
+  { key: 'feesAccountant', name: 'Lucy Doctor Fees Accountant', role: 'Accountant (doctors’ fees)', does: 'Doctors, contracts, advances, settlement runs' },
+  { key: 'claimsManager', name: 'Mary Claims Manager', role: 'Claims Manager', does: 'Claims team targets and reviews' },
+  { key: 'debtOfficer', name: 'Nelson Debt Officer', role: 'Debt Officer', does: 'SHA and AAR portfolio' },
+  { key: 'debtOfficer2', name: 'Olive Debt Officer', role: 'Debt Officer', does: 'Corporate, government and patient portfolio' },
+  { key: 'dpo', name: 'Pauline Data Protection Officer', role: 'Data Protection Officer (company)', does: 'Access log, holds, data requests' },
+  { key: 'groupDpo', name: 'Ruth Group Data Protection Officer', role: 'Data Protection Officer (group)', does: 'Retention runs and group legal holds' },
+];
+
+export const CASES: UatCase[] = [
+  // ── General ledger ──
+  {
+    id: 'GL-01', area: 'General ledger', tester: 'maker', with: 'checker', title: 'Post a manual journal with maker-checker',
+    why: 'Manual journals need a second person, and only balanced journals reach the ledger.',
+    steps: ['Open General ledger → New journal.', 'Enter date 15 Nov 2026 and a description. Add two lines on non-control accounts (e.g. 6100 Utilities debit 10,000; 2300 Accrued Expenses credit 10,000).', 'Change the credit to 9,000 and try to save.', 'Put the credit back to 10,000 and choose Save draft, then Validate.', 'Try Approve as yourself.', 'Sign in as the Chief Accountant, open the journal from Journals, Approve, then Post to ledger.'],
+    expected: ['At step 3 the form shows "Difference 1000.00" and will not save.', 'At step 5 the approval is refused: the maker cannot approve their own journal.', 'After step 6 the journal is POSTED with a journal number, and appears in the Trial balance.'],
+  },
+  {
+    id: 'GL-02', area: 'General ledger', tester: 'maker', control: true, title: 'Manual journals cannot touch control accounts',
+    why: 'Bank, debtors, creditors and payroll control accounts are only changed by their sub-ledgers.',
+    steps: ['Open New journal.', 'Look for 1000 Bank, 1100 Debtors - SHA or 2000 Trade Creditors in the account list.'],
+    expected: ['Control accounts are not offered for manual journals. (Through the API the posting is refused with CONTROL_ACCOUNT.)'],
+  },
+  {
+    id: 'GL-03', area: 'General ledger', tester: 'checker', title: 'Approve the pending prepayment reclass',
+    why: 'Work waiting for a checker is visible and can be completed.',
+    steps: ['Open Journals and find "Reclass prepaid insurance" (status VALIDATED).', 'Approve, then Post to ledger.'],
+    expected: ['The journal is POSTED. Prepayments (1500) falls by 41,666.67 in the Trial balance.'],
+  },
+  {
+    id: 'GL-04', area: 'General ledger', tester: 'checker', title: 'Correct a posted journal by reversal only',
+    why: 'Posted history is never edited.',
+    steps: ['Open a POSTED journal (e.g. "Accrue October water bill").', 'Look for a way to edit amounts.', 'Enter a reason and choose Reverse journal.'],
+    expected: ['Posted lines cannot be edited.', 'A reversing journal is posted and linked; the original shows REVERSED. Both stay in the audit trail.'],
+  },
+  {
+    id: 'GL-05', area: 'General ledger', tester: 'controller', title: 'Trial balance balances for the company',
+    why: 'Debits equal credits after everything the build posted.',
+    steps: ['Open Trial balance for 30 Nov 2026.'],
+    expected: ['Total debits equal total credits. Control accounts (debtors, creditors, payroll, doctors) show balances.'],
+  },
+  {
+    id: 'GL-06', area: 'General ledger', tester: 'controller', title: 'Soft-close a period and block back-dated postings',
+    why: 'Closed periods protect reported numbers.',
+    steps: ['Open Periods and soft-close 2026-09.', 'As the Accountant, try to save and validate a journal dated 15 Sep 2026; as the Chief Accountant try to post it.', 'Re-open 2026-09 if your process allows, or leave it closed.'],
+    expected: ['Posting into 2026-09 is refused while it is closed.'],
+    control: true,
+  },
+  // ── Accounts payable ──
+  {
+    id: 'AP-01', area: 'Accounts payable', tester: 'apOfficer', title: 'Review the 3-way match price exception',
+    why: 'Invoices outside tolerance never post on their own.',
+    steps: ['Open Accounts payable → Match exceptions.', 'Open invoice AFD-1177 from Afya Diagnostics.'],
+    expected: ['AFD-1177 is held because its price (2,650) is 6% above the PO price (2,500). It has not posted to the ledger.', 'The Chief Accountant can Override (with a reason) or the invoice can be put on Hold or Disputed.'],
+  },
+  {
+    id: 'AP-02', area: 'Accounts payable', tester: 'apOfficer', control: true, title: 'A resent duplicate invoice is not recorded twice',
+    why: 'Duplicate supplier invoices must never be paid twice.',
+    steps: ['Open Integration and filter on dead-lettered events.', 'Find the SupplyTrack invoice " kms 8902 " (the same invoice as KMS-8902 with different formatting).', 'Open Supplier invoices and search 8902.'],
+    expected: ['The resent invoice is dead-lettered as DUPLICATE_INVOICE, naming KMS-8902.', 'Only one KMS-8902 exists in Supplier invoices.'],
+  },
+  {
+    id: 'AP-03', area: 'Accounts payable', tester: 'apOfficer', with: 'checker', title: 'Pay a supplier through a payment run',
+    why: 'Payments need preparer, approver and releaser, and settle invoices partially or fully.',
+    steps: ['Open Payment runs → New, pick KMS-8902 (34,800 due) and Create run.', 'As the Chief Accountant, open the run and Approve.', 'As the Treasury Officer, Release to bank, then record one item as paid with a bank reference.'],
+    expected: ['The AP Officer cannot approve their own run.', 'Paid items reduce the supplier balance; withholding tax is posted separately to 2120.', 'A part-paid invoice stays open for the remainder.'],
+  },
+  {
+    id: 'AP-04', area: 'Accounts payable', tester: 'treasury', title: 'Record a rejected bank payment',
+    why: 'A failed payment must not reduce what we owe.',
+    steps: ['Open the payment run PR-000001 (one item still awaiting the bank).', 'Record the remaining item as rejected, with a reason.'],
+    expected: ['Nothing is posted for the rejected item; the invoice is payable again.'],
+  },
+  {
+    id: 'AP-05', area: 'Accounts payable', tester: 'auditor', title: 'Supplier ageing ties to the ledger',
+    why: 'The sub-ledger agrees with the AP control account.',
+    steps: ['Open Supplier ageing as at 30 Nov 2026.', 'Compare the total with account 2000 Trade Creditors in the Trial balance.'],
+    expected: ['The ageing total equals the 2000 balance (the reconciliation check shows no difference).'],
+  },
+  // ── Receivables & claims ──
+  {
+    id: 'AR-01', area: 'Receivables & claims', tester: 'arOfficer', title: 'Payer and patient shares are tracked separately, revenue once',
+    why: 'Co-pays must not double-count revenue.',
+    steps: ['Open Debtor invoices and open NBO-INV-24110 (AAR, patient PT-7Q2K91).'],
+    expected: ['Each line shows an AAR item and a patient item (10% co-pay). Revenue is the line total, posted once.'],
+  },
+  {
+    id: 'AR-02', area: 'Receivables & claims', tester: 'arOfficer', title: 'Match a remittance to invoice lines and keep the rest unapplied',
+    why: 'Remittance advice is matched line by line; unknown items never disappear.',
+    steps: ['Open Remittances and open SHA-EFT-261120-01.', 'Look at how 14,000 was applied.'],
+    expected: ['13,550 is applied to claim SHA-CLM-0901 on NBO-INV-24001 (the 1,000 tariff rejection is not paid).', '450 for NBO-INV-23950 (unknown to FinTrack) stays unapplied, visible and refundable.'],
+  },
+  {
+    id: 'AR-03', area: 'Receivables & claims', tester: 'arOfficer', title: 'Apply an unmatched corporate payment',
+    why: 'Cash received without advice can be applied later.',
+    steps: ['Open remittance KPC-EFT-118230 (10,000, not matched).', 'Allocate it to NBO-INV-24150 lines.', 'Try to allocate more than 10,000 in total.'],
+    expected: ['Allocations reduce the KPC debtor balance.', 'Allocating more than the remittance or more than an item’s balance is refused.'],
+    control: true,
+  },
+  {
+    id: 'AR-04', area: 'Receivables & claims', tester: 'claimsOfficer', title: 'Claim status is separate from settlement',
+    why: 'A payer’s decision and the cash are different facts.',
+    steps: ['Open Claims.', 'Compare SHA-CLM-0901 (adjudicated, paid), SHA-CLM-0944 (queried) and SHA-CLM-1012 (submitted).'],
+    expected: ['Each claim shows its payer status (approved / queried / submitted) and, separately, how much has been settled.'],
+  },
+  {
+    id: 'AR-05', area: 'Receivables & claims', tester: 'debtManager', with: 'checker', title: 'Write off a patient balance with approval',
+    why: 'Write-offs need a reason and a second person.',
+    steps: ['Open Write-offs & provisions and find the 4,200 write-off for NBO-INV-24072.', 'As the Chief Accountant, choose Approve & post.'],
+    expected: ['The Debt Manager could not approve their own request.', 'After approval the patient balance is zero and 6500 Bad and Doubtful Debts is charged.'],
+  },
+  {
+    id: 'AR-06', area: 'Receivables & claims', tester: 'debtOfficer2', title: 'Record collections follow-up',
+    why: 'Promises and contacts drive the collections worklist and KPIs.',
+    steps: ['Open Collections.', 'For Ministry of Health, Save contact (call) and Record promise for 15,000 on 20 Dec 2026.'],
+    expected: ['The contact and promise appear on the worklist with the next action date.'],
+  },
+  {
+    id: 'AR-07', area: 'Receivables & claims', tester: 'auditor', title: 'Debtor ageing and statements',
+    why: 'Ageing by payer agrees with the debtors control accounts.',
+    steps: ['Open Receivables overview.', 'Compare debtor totals with 1100-1130 in the Trial balance.'],
+    expected: ['The AR reconciliation shows no difference.'],
+  },
+  // ── Payroll ──
+  {
+    id: 'PR-01', area: 'Payroll liabilities', tester: 'checker', title: 'Approve the Kisumu payroll batch',
+    why: 'Payroll posts only after finance approves the PeopleTrack batch against its control totals.',
+    steps: ['Open Payroll batches and open PT-KSM-2026-11 (pending).', 'Check the control totals, then Approve and post.'],
+    expected: ['Expense, net salaries and each statutory liability (PAYE, NSSF, SHIF, AHL, SACCO) are posted once.'],
+  },
+  {
+    id: 'PR-02', area: 'Payroll liabilities', tester: 'auditor', control: true, title: 'A corrected batch replaces the original; replays are refused',
+    why: 'Payroll must never be posted twice.',
+    steps: ['Open PT-NBO-2026-11.', 'Look at its versions.', 'Open Integration and look for any second copy.'],
+    expected: ['Version 2 (late overtime) is the posted one; version 1 was superseded before approval.', 'There is only one regular November batch for Nairobi.'],
+  },
+  {
+    id: 'PR-03', area: 'Payroll liabilities', tester: 'treasury', title: 'Release the approved M-PESA pay run',
+    why: 'Net pay is released by treasury and every reveal of account numbers is logged.',
+    steps: ['Open Salary pay runs and open the November M-PESA run (approved).', 'Release to M-PESA, Get payment file, then record the results (all paid).'],
+    expected: ['Payee numbers appear only in the payment file; the access log records the decryption.', 'Net salaries payable for those staff falls to zero.'],
+  },
+  {
+    id: 'PR-04', area: 'Payroll liabilities', tester: 'payrollAccountant', title: 'Re-pay the failed bank payment',
+    why: 'Failed salary payments are re-queued, not lost.',
+    steps: ['Open the November bank run: one item FAILED (account dormant).', 'Create a new bank run; the failed amount is offered again.'],
+    expected: ['The failed net pay is still owed and can be paid in a new run; nothing is paid twice.'],
+  },
+  {
+    id: 'PR-05', area: 'Payroll liabilities', tester: 'checker', with: 'treasury', title: 'Approve and pay the November PAYE remittance',
+    why: 'Statutory liabilities are settled through approved remittances, never overpaid.',
+    steps: ['Open Statutory remittances: KRA-PRN-2026120800117 is awaiting approval.', 'Approve it; as Treasury, record it as paid.'],
+    expected: ['PAYE payable (2110) falls by the remitted amount and the November PAYE no longer shows as due in the ageing.'],
+  },
+  {
+    id: 'PR-06', area: 'Payroll liabilities', tester: 'maker', control: true, title: 'A locked payroll period cannot be changed',
+    why: 'October is closed for payroll.',
+    steps: ['Try to approve or post anything for payroll period 2026-10 (e.g. an adjustment).'],
+    expected: ['It is refused: 2026-10 is locked.'],
+  },
+  // ── Doctors' fees ──
+  {
+    id: 'DR-01', area: "Doctors' fees", tester: 'feesAccountant', title: 'Fees follow collections, under each contract model',
+    why: 'Doctors are paid from money actually collected for their lines.',
+    steps: ["Open Doctors' fees overview.", 'Open Dr Brian Mwangi (100% of collected) and Dr Fatuma Hassan (60% share, 40% on lab).'],
+    expected: ['Entitlements equal the collected amounts × the contract rates; uncollected lines earn nothing yet.'],
+  },
+  {
+    id: 'DR-02', area: "Doctors' fees", tester: 'feesAccountant', with: 'checker', control: true, title: 'Advances stay within the approved limit and line capacity',
+    why: 'Pre-collection advances are capped.',
+    steps: ['Open Advances & exposure. Dr Grace Wanjiru has a 10,000 advance awaiting approval.', 'Request another advance of 50,000 for her.', 'As the Chief Accountant, approve the 10,000 advance.'],
+    expected: ['The 50,000 request is refused (OVER_ALLOCATION) with what she is eligible for.', 'The 10,000 advance is approved and shows as exposure until collections recover it.'],
+  },
+  {
+    id: 'DR-03', area: "Doctors' fees", tester: 'feesAccountant', with: 'checker', title: 'Prepare and approve the November settlement run',
+    why: 'Settlements pay what is due net of advances and withholding tax.',
+    steps: ['Open Settlement runs and Prepare settlement run for 2026-11.', 'As the Chief Accountant, Approve; as Treasury, record results.'],
+    expected: ['Each doctor’s amount is entitlement less recovered advances less withholding tax; a guaranteed-minimum top-up is added where the share falls short.', 'Dr Hassan’s failed October payment is still owed.'],
+  },
+  {
+    id: 'DR-04', area: "Doctors' fees", tester: 'auditor', title: 'Doctors’ fund reconciles to the ledger',
+    why: 'The doctors’ fund sub-ledger agrees with 2200 and 1310.',
+    steps: ["Open Doctors' fees overview → reconciliation."],
+    expected: ['No difference between the fund statements and accounts 2200 / 1310.'],
+  },
+  // ── Budgets ──
+  {
+    id: 'BG-01', area: 'Budgets & vote heads', tester: 'controller', title: 'Budget vs commitment vs actual',
+    why: 'Commitments show before money is spent.',
+    steps: ['Open Budget vs actual for FY2026.', 'Drill into VH-DRUGS and VH-UTIL.'],
+    expected: ['VH-DRUGS shows the IV sets PO as committed and the gloves invoice as actual.', 'VH-UTIL is over budget (available below zero) once the power-factor PO is committed, and the over-budget exception is listed; SupplyTrack was not blocked.'],
+  },
+  {
+    id: 'BG-02', area: 'Budgets & vote heads', tester: 'checker', title: 'Approve the supplementary budget',
+    why: 'Budget changes need approval.',
+    steps: ['Open Appropriations; the 650,000 ultrasound supplementary is pending.', 'Approve it.'],
+    expected: ['VH-CAPEX current budget rises by 650,000; the original and the revision are both visible.'],
+  },
+  {
+    id: 'BG-03', area: 'Budgets & vote heads', tester: 'maker', with: 'checker', title: 'Allocate verified receipts to vote heads',
+    why: 'Allocations are memo only: not a bank transfer, not an expense.',
+    steps: ['Open Receipt allocations; one run (from the 27 Nov SHA receipt) is awaiting approval.', 'Review the lines by rule, then approve as the Chief Accountant.', 'Check the bank balance and the Trial balance.'],
+    expected: ['Amounts follow the rule order (SHA lab 40% to the reagents fund, consultations 35% to doctors’ fees, …).', 'No journal is posted and no bank balance moves.'],
+  },
+  // ── Cash ──
+  {
+    id: 'CB-01', area: 'Cash & bank', tester: 'treasury', title: 'Match the doctors’ bulk payment',
+    why: 'One bank line can settle several ledger lines.',
+    steps: ['Open Reconcile for EQ-OPS.', 'Select the bank line "BULK PAYMENT DOCTOR FEES" and the matching ledger lines (EQB-BULK-5521-…).', 'Match them.'],
+    expected: ['After matching, the bank line and its ledger lines leave the unmatched lists, and the unrecorded-debits figure drops by 82,650.'],
+  },
+  {
+    id: 'CB-02', area: 'Cash & bank', tester: 'checker', title: 'Approve the suspense entry for the unidentified deposit',
+    why: 'Bank-only items post through approved bank entries.',
+    steps: ['Open Bank entries & transfers; the 4,800 branch deposit to suspense awaits approval.', 'Approve it.'],
+    expected: ['1999 Suspense is credited 4,800; the bank line is matched.'],
+  },
+  {
+    id: 'CB-03', area: 'Cash & bank', tester: 'checker', with: 'maker', title: 'Approve the November bank reconciliation',
+    why: 'A reconciliation is approved only at zero difference.',
+    steps: ['Open Reconciliations; the November month-end reconciliation is submitted.', 'Review deposits in transit and unpresented payments; approve.'],
+    expected: ['Adjusted bank equals adjusted book (difference 0.00). Approved matches are frozen.'],
+  },
+  {
+    id: 'CB-04', area: 'Cash & bank', tester: 'arOfficer', with: 'checker', control: true, title: 'Refund unapplied cash, never more than is unapplied',
+    why: 'Refunds come only from unapplied receipts.',
+    steps: ['Open Refunds and raise a refund of 450 on SHA-EFT-261120-01 (450 unapplied).', 'Try a refund of 5,000 on the same remittance.', 'As the Chief Accountant, approve the 450 refund.'],
+    expected: ['The 5,000 refund is refused: more than is unapplied.', 'The 450 refund is approved; the remittance has nothing left unapplied.'],
+  },
+  {
+    id: 'CB-05', area: 'Cash & bank', tester: 'controller', title: 'Cash position and 13-week forecast',
+    why: 'Treasury sees today’s cash and the coming weeks.',
+    steps: ['Open Cash position, then Cash forecast.'],
+    expected: ['Balances by account; the forecast includes the capitation grant (15 Dec) and loan instalment (5 Jan) and expected payer receipts.'],
+  },
+  // ── KPIs and reports ──
+  {
+    id: 'KP-01', area: 'Performance', tester: 'debtOfficer', with: 'debtManager', title: 'See my scorecard and appeal a KPI',
+    why: 'Officers can see how they are measured and challenge it.',
+    steps: ['Open KPI scorecards and open your November scorecard (published).', 'Open Appeals; your appeal on "collected" is pending.'],
+    expected: ['The scorecard shows each KPI with target, actual, weight and score; payer-delayed items are excluded.', 'The appeal waits for the Debt Manager’s decision, with before/after history.'],
+  },
+  {
+    id: 'KP-02', area: 'Performance', tester: 'controller', with: 'claimsManager', control: true, title: 'Targets score only after a second person approves them',
+    why: 'Nobody sets and approves their own team’s targets.',
+    steps: ['Open Targets & weights; the Claims Officer targets for Q1 2027 are a draft by the Claims Manager.', 'As the Claims Manager, try to approve them.', 'As the Finance Controller, approve them.'],
+    expected: ['The Claims Manager cannot approve; the Finance Controller can.'],
+  },
+  {
+    id: 'RP-01', area: 'Reports', tester: 'controller', title: 'Build a management pack in PDF and Excel',
+    why: 'Month-end packs come straight from the ledger.',
+    steps: ['Open Reports, choose trial balance, AR ageing, budget vs actual and doctors’ fund; build as PDF and as Excel.', 'Download both.'],
+    expected: ['Both files open; figures match the screens; each run records a SHA-256 fingerprint.'],
+  },
+  {
+    id: 'RP-02', area: 'Reports', tester: 'controller', title: 'Scheduled packs',
+    why: 'Packs arrive without anyone running them.',
+    steps: ['Open Schedules; the weekly cash & collections pack ran once. Choose Run now on the month-end pack.'],
+    expected: ['The run appears with its files; recipients can download it.'],
+  },
+  // ── Data protection ──
+  {
+    id: 'DP-01', area: 'Data protection', tester: 'dpo', title: 'Access log shows who saw personal data',
+    why: 'Every view of patient, employee or doctor data is accountable.',
+    steps: ['Open Access log.', 'Filter on patient PT-7Q2K91.'],
+    expected: ['The AR Officer’s statement view and the data request export are listed with who, when and how many records. Nobody can edit the log.'],
+  },
+  {
+    id: 'DP-02', area: 'Data protection', tester: 'dpo', with: 'groupDpo', control: true, title: 'Legal holds need a second person to release',
+    why: 'One officer cannot lift a hold and purge records.',
+    steps: ['Open Retention & holds. Place a hold on report files for this company.', 'Try to Release it yourself.', 'As the group DPO, release it with a note.'],
+    expected: ['Your own release is refused; the group DPO’s release is recorded with the note.'],
+  },
+  {
+    id: 'DP-03', area: 'Data protection', tester: 'dpo', title: 'Answer an access request',
+    why: 'Data subject requests meet their deadlines.',
+    steps: ['Open Data requests and log a new ACCESS request for patient PT-3M8D20.', 'Try to close it as fulfilled.', 'Export Excel, then close it as fulfilled with a note of what was sent.'],
+    expected: ['Closing as fulfilled is not possible before an export.', 'The export masks payment details; the export and the close appear in the history and the access log.'],
+  },
+  // ── Cross-cutting ──
+  {
+    id: 'X-01', area: 'Access and audit', tester: 'apOfficer', control: true, title: 'Each role can do only its own job',
+    why: 'Separation of duties is enforced by the system, not by habit.',
+    steps: ['As the AP Officer, open Journals, open "Reclass prepaid insurance" (if not yet approved) and try Approve.', 'As the Internal Auditor, try any action button (e.g. Approve on a pending budget revision).'],
+    expected: ['Both are refused with a "missing permission" message; nothing changes.'],
+  },
+  {
+    id: 'X-02', area: 'Access and audit', tester: 'auditor', title: 'Audit trail is complete and untampered',
+    why: 'Every approval is attributable and the trail cannot be altered.',
+    steps: ['Open Audit trail and look at the entries made during these tests.', 'Check the chain status shown at the top of the page.'],
+    expected: ['Each approval in these tests appears with the person and time.', 'The chain is reported as intact.'],
+  },
+  {
+    id: 'X-03', area: 'Access and audit', tester: 'auditor', title: 'Trace a posting to its source and back',
+    why: 'Every source event links to its journals.',
+    steps: ['Open Integration, open CliniTrack invoice NBO-INV-24001, then its journal.', 'From the journal, go back to the source event.'],
+    expected: ['The link works both ways; reruns never created a second journal.'],
+  },
+];
+
+export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
+  { area: 'General ledger and close', checks: ['GL-01 to GL-06 passed', 'Chart of accounts and mappings reviewed', 'Period-close procedure agreed'], signer: 'Chief Accountant' },
+  { area: 'Accounts payable', checks: ['AP-01 to AP-05 passed', 'Match tolerances agreed (assumptions A-AP-*)', 'Payment authority matrix agreed'], signer: 'Finance Controller' },
+  { area: 'Receivables and claims', checks: ['AR-01 to AR-07 passed', 'Provision matrix and write-off limits agreed'], signer: 'Debt Manager / Claims Manager' },
+  { area: 'Payroll liabilities', checks: ['PR-01 to PR-06 passed', 'Component-to-account mapping agreed with HR'], signer: 'Payroll Accountant / Chief Accountant' },
+  { area: "Doctors' fees", checks: ['DR-01 to DR-04 passed', 'Contract models and advance limits agreed with the medical advisory committee'], signer: 'Finance Controller' },
+  { area: 'Budgets and vote heads', checks: ['BG-01 to BG-03 passed', 'Vote-head mapping and allocation rules agreed'], signer: 'Finance Controller' },
+  { area: 'Cash and bank', checks: ['CB-01 to CB-05 passed', 'Bank statement formats confirmed with each bank'], signer: 'Treasury Officer' },
+  { area: 'Performance and reports', checks: ['KP-01, KP-02, RP-01, RP-02 passed', 'KPI targets and weights signed off (A-KPI-*)'], signer: 'Finance Controller' },
+  { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
+  { area: 'Access, audit and go-live', checks: ['X-01 to X-03 passed', 'All Fail results fixed and re-tested, or accepted in writing', 'Runbook go-live checklist complete (docs/runbook.md)'], signer: 'Finance Director' },
+];

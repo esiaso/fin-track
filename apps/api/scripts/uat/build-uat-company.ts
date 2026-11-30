@@ -1,0 +1,658 @@
+/**
+ * Builds the UAT company: a demo hospital group with a realistic year of activity across every module, created
+ * through the same signed integration events and API calls that CliniTrack, SupplyTrack, PeopleTrack and FinTrack
+ * users would make. The finance team then follows docs/uat/ against it.
+ *
+ *   pnpm --filter @fintrack/api uat:build              # company HOSP on a fresh database (the UAT environment)
+ *   UAT_SUFFIX=U1 pnpm --filter @fintrack/api uat:build # company HOSPU1 beside existing data (development)
+ *
+ * Needs the API and worker running, DATABASE_URL, and the same JWT_SECRET and INTEGRATION_SECRET_* as the API.
+ * Refuses to run in production, and refuses if the company already exists. Writes the sign-in tokens for every
+ * UAT user to UAT_TOKENS_FILE (default ./uat-tokens.json; keep it out of version control).
+ */
+import { createHash, createHmac, randomUUID } from 'crypto';
+import { writeFileSync } from 'fs';
+import { PrismaClient } from '@prisma/client';
+import { JwtService } from '@nestjs/jwt';
+import { d, payrollCanonical } from '@fintrack/shared';
+import { seedReference } from '../../prisma/fixtures';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Json = any;
+
+const API = (process.env.UAT_API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1').replace(/\/$/, '');
+const S = process.env.UAT_SUFFIX ?? '';
+/** Source document numbers are unique across the whole database, so a suffixed company gets suffixed numbers. */
+const n = (x: string) => (S ? `${x}-${S}` : x);
+const SECRET = {
+  CLINITRACK: process.env.INTEGRATION_SECRET_CLINITRACK ?? 'dev-clinitrack-secret',
+  SUPPLYTRACK: process.env.INTEGRATION_SECRET_SUPPLYTRACK ?? 'dev-supplytrack-secret',
+  PEOPLETRACK: process.env.INTEGRATION_SECRET_PEOPLETRACK ?? 'dev-peopletrack-secret',
+} as const;
+type Source = keyof typeof SECRET;
+
+const prisma = new PrismaClient();
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const problems: string[] = [];
+let step = '';
+const log = (s: string) => console.log(`  ${s}`);
+const section = (s: string) => {
+  step = s;
+  console.log(`\n${s}`);
+};
+
+let companyCode = '';
+let fac = { nbo: '', ksm: '' };
+let C = '';
+const tokens: Record<string, string> = {};
+
+/** Calls the API as one of the UAT users. Failures are collected and reported at the end, not thrown. */
+async function call(who: string, method: string, path: string, body?: unknown): Promise<Json> {
+  const res = await fetch(API + path, {
+    method,
+    // Every create carries an idempotency key, as the web app does (journals require one).
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${tokens[who]}`, ...(method === 'POST' ? { 'idempotency-key': randomUUID() } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.arrayBuffer();
+  if (!res.ok) problems.push(`[${step}] ${who} ${method} ${path} -> ${res.status} ${JSON.stringify(json).slice(0, 240)}`);
+  return json;
+}
+
+const versions: Record<string, number> = {};
+/** Sends a signed event as the source system would, and waits for the worker to finish processing it. */
+async function send(source: Source, eventType: string, entityType: string, entityId: string, payload: Json, opts: { facility?: string; version?: number; expect?: 'DEAD_LETTER' } = {}) {
+  const key = `${source}:${entityType}:${entityId}`;
+  const version = opts.version ?? (versions[key] = (versions[key] ?? 0) + 1);
+  const eventId = randomUUID();
+  const envelope = {
+    source_system: source, event_type: eventType, source_entity_type: entityType, source_entity_id: entityId, event_id: eventId, source_version: version,
+    occurred_at: new Date().toISOString(), facility_id: opts.facility ?? fac.nbo, correlation_id: `uat-${entityId}`,
+    payload: { company_code: companyCode, ...payload },
+  };
+  const body = JSON.stringify(envelope);
+  const ts = String(Math.floor(Date.now() / 1000));
+  const sig = 'v1=' + createHmac('sha256', SECRET[source]).update(`${ts}.`).update(body).digest('hex');
+  const res = await fetch(`${API}/integration/events`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-fintrack-timestamp': ts, 'x-fintrack-signature': sig }, body });
+  if (res.status >= 300) {
+    problems.push(`[${step}] ${eventType} ${entityId} -> ${res.status} ${(await res.text()).slice(0, 240)}`);
+    return;
+  }
+  for (let i = 0; i < 120; i++) {
+    const ev = await prisma.inboxEvent.findUnique({ where: { sourceSystem_eventId: { sourceSystem: source, eventId } }, select: { status: true, lastError: true } });
+    if (ev && ['PROCESSED', 'IGNORED_DUPLICATE'].includes(ev.status) && !opts.expect) return;
+    if (ev && ev.status === opts.expect) return;
+    if (ev && ['FAILED', 'DEAD_LETTER', 'PROCESSED'].includes(ev.status)) {
+      problems.push(`[${step}] ${eventType} ${entityId} -> ${ev.status}${opts.expect ? ` (expected ${opts.expect})` : ''}: ${ev.lastError ?? ''}`.slice(0, 300));
+      return;
+    }
+    await sleep(250);
+  }
+  problems.push(`[${step}] ${eventType} ${entityId} was not processed within 30 s (is the worker running?)`);
+}
+
+// ─────────────────────────────────────────── set-up ───────────────────────────────────────────
+
+async function setUp() {
+  section('Company, chart of accounts, periods and users');
+  const code = `HOSP${S}`;
+  if (await prisma.company.findUnique({ where: { code } })) {
+    throw new Error(`Company ${code} already exists. Build the UAT company on a fresh database, or pick another UAT_SUFFIX.`);
+  }
+  const ref = await seedReference(prisma, S);
+  companyCode = ref.company.code;
+  C = ref.company.id;
+  fac = { nbo: ref.facilities.nbo.externalId!, ksm: ref.facilities.ksm.externalId! };
+
+  // A group-wide data protection officer, so retention and group legal holds can be tested.
+  const dpo = await prisma.user.create({ data: { email: `group.dpo${S.toLowerCase()}@demo.fintrack.local`, displayName: 'Ruth Group Data Protection Officer' } });
+  await prisma.roleAssignment.create({ data: { userId: dpo.id, role: 'DATA_PROTECTION_OFFICER', companyId: null, facilityId: null } });
+
+  const audience = process.env.JWT_AUDIENCE || undefined;
+  const jwt = new JwtService({
+    secret: process.env.JWT_SECRET ?? 'change-me-dev-only',
+    signOptions: { issuer: process.env.JWT_ISSUER ?? 'fintrack', expiresIn: Number(process.env.UAT_TOKEN_TTL_SECONDS ?? 14 * 86400), ...(audience ? { audience } : {}) },
+  });
+  const users: Record<string, { id: string; roles: unknown[] }> = { ...ref.users, groupDpo: { id: dpo.id, roles: [{ role: 'DATA_PROTECTION_OFFICER', companyId: null, facilityId: null }] } };
+  for (const [k, u] of Object.entries(users)) tokens[k] = jwt.sign({ sub: u.id, roles: u.roles });
+  const people = await prisma.user.findMany({ where: { id: { in: Object.values(users).map((u) => u.id) } }, select: { id: true, email: true, displayName: true } });
+  const out = Object.fromEntries(Object.entries(users).map(([k, u]) => {
+    const p = people.find((x) => x.id === u.id)!;
+    return [k, { name: p.displayName, email: p.email, roles: (u.roles as { role: string }[]).map((r) => r.role), token: tokens[k] }];
+  }));
+  const file = process.env.UAT_TOKENS_FILE ?? 'uat-tokens.json';
+  writeFileSync(file, JSON.stringify({ api: API, company: { id: C, code: companyCode }, users: out }, null, 2) + '\n');
+  log(`company ${companyCode} (${C}); ${Object.keys(users).length} users; tokens written to ${file}`);
+  return ref;
+}
+
+// ─────────────────────────────────────────── general ledger ───────────────────────────────────────────
+
+async function ledger(A: Record<string, string>) {
+  section('General ledger: manual journals');
+  const mk = async (desc: string, date: string, dr: string, cr: string, amt: string, post = true) => {
+    const c = await call('maker', 'POST', '/journals', { companyId: C, journalDate: date, description: desc, lines: [{ accountId: A[dr], currency: 'KES', debit: amt, credit: '0' }, { accountId: A[cr], currency: 'KES', debit: '0', credit: amt }] });
+    const id = c?.journal?.id;
+    if (!id) return;
+    await call('maker', 'POST', `/journals/${id}/validate`, {});
+    if (!post) return;
+    await call('checker', 'POST', `/journals/${id}/approve`, {});
+    await call('checker', 'POST', `/journals/${id}/post`, {});
+  };
+  await mk('Opening balance: annual insurance prepaid', '2026-06-01', '1500', '3000', '500000.00');
+  await mk('Accrue October water bill', '2026-10-28', '6100', '2300', '23800.00');
+  await mk('Accrue November electricity (KPLC)', '2026-11-10', '6100', '2300', '184500.00');
+  await mk('Medical supplies consumed, theatre', '2026-11-12', '6000', '2300', '92340.75');
+  await mk('Reclass prepaid insurance', '2026-11-18', '6000', '1500', '41666.67', false); // waits for a checker
+  log('4 posted, 1 awaiting approval');
+}
+
+// ─────────────────────────────────────────── payables ───────────────────────────────────────────
+
+async function payables() {
+  section('Accounts payable: suppliers, POs, receipts, invoices, a payment run');
+  const st = (type: string, entity: string, id: string, payload: Json, version?: number, expect?: 'DEAD_LETTER') => send('SUPPLYTRACK', type, entity, id, payload, { version, expect });
+  const sups: [string, string, string][] = [[n('S-MEDS'), 'Kenya Medical Supplies Ltd', '0.02'], [n('S-LAB'), 'Afya Diagnostics', '0.05'], [n('S-KPLC'), 'Kenya Power', '0']];
+  for (const [id, name, wht] of sups) await st('supplytrack.supplier.approved', 'supplier', id, { supplier_id: id, code: id, name, currency: 'KES', payment_terms_days: 30, withholding_rate: wht, payee_ref: `vault:${id}` });
+  const mk = async (sup: string, po: string, lines: [string, string, string][], inv: string, invLines: [string, number, number][], date: string) => {
+    await st('supplytrack.po.approved', 'purchase_order', po, { po_number: po, supplier_id: sup, currency: 'KES', order_date: '2026-10-01', lines: lines.map(([ref, qty, price]) => ({ line_ref: ref, description: `Item ${ref}`, qty, unit_price: price, tax_rate: '0.16', expense_key: 'AP_EXPENSE:MEDICAL_SUPPLIES' })) });
+    await st('supplytrack.grn.accepted', 'goods_receipt', `GRN-${po}`, { grn_number: `GRN-${po}`, po_number: po, received_date: '2026-10-05', lines: lines.map(([ref, qty]) => ({ po_line_ref: ref, qty_accepted: qty })) });
+    let sub = 0;
+    let tax = 0;
+    const il = invLines.map(([ref, qty, price]) => {
+      const amt = qty * price;
+      sub += amt;
+      tax += amt * 0.16;
+      return { po_line_ref: ref, description: `Item ${ref}`, qty: String(qty), unit_price: String(price), tax_amount: (amt * 0.16).toFixed(2) };
+    });
+    await st('supplytrack.invoice.received', 'supplier_invoice', `SI-${inv}`, { supplier_id: sup, invoice_number: inv, po_number: po, match_type: 'THREE_WAY', invoice_date: date, currency: 'KES', subtotal: sub.toFixed(2), tax_amount: tax.toFixed(2), total: (sub + tax).toFixed(2), lines: il });
+  };
+  await mk(n('S-MEDS'), n('PO-1001'), [['1', '200', '450'], ['2', '50', '1200']], n('KMS-8841'), [['1', 200, 450], ['2', 50, 1200]], '2026-09-20');
+  await mk(n('S-MEDS'), n('PO-1002'), [['1', '100', '300']], n('KMS-8902'), [['1', 100, 300]], '2026-10-25');
+  await mk(n('S-LAB'), n('PO-2001'), [['1', '40', '2500']], n('AFD-1177'), [['1', 40, 2650]], '2026-10-28'); // 6% over the PO price: exception
+  await mk(n('S-LAB'), n('PO-2002'), [['1', '30', '1800']], n('AFD-1180'), [['1', 30, 1800]], '2026-08-15');
+  // The same invoice again with different formatting: a hard duplicate, never posted twice.
+  await st('supplytrack.invoice.received', 'supplier_invoice', `SI-${n('KMS-8902')}-RESENT`, { supplier_id: n('S-MEDS'), invoice_number: ` ${n('kms 8902')} `, po_number: n('PO-1002'), match_type: 'THREE_WAY', invoice_date: '2026-10-25', currency: 'KES', subtotal: '30000.00', tax_amount: '4800.00', total: '34800.00', lines: [{ po_line_ref: '1', description: 'Item 1', qty: '100', unit_price: '300', tax_amount: '4800.00' }] }, undefined, 'DEAD_LETTER');
+
+  const due = (await call('apOfficer', 'GET', `/ap/due?companyId=${C}&asOf=2026-12-31`)) ?? [];
+  if (Array.isArray(due) && due.length >= 2) {
+    const run = await call('apOfficer', 'POST', '/ap/payment-runs', { companyId: C, paymentDate: '2026-11-23', currency: 'KES', items: due.slice(0, 2).map((x: Json, i: number) => ({ invoiceId: x.id, amount: i === 0 ? x.payable : (Number(x.payable) / 2).toFixed(2) })) });
+    await call('checker', 'POST', `/ap/payment-runs/${run.id}/approve`, {});
+    const ex = await call('treasury', 'POST', `/ap/payment-runs/${run.id}/execute`, {});
+    if (ex?.instructions?.[0]) await call('treasury', 'POST', `/ap/payment-items/${ex.instructions[0].itemId}/result`, { status: 'PAID', bankReference: 'FT26327ABC' });
+    log(`payment run ${run.runNo}: one invoice paid in full, one half-paid (awaiting the bank result)`);
+  } else problems.push(`[${step}] expected at least two invoices due, got ${Array.isArray(due) ? due.length : 'none'}`);
+}
+
+// ─────────────────────────────────────────── receivables ───────────────────────────────────────────
+
+const invoice = (num: string, payer: string | undefined, type: string, date: string, lines: [string, string, string?, string?][], patient?: string) =>
+  send('CLINITRACK', 'clinitrack.invoice.finalized', 'invoice', num, {
+    invoice_number: num, currency: 'KES', invoice_date: date, debtor_type: type, debtor_ref: type === 'PATIENT' ? 'SELF' : 'MBR-REDACTED', payer_code: payer, patient_ref: patient, encounter_ref: `ENC-${num.slice(-4)}`,
+    lines: lines.map(([svc, amt, pt, dr], i) => ({ line_id: `${num}-L${i + 1}`, service_line: svc, revenue_mapping_key: svc, department_code: svc === 'LAB' ? 'LAB' : svc === 'PHARMACY' ? 'PHARM' : 'OPD', amount: amt, ...(pt ? { patient_share: pt } : {}), ...(dr ? { doctor_ref: dr } : {}) })),
+  });
+
+async function receivables(payers: Record<string, string>) {
+  section('Receivables & claims: invoices, claims, remittances, collections, provisions');
+  await invoice(n('NBO-INV-24001'), 'SHA', 'SHA', '2026-06-12', [['CONSULTATION', '3500.00'], ['LAB', '6200.00'], ['PHARMACY', '4850.00']]);
+  await invoice(n('NBO-INV-24017'), 'SHA', 'SHA', '2026-08-03', [['CONSULTATION', '2500.00'], ['LAB', '12400.00']]);
+  await invoice(n('NBO-INV-24102'), 'SHA', 'SHA', '2026-10-21', [['CONSULTATION', '3000.00'], ['PHARMACY', '7600.00']]);
+  await invoice(n('NBO-INV-24110'), 'AAR', 'PRIVATE_INSURER', '2026-10-02', [['CONSULTATION', '5000.00', '500.00'], ['LAB', '18750.00', '1875.00']], 'PT-7Q2K91');
+  await invoice(n('NBO-INV-24131'), 'JUBILEE', 'PRIVATE_INSURER', '2026-09-14', [['CONSULTATION', '4500.00', '450.00'], ['PHARMACY', '9800.00', '980.00']], 'PT-3M8D20');
+  await invoice(n('NBO-INV-24150'), 'KPC', 'CORPORATE', '2026-07-30', [['CONSULTATION', '6000.00'], ['LAB', '22000.00']]);
+  await invoice(n('NBO-INV-24166'), 'MOH', 'GOVERNMENT', '2026-05-18', [['CONSULTATION', '15000.00'], ['PHARMACY', '42500.00']]);
+  await invoice(n('NBO-INV-24190'), undefined, 'PATIENT', '2026-11-10', [['CONSULTATION', '2500.00'], ['PHARMACY', '1850.00']], 'PT-9X1C55');
+  await invoice(n('NBO-INV-24072'), undefined, 'PATIENT', '2026-07-05', [['LAB', '4200.00']], 'PT-2B6F43');
+
+  const claim = (c: string, inv: string, lines: Json[], payer = 'SHA') => send('CLINITRACK', 'clinitrack.claim.submitted', 'claim', c, { claim_number: c, payer_code: payer, invoice_number: inv, submitted_date: '2026-10-25', lines });
+  const L = (inv: string, i: number, amount: string) => ({ line_id: `${inv}-L${i}`, amount });
+  const i1 = n('NBO-INV-24001');
+  await claim(n('SHA-CLM-0901'), i1, [L(i1, 1, '3500.00'), L(i1, 2, '6200.00'), L(i1, 3, '4850.00')]);
+  await send('CLINITRACK', 'clinitrack.claim.adjudicated', 'claim', n('SHA-CLM-0901'), { claim_number: n('SHA-CLM-0901'), adjudicated_date: '2026-11-05', payer_reference: 'SHA/ADJ/88213', lines: [{ line_id: `${i1}-L1`, approved_amount: '3500.00' }, { line_id: `${i1}-L2`, approved_amount: '5200.00', rejected_amount: '1000.00', reason_code: 'TARIFF_CAP' }, { line_id: `${i1}-L3`, approved_amount: '4850.00' }] });
+  const i2 = n('NBO-INV-24017');
+  await claim(n('SHA-CLM-0944'), i2, [L(i2, 1, '2500.00'), L(i2, 2, '12400.00')]);
+  await send('CLINITRACK', 'clinitrack.claim.status_changed', 'claim', n('SHA-CLM-0944'), { claim_number: n('SHA-CLM-0944'), status: 'QUERIED', note: 'Attach lab results for line 2' });
+  const i3 = n('NBO-INV-24102');
+  await claim(n('SHA-CLM-1012'), i3, [L(i3, 1, '3000.00'), L(i3, 2, '7600.00')]);
+  const i4 = n('NBO-INV-24110');
+  await claim(n('AAR-C-55120'), i4, [L(i4, 1, '4500.00'), L(i4, 2, '16875.00')], 'AAR');
+  await send('CLINITRACK', 'clinitrack.claim.adjudicated', 'claim', n('AAR-C-55120'), { claim_number: n('AAR-C-55120'), adjudicated_date: '2026-10-30', lines: [{ line_id: `${i4}-L1`, approved_amount: '4500.00' }, { line_id: `${i4}-L2`, approved_amount: '16875.00' }] });
+
+  await send('CLINITRACK', 'clinitrack.payment.received', 'receipt', n('RCPT-77810'), { receipt_number: n('RCPT-77810'), patient_ref: 'PT-7Q2K91', invoice_number: i4, method: 'MPESA', amount: '2375.00', currency: 'KES', received_date: '2026-10-02' });
+  await send('CLINITRACK', 'clinitrack.payment.received', 'receipt', n('RCPT-77911'), { receipt_number: n('RCPT-77911'), patient_ref: 'PT-9X1C55', invoice_number: n('NBO-INV-24190'), method: 'CASH', amount: '3000.00', currency: 'KES', received_date: '2026-11-10' });
+
+  // Remittances: SHA at claim level (plus a line for an invoice FinTrack has never seen), AAR line by line, KPC unmatched.
+  await call('arOfficer', 'POST', '/ar/remittances', { companyId: C, payerId: payers.SHA, reference: n('SHA-EFT-261120-01'), receivedDate: '2026-11-20', currency: 'KES', amount: '14000.00', lines: [{ invoiceNumber: i1, claimNumber: n('SHA-CLM-0901'), amount: '13550.00' }, { invoiceNumber: n('NBO-INV-23950'), amount: '450.00' }] });
+  await call('arOfficer', 'POST', '/ar/remittances', { companyId: C, payerId: payers.AAR, reference: n('AAR-RTGS-0045812'), receivedDate: '2026-11-18', currency: 'KES', amount: '15000.00', lines: [{ invoiceNumber: i4, sourceLineId: `${i4}-L1`, amount: '4500.00' }, { invoiceNumber: i4, sourceLineId: `${i4}-L2`, amount: '10500.00' }] });
+  await call('arOfficer', 'POST', '/ar/remittances', { companyId: C, payerId: payers.KPC, reference: n('KPC-EFT-118230'), receivedDate: '2026-11-25', currency: 'KES', amount: '10000.00', lines: [], autoMatch: false });
+
+  const jub = (await call('controller', 'GET', `/ar/invoices?companyId=${C}&search=${encodeURIComponent(n('NBO-INV-24131'))}`))?.items?.[0];
+  if (jub) await call('debtManager', 'POST', `/ar/invoices/${jub.id}/disputes`, { party: 'PAYER', reason: 'Jubilee says pre-authorisation missing for pharmacy line', amount: '8820.00' });
+  await call('debtManager', 'POST', '/ar/promises', { companyId: C, party: 'PAYER', payerId: payers.MOH, amount: '30000.00', promisedDate: '2026-12-10', note: 'Treasury release expected after exchequer' });
+  await call('debtManager', 'POST', '/ar/collections/activities', { companyId: C, party: 'PAYER', payerId: payers.MOH, type: 'LETTER', note: 'Sent statement and demand letter to the PS office', nextActionDate: '2026-12-03' });
+  await call('debtManager', 'POST', '/ar/collections/activities', { companyId: C, party: 'PAYER', payerId: payers.KPC, type: 'CALL', note: 'HR confirmed partial payment sent, advice to follow', nextActionDate: '2026-11-30' });
+  const pinv = (await call('controller', 'GET', `/ar/invoices?companyId=${C}&search=${encodeURIComponent(n('NBO-INV-24072'))}`))?.items?.[0];
+  if (pinv) {
+    const det = await call('controller', 'GET', `/ar/invoices/${pinv.id}`);
+    if (det?.items?.[0]) await call('debtManager', 'POST', '/ar/write-offs', { itemId: det.items[0].id, amount: '4200.00', reason: 'Patient deceased, estate has no assets (confirmed by social worker)' }); // awaits approval
+  }
+  const run = await call('debtManager', 'POST', '/ar/provisions/runs', { companyId: C, asOf: '2026-11-30' });
+  if (run?.id) await call('checker', 'POST', `/ar/provisions/runs/${run.id}/approve`, {});
+  log('9 invoices, 4 claims, 2 cashier receipts, 3 remittances, a dispute, a promise, a write-off awaiting approval, a provision run');
+}
+
+// ─────────────────────────────────────────── payroll ───────────────────────────────────────────
+
+const COMPONENTS = [
+  { code: 'BASIC', name: 'Basic salary', kind: 'EARNING', expense_key: 'BASIC' },
+  { code: 'HOUSE', name: 'House allowance', kind: 'EARNING', expense_key: 'ALLOWANCES' },
+  { code: 'NIGHT', name: 'Night duty allowance', kind: 'EARNING', expense_key: 'ALLOWANCES' },
+  { code: 'MILEAGE', name: 'Mileage claim', kind: 'REIMBURSEMENT', expense_key: 'REIMBURSEMENTS' },
+  { code: 'PAYE', name: 'PAYE', kind: 'DEDUCTION', creditor_code: 'KRA_PAYE' },
+  { code: 'NSSF_EE', name: 'NSSF employee', kind: 'DEDUCTION', creditor_code: 'NSSF' },
+  { code: 'NSSF_ER', name: 'NSSF employer', kind: 'EMPLOYER_CONTRIBUTION', creditor_code: 'NSSF', expense_key: 'EMPLOYER_STATUTORY' },
+  { code: 'SHIF', name: 'SHIF', kind: 'DEDUCTION', creditor_code: 'SHIF' },
+  { code: 'AHL_EE', name: 'Housing levy employee', kind: 'DEDUCTION', creditor_code: 'AHL' },
+  { code: 'AHL_ER', name: 'Housing levy employer', kind: 'EMPLOYER_CONTRIBUTION', creditor_code: 'AHL', expense_key: 'EMPLOYER_STATUTORY' },
+  { code: 'SACCO', name: 'SACCO savings', kind: 'DEDUCTION', creditor_code: 'SACCO' },
+  { code: 'HELB', name: 'HELB loan', kind: 'DEDUCTION', creditor_code: 'HELB' },
+  { code: 'LOANREC', name: 'Staff loan recovery', kind: 'RECOVERY' },
+];
+const KIND = Object.fromEntries(COMPONENTS.map((c) => [c.code, c.kind]));
+const r2 = (x: ReturnType<typeof d>) => x.toDecimalPlaces(2).toFixed(2);
+type Extra = Partial<Record<'SACCO' | 'HELB' | 'LOANREC' | 'NIGHT' | 'MILEAGE', number>>;
+const STAFF: [string, string, number, string, string, Extra][] = [
+  ['EMP-1001', 'OPD', 185000, 'BANK_TRANSFER', '01100234567801', { SACCO: 5000 }],
+  ['EMP-1002', 'LAB', 120000, 'BANK_TRANSFER', '01100234567802', { HELB: 3500 }],
+  ['EMP-1003', 'PHARM', 98000, 'BANK_TRANSFER', '01100234567803', { SACCO: 3000, LOANREC: 4000 }],
+  ['EMP-1004', 'OPD', 76000, 'MPESA', '254711002233', { NIGHT: 6000 }],
+  ['EMP-1005', 'OPD', 64000, 'MPESA', '254722114455', { NIGHT: 6000, MILEAGE: 2400 }],
+  ['EMP-1006', 'LAB', 58000, 'BANK_TRANSFER', '01100234567806', { SACCO: 2000 }],
+  ['EMP-1007', 'PHARM', 42000, 'MPESA', '254733998877', {}],
+  ['EMP-1008', 'OPD', 38000, 'MPESA', '254701556677', { NIGHT: 4000 }],
+];
+function slip(basic: number, extra: Extra, bump = 0) {
+  const b = d(basic + bump);
+  const earn = b.plus(15000).plus(extra.NIGHT ?? 0);
+  const lines = [{ component: 'BASIC', amount: r2(b) }, { component: 'HOUSE', amount: '15000.00' }];
+  if (extra.NIGHT) lines.push({ component: 'NIGHT', amount: r2(d(extra.NIGHT)) });
+  if (extra.MILEAGE) lines.push({ component: 'MILEAGE', amount: r2(d(extra.MILEAGE)) });
+  lines.push({ component: 'PAYE', amount: r2(earn.minus(24000).mul('0.30')) });
+  lines.push({ component: 'NSSF_EE', amount: '2160.00' }, { component: 'NSSF_ER', amount: '2160.00' });
+  lines.push({ component: 'SHIF', amount: r2(earn.mul('0.0275')) }, { component: 'AHL_EE', amount: r2(earn.mul('0.015')) }, { component: 'AHL_ER', amount: r2(earn.mul('0.015')) });
+  for (const k of ['SACCO', 'HELB', 'LOANREC'] as const) if (extra[k]) lines.push({ component: k, amount: r2(d(extra[k]!)) });
+  return lines;
+}
+interface Emp { ref: string; dept: string; method?: string; account?: string; lines: { component: string; amount: string }[] }
+async function sendBatch(b: { ref: string; version?: number; period: string; payDate: string; type?: string; adjusts?: string; facility?: string; employees: Emp[] }) {
+  let g = d(0), l = d(0), er = d(0), net = d(0);
+  const emps = b.employees.map((e) => {
+    let eg = d(0), el = d(0);
+    for (const x of e.lines) {
+      const k = KIND[x.component];
+      if (['EARNING', 'REIMBURSEMENT', 'ADVANCE'].includes(k)) eg = eg.plus(x.amount);
+      else if (['DEDUCTION', 'RECOVERY'].includes(k)) el = el.plus(x.amount);
+      else er = er.plus(x.amount);
+    }
+    g = g.plus(eg); l = l.plus(el); net = net.plus(eg.minus(el));
+    return { employee_ref: e.ref, department_code: e.dept, net_pay: r2(eg.minus(el)), ...(e.method ? { payee: { payment_method: e.method, payee_account: e.account } } : {}), lines: e.lines };
+  });
+  await send('PEOPLETRACK', 'peopletrack.payroll.approved', 'payroll_batch', b.ref, {
+    batch_ref: b.ref, batch_type: b.type ?? 'REGULAR', ...(b.adjusts ? { adjusts_batch_ref: b.adjusts } : {}), period: b.period, pay_date: b.payDate, currency: 'KES', approved_by_ref: 'PT-HR-DIRECTOR', components: COMPONENTS, employees: emps,
+    control: { employee_count: emps.length, gross_total: r2(g), deductions_total: r2(l), employer_total: r2(er), net_total: r2(net), content_hash: createHash('sha256').update(payrollCanonical(emps as never)).digest('hex') },
+  }, { facility: b.facility, version: b.version });
+}
+const staff = (bump = 0): Emp[] => STAFF.map(([ref, dept, basic, method, account, extra]) => ({ ref: n(ref), dept, method, account, lines: slip(basic, extra, bump) }));
+
+async function payroll() {
+  section('Payroll: October paid, remitted and locked; November in progress');
+  const batchFor = async (ref: string) => ((await call('controller', 'GET', `/payroll/batches?companyId=${C}`)) ?? []).find((x: Json) => x.batchRef === ref && !['SUPERSEDED', 'REVERSED'].includes(x.status));
+  const octRef = n('PT-NBO-2026-10');
+  await sendBatch({ ref: octRef, period: '2026-10', payDate: '2026-10-28', employees: staff() });
+  const oct = await batchFor(octRef);
+  if (!oct) return void problems.push(`[${step}] October batch not found`);
+  await call('checker', 'POST', `/payroll/batches/${oct.id}/approve`, {});
+  for (const method of ['BANK_TRANSFER', 'MPESA']) {
+    const run = await call('payrollAccountant', 'POST', '/payroll/pay-runs', { companyId: C, payDate: '2026-10-28', method, batchIds: [oct.id] });
+    await call('checker', 'POST', `/payroll/pay-runs/${run.id}/approve`, {});
+    const rel = await call('treasury', 'POST', `/payroll/pay-runs/${run.id}/release`, {});
+    await call('treasury', 'POST', `/payroll/pay-runs/${run.id}/results`, { fileRef: `${method === 'MPESA' ? 'B2C' : 'EFT'}-261028-${String(run.runNo).slice(-3)}`, results: (rel?.run?.items ?? []).map((i: Json) => ({ itemId: i.id, status: 'PAID', reference: `OK-${i.id.slice(0, 6)}` })) });
+  }
+  const creds = Object.fromEntries(((await call('controller', 'GET', `/payroll/creditors?companyId=${C}`)) ?? []).map((c: Json) => [c.code, c.id]));
+  for (const [code, prn] of [['KRA_PAYE', 'KRA-PRN-2026110700451'], ['NSSF', 'NSSF-SLIP-26-10-88'], ['SHIF', 'SHIF-261007-2231'], ['AHL', 'KRA-PRN-2026110700452'], ['SACCO', 'SACCO-OCT-26'], ['HELB', 'HELB-OCT-26-0091']]) {
+    const r = await call('payrollAccountant', 'POST', '/payroll/remittances', { companyId: C, creditorId: creds[code], reference: n(prn), payDate: '2026-11-07' });
+    await call('checker', 'POST', `/payroll/remittances/${r.id}/approve`, {});
+    await call('treasury', 'POST', `/payroll/remittances/${r.id}/result`, { status: 'PAID', bankReference: `BNK-${prn.slice(-6)}`, valueDate: '2026-11-07' });
+  }
+  await call('checker', 'POST', '/payroll/periods/lock', { companyId: C, periodCode: '2026-10' });
+
+  const novRef = n('PT-NBO-2026-11');
+  await sendBatch({ ref: novRef, period: '2026-11', payDate: '2026-11-27', employees: staff() });
+  await sendBatch({ ref: novRef, version: 2, period: '2026-11', payDate: '2026-11-27', employees: staff(1500) }); // late overtime correction
+  const nov = await batchFor(novRef);
+  if (!nov) return void problems.push(`[${step}] November batch not found`);
+  await call('checker', 'POST', `/payroll/batches/${nov.id}/approve`, {});
+  const bank = await call('payrollAccountant', 'POST', '/payroll/pay-runs', { companyId: C, payDate: '2026-11-27', method: 'BANK_TRANSFER', batchIds: [nov.id] });
+  await call('checker', 'POST', `/payroll/pay-runs/${bank.id}/approve`, {});
+  const rel = await call('treasury', 'POST', `/payroll/pay-runs/${bank.id}/release`, {});
+  await call('treasury', 'POST', `/payroll/pay-runs/${bank.id}/results`, { fileRef: 'EFT-261127-014', results: (rel?.run?.items ?? []).map((i: Json, k: number) => ({ itemId: i.id, status: k === 1 ? 'FAILED' : 'PAID', reason: k === 1 ? 'Beneficiary account dormant' : undefined })) });
+  const mp = await call('payrollAccountant', 'POST', '/payroll/pay-runs', { companyId: C, payDate: '2026-11-28', method: 'MPESA', batchIds: [nov.id] });
+  await call('checker', 'POST', `/payroll/pay-runs/${mp.id}/approve`, {}); // approved, not yet released
+  await call('payrollAccountant', 'POST', '/payroll/remittances', { companyId: C, creditorId: creds.KRA_PAYE, reference: n('KRA-PRN-2026120800117'), payDate: '2026-12-08' }); // awaits approval
+
+  const adjRef = n('PT-NBO-2026-11-ADJ1');
+  await sendBatch({ ref: adjRef, period: '2026-11', payDate: '2026-11-27', type: 'ADJUSTMENT', adjusts: octRef, employees: [{ ref: n('EMP-1006'), dept: 'LAB', lines: [{ component: 'PAYE', amount: '-1800.00' }] }] });
+  const adj = await batchFor(adjRef);
+  if (adj) await call('checker', 'POST', `/payroll/batches/${adj.id}/approve`, {});
+  await sendBatch({ ref: n('PT-KSM-2026-11'), period: '2026-11', payDate: '2026-11-27', facility: fac.ksm, employees: [
+    { ref: n('EMP-2001'), dept: 'OPD', method: 'BANK_TRANSFER', account: '02200345678901', lines: slip(110000, { SACCO: 2500 }) },
+    { ref: n('EMP-2002'), dept: 'OPD', method: 'MPESA', account: '254799001122', lines: slip(52000, { NIGHT: 4000 }) },
+    { ref: n('EMP-2003'), dept: 'LAB', method: 'MPESA', account: '254788776655', lines: slip(47000, {}) },
+  ] }); // Kisumu batch awaiting approval
+  log('October closed; November posted with one failed bank payment, an M-PESA run to release, an adjustment and a Kisumu batch to approve');
+}
+
+// ─────────────────────────────────────────── doctors ───────────────────────────────────────────
+
+async function doctors(payers: Record<string, string>) {
+  section("Doctors' fees: contracts under all five models, collections, advances, a settlement run");
+  const remit = (payer: string, inv: string, line: number, amount: string, date: string) =>
+    call('arOfficer', 'POST', '/ar/remittances', { companyId: C, payerId: payers[payer], reference: n(`EFT-DR-${inv.match(/INV-(\d+)/)?.[1]}-${line}-${date.slice(5).replace('-', '')}`), receivedDate: date, currency: 'KES', amount, lines: [{ invoiceNumber: inv, sourceLineId: `${inv}-L${line}`, amount }] });
+  const docs: [string, string, string, Json, string?][] = [
+    ['DR-1001', 'Dr Achieng Otieno', 'General Surgery', { model: 'RETENTION_ADVANCE', retentionPct: '0.3', advancePct: '0.5' }, '150000.00'],
+    ['DR-1002', 'Dr Brian Mwangi', 'Radiology', { model: 'FULL_COLLECTED' }],
+    ['DR-1003', 'Dr Fatuma Hassan', 'Paediatrics', { model: 'REVENUE_SHARE', sharePct: '0.6', rates: [{ serviceLine: 'LAB', sharePct: '0.4' }] }],
+    ['DR-1004', 'Dr Peter Kamau', 'Anaesthesia', { model: 'GUARANTEED_MINIMUM', sharePct: '0.5', guaranteeUnit: 'SESSION', guaranteeRate: '15000.00' }],
+    ['DR-1005', 'Dr Grace Wanjiru', 'Obstetrics & Gynaecology', { model: 'HYBRID_ADVANCE', sharePct: '0.65', advancePct: '0.4' }, '100000.00'],
+  ];
+  const ids: Record<string, string> = {};
+  for (const [code, name, specialty, terms, limit] of docs) {
+    const doc = await call('feesAccountant', 'POST', '/doctors', { companyId: C, code, name, specialty, payeeMethod: code === 'DR-1004' ? 'MPESA' : 'BANK_TRANSFER', payeeAccount: code === 'DR-1004' ? '254712345678' : `0110099887${code.slice(-3)}` });
+    if (!doc?.id) continue;
+    ids[code] = doc.id;
+    const c = await call('feesAccountant', 'POST', '/doctors/contracts', { doctorId: doc.id, effectiveFrom: '2026-01-01', ...terms });
+    await call('checker', 'POST', `/doctors/contracts/${c.id}/approve`, {});
+    if (limit) await call('checker', 'POST', `/doctors/${doc.id}/advance-limit`, { advanceLimit: limit, reason: 'Medical advisory committee approval MAC/11/2026' });
+  }
+  if (ids['DR-1003']) await call('feesAccountant', 'POST', '/doctors/contracts', { doctorId: ids['DR-1003'], model: 'REVENUE_SHARE', effectiveFrom: '2027-01-01', sharePct: '0.65', notes: '2027 renewal' }); // awaits approval
+
+  const I = (x: string) => n(`NBO-INV-${x}`);
+  await invoice(I('30101'), 'AAR', 'PRIVATE_INSURER', '2026-10-06', [['CONSULTATION', '85000.00', undefined, 'DR-1001'], ['LAB', '12000.00']]);
+  await invoice(I('30102'), 'SHA', 'SHA', '2026-10-09', [['CONSULTATION', '120000.00', undefined, 'DR-1001']]);
+  await invoice(I('30103'), 'JUBILEE', 'PRIVATE_INSURER', '2026-10-12', [['CONSULTATION', '24000.00', undefined, 'DR-1002'], ['LAB', '18000.00', undefined, 'DR-1002']]);
+  await invoice(I('30104'), 'SHA', 'SHA', '2026-10-14', [['CONSULTATION', '9000.00', undefined, 'DR-1003'], ['LAB', '6500.00', undefined, 'DR-1003']]);
+  await invoice(I('30105'), 'SHA', 'SHA', '2026-10-20', [['CONSULTATION', '15000.00', undefined, 'DR-1004'], ['CONSULTATION', '12000.00', undefined, 'DR-1004']]);
+  await invoice(I('30106'), 'AAR', 'PRIVATE_INSURER', '2026-10-21', [['CONSULTATION', '18000.00', undefined, 'DR-1004']]);
+  await invoice(I('30107'), 'KPC', 'CORPORATE', '2026-10-27', [['CONSULTATION', '22000.00', undefined, 'DR-1004']]);
+  await invoice(I('30108'), 'AAR', 'PRIVATE_INSURER', '2026-10-30', [['CONSULTATION', '140000.00', undefined, 'DR-1005']]);
+  await invoice(I('30109'), 'SHA', 'SHA', '2026-11-04', [['CONSULTATION', '11000.00', undefined, 'DR-1003'], ['LAB', '4800.00', undefined, 'DR-1099']]); // unknown doctor
+  await invoice(I('30110'), 'JUBILEE', 'PRIVATE_INSURER', '2026-11-11', [['CONSULTATION', '36000.00', undefined, 'DR-1002']]);
+  await invoice(I('30111'), 'AAR', 'PRIVATE_INSURER', '2026-11-16', [['CONSULTATION', '95000.00', undefined, 'DR-1005']]);
+  await invoice(I('30112'), 'SHA', 'SHA', '2026-11-19', [['CONSULTATION', '60000.00', undefined, 'DR-1001']]);
+
+  await remit('AAR', I('30101'), 1, '40000.00', '2026-10-28');
+  await remit('JUBILEE', I('30103'), 1, '24000.00', '2026-10-30');
+  await remit('JUBILEE', I('30103'), 2, '9000.00', '2026-10-30');
+  await remit('SHA', I('30104'), 1, '9000.00', '2026-11-02');
+  await remit('SHA', I('30104'), 2, '6500.00', '2026-11-02');
+  await remit('SHA', I('30105'), 1, '15000.00', '2026-11-05');
+  await remit('AAR', I('30108'), 1, '40000.00', '2026-11-08');
+  await call('feesAccountant', 'POST', '/doctors/sync', { companyId: C, journalDate: '2026-11-20' });
+
+  if (ids['DR-1001'] && ids['DR-1005']) {
+    const a1 = await call('feesAccountant', 'POST', '/doctors/advances', { doctorId: ids['DR-1001'], amount: '50000.00', reason: 'Pre-collection advance on SHA surgical list (October)' });
+    await call('checker', 'POST', `/doctors/advances/${a1.id}/approve`, {});
+    await call('treasury', 'POST', `/doctors/advances/${a1.id}/pay`, { reference: n('EQB-FT-88120'), valueDate: '2026-11-20' });
+    const a2 = await call('feesAccountant', 'POST', '/doctors/advances', { doctorId: ids['DR-1005'], amount: '25000.00', reason: 'Hybrid advance, October deliveries' });
+    await call('checker', 'POST', `/doctors/advances/${a2.id}/approve`, {});
+    await call('treasury', 'POST', `/doctors/advances/${a2.id}/pay`, { reference: n('EQB-FT-88121'), valueDate: '2026-11-20' });
+    await call('feesAccountant', 'POST', '/doctors/advances', { doctorId: ids['DR-1005'], amount: '10000.00', reason: 'Hybrid advance, November list' }); // within capacity; awaits approval
+  }
+  await remit('SHA', I('30102'), 1, '60000.00', '2026-11-22'); // recovers Dr Otieno's advance first
+  await call('feesAccountant', 'POST', '/doctors/sync', { companyId: C, journalDate: '2026-11-22' });
+
+  const run = await call('feesAccountant', 'POST', '/doctors/settlement-runs', { companyId: C, periodCode: '2026-10', payDate: '2026-11-25' });
+  if (run?.id) {
+    await call('checker', 'POST', `/doctors/settlement-runs/${run.id}/approve`, {});
+    const lines = (await call('auditor', 'GET', `/doctors/settlement-runs/${run.id}`))?.lines ?? [];
+    await call('treasury', 'POST', `/doctors/settlement-runs/${run.id}/results`, { valueDate: '2026-11-25', results: lines.map((l: Json, i: number) => (l.doctor.code === 'DR-1003' ? { doctorId: l.doctorId, status: 'FAILED', reason: 'Beneficiary account dormant' } : { doctorId: l.doctorId, status: 'PAID', reference: `EQB-BULK-5521-${i + 1}` })) });
+  }
+  await remit('KPC', I('30107'), 1, '22000.00', '2026-11-26');
+  await remit('JUBILEE', I('30110'), 1, '30000.00', '2026-11-26');
+  await remit('AAR', I('30111'), 1, '50000.00', '2026-11-27');
+  await call('feesAccountant', 'POST', '/doctors/sync', { companyId: C, journalDate: '2026-11-27' });
+  log('5 doctors, 12 invoices with fee lines, 13 collections, 2 paid advances, an October settlement with one failed payment');
+}
+
+// ─────────────────────────────────────────── budgets ───────────────────────────────────────────
+
+async function budgets(A: Record<string, string>, payers: Record<string, string>) {
+  section('Budgets & vote heads: FY2026 budget, revisions, commitments, receipt allocations');
+  const heads: [string, string, string[]][] = [
+    ['VH-DRUGS', 'Drugs and medical supplies', ['6000']],
+    ['VH-UTIL', 'Utilities and facility running', ['6100']],
+    ['VH-STAFF', 'Staff costs', ['5000', '5010', '5020', '5030']],
+    ['VH-DOCTORS', "Doctors' professional fees", ['5100']],
+    ['VH-BADDEBT', 'Bad and doubtful debts', ['6500']],
+    ['VH-CAPEX', 'Medical equipment (capital)', ['1600']],
+    ['VH-LAB', 'Laboratory reagents fund', []],
+    ['VH-OPS', 'General operations reserve', []],
+  ];
+  const vh: Record<string, string> = {};
+  for (const [code, name, accts] of heads) {
+    const v = await call('maker', 'POST', '/budgets/vote-heads', { companyId: C, code, name });
+    vh[code] = v.id;
+    for (const a of accts) await call('maker', 'POST', `/budgets/vote-heads/${v.id}/accounts`, { accountId: A[a] });
+  }
+  await call('maker', 'POST', '/budgets/commitments/rebuild', { companyId: C });
+  const amounts: [string, string][] = [['VH-DRUGS', '2400000'], ['VH-UTIL', '480000'], ['VH-STAFF', '9600000'], ['VH-DOCTORS', '3200000'], ['VH-BADDEBT', '250000'], ['VH-CAPEX', '1800000'], ['VH-LAB', '600000'], ['VH-OPS', '900000']];
+  const b = await call('maker', 'POST', '/budgets', { companyId: C, fiscalYear: 2026, name: 'FY2026 operating and capital budget', lines: amounts.map(([c, a]) => ({ voteHeadId: vh[c], amount: a })) });
+  await call('checker', 'POST', `/budgets/${b.id}/approve`, {});
+  const v1 = await call('maker', 'POST', `/budgets/${b.id}/revisions`, { kind: 'VIREMENT', reason: 'Fund theatre consumables from operations reserve (MC/09/2026)', effectiveDate: '2026-09-15', lines: [{ voteHeadId: vh['VH-OPS'], amount: '-200000' }, { voteHeadId: vh['VH-DRUGS'], amount: '200000' }] });
+  await call('checker', 'POST', `/budgets/revisions/${v1.id}/approve`, {});
+  const v2 = await call('maker', 'POST', `/budgets/${b.id}/revisions`, { kind: 'SUPPLEMENTARY', reason: 'Electricity tariff review, EPRA Oct 2026', effectiveDate: '2026-11-01', lines: [{ voteHeadId: vh['VH-UTIL'], amount: '60000' }] });
+  await call('controller', 'POST', `/budgets/revisions/${v2.id}/approve`, {});
+  await call('maker', 'POST', `/budgets/${b.id}/revisions`, { kind: 'SUPPLEMENTARY', reason: 'Second ultrasound machine for maternity', effectiveDate: '2026-11-25', lines: [{ voteHeadId: vh['VH-CAPEX'], amount: '650000' }] }); // awaits approval
+
+  const st = (type: string, entity: string, id: string, payload: Json, version?: number) => send('SUPPLYTRACK', type, entity, id, payload, { version });
+  await st('supplytrack.requisition.approved', 'requisition', n('PR-26-0141'), { requisition_number: n('PR-26-0141'), request_date: '2026-11-10', currency: 'KES', lines: [{ line_ref: '1', description: 'IV giving sets (5,000)', amount: '175000', expense_key: 'AP_EXPENSE:MEDICAL_SUPPLIES' }, { line_ref: '2', description: 'Surgical gloves (800 boxes)', amount: '96000', expense_key: 'AP_EXPENSE:MEDICAL_SUPPLIES' }] });
+  await st('supplytrack.requisition.approved', 'requisition', n('PR-26-0142'), { requisition_number: n('PR-26-0142'), request_date: '2026-11-12', currency: 'KES', lines: [{ line_ref: '1', description: 'Patient monitor, ICU bay 4', amount: '420000', expense_key: 'AP_EXPENSE:EQUIPMENT' }] });
+  await st('supplytrack.requisition.approved', 'requisition', n('PR-26-0150'), { requisition_number: n('PR-26-0150'), request_date: '2026-11-24', currency: 'KES', lines: [{ line_ref: '1', description: 'Generator service contract (Q1)', amount: '85000', expense_key: 'AP_EXPENSE:UTILITIES' }] });
+  const po = (num: string, sup: string, date: string, lines: [string, string, string, string, string][], extra: Json = {}, v?: number) =>
+    st('supplytrack.po.approved', 'purchase_order', num, { po_number: num, supplier_id: sup, currency: 'KES', order_date: date, lines: lines.map(([ref, desc, qty, price, key]) => ({ line_ref: ref, description: desc, qty, unit_price: price, tax_rate: '0.16', expense_key: key })), ...extra }, v);
+  await po(n('PO-26-0311'), n('S-MEDS'), '2026-11-14', [['1', 'IV giving sets', '5000', '34.50', 'AP_EXPENSE:MEDICAL_SUPPLIES'], ['2', 'Surgical gloves (box)', '800', '118', 'AP_EXPENSE:MEDICAL_SUPPLIES']], { requisition_ref: n('PR-26-0141') });
+  await po(n('PO-26-0312'), n('S-LAB'), '2026-11-15', [['1', 'Patient monitor, ICU', '1', '415000', 'AP_EXPENSE:EQUIPMENT']], { requisition_ref: n('PR-26-0142') });
+  await po(n('PO-26-0315'), n('S-KPLC'), '2026-11-18', [['1', 'Power factor correction works', '1', '540000', 'AP_EXPENSE:UTILITIES']]); // over the utilities budget
+  await po(n('PO-26-0316'), n('S-LAB'), '2026-11-20', [['1', 'Reagent rental', '12', '9500', 'AP_EXPENSE:MEDICAL_SUPPLIES']]);
+  await po(n('PO-26-0316'), n('S-LAB'), '2026-11-20', [['1', 'Reagent rental', '12', '9500', 'AP_EXPENSE:MEDICAL_SUPPLIES']], { status: 'CANCELLED' }, 2);
+  await st('supplytrack.grn.accepted', 'goods_receipt', n('GRN-26-0904'), { grn_number: n('GRN-26-0904'), po_number: n('PO-26-0311'), received_date: '2026-11-21', lines: [{ po_line_ref: '1', qty_accepted: '3000' }, { po_line_ref: '2', qty_accepted: '800' }] });
+  await st('supplytrack.invoice.received', 'supplier_invoice', `SI-${n('KMS-77120')}`, { supplier_id: n('S-MEDS'), invoice_number: n('KMS-77120'), po_number: n('PO-26-0311'), match_type: 'THREE_WAY', invoice_date: '2026-11-23', currency: 'KES', subtotal: '94400.00', tax_amount: '15104.00', total: '109504.00', lines: [{ po_line_ref: '2', description: 'Surgical gloves', qty: '800', unit_price: '118', tax_amount: '15104.00' }] });
+
+  const rules = [
+    { voteHeadId: vh['VH-LAB'], name: 'SHA laboratory receipts to reagents fund', method: 'PERCENTAGE', priority: 1, pct: '0.4', payerId: payers.SHA, serviceLine: 'LAB' },
+    { voteHeadId: vh['VH-DOCTORS'], name: "Consultation receipts to doctors' fees", method: 'PERCENTAGE', priority: 2, pct: '0.35', serviceLine: 'CONSULTATION' },
+    { voteHeadId: vh['VH-UTIL'], name: 'Utilities standing amount per run', method: 'FIXED', priority: 10, capAmount: '40000' },
+    { voteHeadId: vh['VH-DRUGS'], name: 'Drugs: fill unfunded budget first (cap per run)', method: 'PRIORITY', priority: 20, capAmount: '150000' },
+    { voteHeadId: vh['VH-STAFF'], name: 'Staff costs share of the remainder', method: 'PERCENTAGE', priority: 30, pct: '0.6' },
+    { voteHeadId: vh['VH-OPS'], name: 'Operations reserve share of the remainder', method: 'PERCENTAGE', priority: 31, pct: '0.25' },
+  ];
+  for (const r of rules) await call('maker', 'POST', '/budgets/allocation-rules', { companyId: C, effectiveFrom: '2026-01-01', ...r });
+  const r1 = await call('maker', 'POST', '/budgets/allocation-runs', { companyId: C });
+  if (r1?.id) {
+    const d1 = await call('auditor', 'GET', `/budgets/allocation-runs/${r1.id}`);
+    if (Number(d1?.unallocated) > 1) await call('maker', 'POST', `/budgets/allocation-runs/${r1.id}/manual-lines`, { voteHeadId: vh['VH-CAPEX'], amount: (Math.floor(Number(d1.unallocated) * 100) / 100).toFixed(2), note: 'Remainder to equipment sinking fund (board resolution 14/2026)' });
+    await call('checker', 'POST', `/budgets/allocation-runs/${r1.id}/approve`, {});
+  }
+  const inv = n('NBO-INV-30140');
+  await invoice(inv, 'SHA', 'SHA', '2026-11-22', [['LAB', '48000.00'], ['CONSULTATION', '30000.00']]);
+  await call('arOfficer', 'POST', '/ar/remittances', { companyId: C, payerId: payers.SHA, reference: n('EFT-SHA-261127'), receivedDate: '2026-11-27', currency: 'KES', amount: '50000.00', lines: [{ invoiceNumber: inv, sourceLineId: `${inv}-L1`, amount: '30000.00' }, { invoiceNumber: inv, sourceLineId: `${inv}-L2`, amount: '20000.00' }] });
+  await call('maker', 'POST', '/budgets/allocation-runs', { companyId: C }); // awaits approval
+  log('8 vote heads, approved budget with 2 revisions (1 pending), 3 requisitions, 4 POs, 1 receipt, 1 invoice, 2 allocation runs');
+}
+
+// ─────────────────────────────────────────── cash & bank ───────────────────────────────────────────
+
+async function cash(A: Record<string, string>) {
+  section('Cash & bank: accounts, a November statement, matching, reconciliation, transfer');
+  const eq = await call('controller', 'POST', '/cash/bank-accounts', { companyId: C, accountId: A['1000'], code: 'EQ-OPS', name: 'Equity Bank operating account', bankName: 'Equity Bank Kenya', branch: 'Upper Hill', accountNoLast4: '9012' });
+  await call('controller', 'POST', '/cash/bank-accounts', { companyId: C, accountId: A['1050'], code: 'MPESA-PB', name: 'M-PESA paybill 400200', kind: 'MPESA', bankName: 'Safaricom M-PESA' });
+  const till = await call('controller', 'POST', '/cash/bank-accounts', { companyId: C, accountId: A['1010'], code: 'CASH-NBO', name: 'Nairobi cash office', kind: 'CASH', staleDays: 3 });
+  await call('controller', 'POST', '/cash/rules', { companyId: C, name: 'Bank charges and duty', kind: 'BANK_CHARGE', keywords: 'LEDGER FEE|EXCISE DUTY|SMS CHARGES|RTGS CHARGE', offsetAccountId: A['6900'], priority: 50 });
+  if (!eq?.id) return;
+
+  // The bank's statement for November mirrors the ledger, except: one payment not yet presented, the doctors' bulk
+  // payment as a single line, and items only the bank knows about (charges, interest, an unidentified deposit).
+  const wb = await call('maker', 'GET', `/cash/bank-accounts/${eq.id}/workbench`);
+  const gl: Json[] = wb?.glLines ?? [];
+  const opening = gl.filter((g) => g.date < '2026-11-01').reduce((s, g) => s + Number(g.amount), 0);
+  const nov = gl.filter((g) => g.date >= '2026-11-01' && g.date <= '2026-11-27').sort((a, b) => a.date.localeCompare(b.date));
+  const unpresented = [...nov].reverse().find((g) => Number(g.amount) < 0 && !String(g.text ?? g.description).includes('EQB-BULK'));
+  const rows: { d: string; n: string; r: string; a: number }[] = [];
+  let bulk = null as { d: string; a: number } | null;
+  for (const g of nov) {
+    if (g === unpresented) continue;
+    const txt = String(g.text ?? g.description);
+    if (txt.includes('EQB-BULK')) {
+      bulk = { d: g.date, a: (bulk?.a ?? 0) + Number(g.amount) };
+      continue;
+    }
+    const ref = (txt.match(/[A-Z0-9]+(?:-[A-Za-z0-9]+)+/g) ?? []).find((x) => /\d/.test(x) && !/^SPR|^PR-/.test(x)) ?? '';
+    rows.push({ d: g.date, n: txt.replace(/^Remittance /, 'RTGS ').toUpperCase().replace(/"/g, '').slice(0, 60), r: ref, a: Number(g.amount) });
+  }
+  if (bulk) rows.push({ d: bulk.d, n: 'BULK PAYMENT DOCTOR FEES', r: 'EQB-BULK-5521', a: bulk.a });
+  rows.push(
+    { d: '2026-11-07', n: 'LEDGER FEE OCT', r: '', a: -1150 }, { d: '2026-11-07', n: 'EXCISE DUTY', r: '', a: -172.5 }, { d: '2026-11-23', n: 'RTGS CHARGE FT26327ABC', r: '', a: -250 },
+    { d: '2026-11-15', n: 'INTEREST CREDIT', r: '', a: 1240.35 }, { d: '2026-11-19', n: 'CASH DEPOSIT BRANCH 044', r: '', a: 4800 },
+  );
+  rows.sort((x, y) => x.d.localeCompare(y.d));
+  let bal = Math.round(opening * 100) / 100;
+  const f = (x: number) => Math.abs(x).toFixed(2);
+  const csv = ['Equity Bank Kenya,Statement of account,Account ****9012', 'Date,Value Date,Narrative,Reference,Debit,Credit,Balance'];
+  for (const r of rows) {
+    bal = Math.round((bal + r.a) * 100) / 100;
+    const dd = r.d.split('-').reverse().join('/');
+    csv.push(`${dd},${dd},"${r.n}",${r.r},${r.a < 0 ? f(r.a) : ''},${r.a > 0 ? f(r.a) : ''},${bal.toFixed(2)}`);
+  }
+  await call('maker', 'POST', '/cash/statements', { bankAccountId: eq.id, format: 'CSV', content: csv.join('\n'), statementRef: n('EQ-OPS/2026-11'), openingBalance: opening.toFixed(2), periodFrom: '2026-11-01', periodTo: '2026-11-27' });
+  await call('maker', 'POST', `/cash/bank-accounts/${eq.id}/opening-clearance`, { all: true, note: 'Balances before the first imported statement' });
+  for (const e of ((await call('maker', 'GET', `/cash/bank-entries?companyId=${C}`)) ?? []).filter((x: Json) => x.status === 'DRAFT')) await call('checker', 'POST', `/cash/bank-entries/${e.id}/approve`, {});
+  const w2 = await call('maker', 'GET', `/cash/bank-accounts/${eq.id}/workbench`);
+  const open: Json[] = (w2?.statementLines ?? []).filter((l: Json) => l.status === 'UNMATCHED');
+  const interest = open.find((l) => l.description.includes('INTEREST'));
+  if (interest) {
+    const e = await call('treasury', 'POST', '/cash/bank-entries', { bankAccountId: eq.id, statementLineIds: [interest.id], offsetAccountId: A['4900'], description: 'Interest on current account, November' });
+    await call('controller', 'POST', `/cash/bank-entries/${e.id}/approve`, {});
+  }
+  for (const p of w2?.proposals ?? []) await call('treasury', 'POST', `/cash/matches/${p.id}/confirm`, {});
+  const dep = open.find((l) => l.description.includes('CASH DEPOSIT'));
+  if (dep) await call('treasury', 'POST', '/cash/bank-entries', { bankAccountId: eq.id, statementLineIds: [dep.id], offsetAccountId: A['1999'], description: 'Unidentified branch deposit, held in suspense' }); // awaits approval
+  await call('maker', 'POST', '/cash/reconciliations', { bankAccountId: eq.id, asOfDate: '2026-11-27', note: 'November month-end' });
+  if (till?.id) await call('treasury', 'POST', '/cash/transfers', { companyId: C, fromBankAccountId: eq.id, toBankAccountId: till.id, transferDate: '2026-11-28', amount: '20000.00', reference: n('PETTY-TOPUP-1128'), description: 'Petty cash top-up' });
+  // Refunds are left to the testers (UAT case CB-04).
+  log(`statement with ${rows.length} lines imported; matches confirmed; a reconciliation submitted; a transfer`);
+}
+
+// ─────────────────────────────────────────── KPIs and reports ───────────────────────────────────────────
+
+async function kpis(payers: Record<string, string>, users: Record<string, { id: string }>) {
+  section('KPIs & reports: targets, portfolios, scorecards, an appeal, schedules, forecast items');
+  const officer = await prisma.user.findUniqueOrThrow({ where: { id: users.claimsOfficer.id } });
+  const claim = (c: string, inv: string, date: string, lines: Json[], payer = 'SHA') => send('CLINITRACK', 'clinitrack.claim.submitted', 'claim', c, { claim_number: c, payer_code: payer, invoice_number: inv, submitted_date: date, submitted_by: officer.email, lines });
+  const I = (x: string) => n(`NBO-INV-${x}`);
+  await claim(n('SHA-CLM-1101'), I('30109'), '2026-11-06', [{ line_id: `${I('30109')}-L1`, amount: '11000.00' }, { line_id: `${I('30109')}-L2`, amount: '4800.00' }]);
+  await claim(n('JUB-C-7781'), I('30110'), '2026-11-13', [{ line_id: `${I('30110')}-L1`, amount: '36000.00' }], 'JUBILEE');
+  await claim(n('AAR-C-56002'), I('30111'), '2026-11-27', [{ line_id: `${I('30111')}-L1`, amount: '95000.00' }], 'AAR');
+  await claim(n('SHA-CLM-1130'), I('30112'), '2026-11-21', [{ line_id: `${I('30112')}-L1`, amount: '60000.00' }]);
+  await send('CLINITRACK', 'clinitrack.claim.adjudicated', 'claim', n('SHA-CLM-1101'), { claim_number: n('SHA-CLM-1101'), adjudicated_date: '2026-11-18', payer_reference: 'SHA/ADJ/90122', lines: [{ line_id: `${I('30109')}-L1`, approved_amount: '11000.00' }, { line_id: `${I('30109')}-L2`, approved_amount: '4800.00' }] });
+  await send('CLINITRACK', 'clinitrack.claim.adjudicated', 'claim', n('JUB-C-7781'), { claim_number: n('JUB-C-7781'), adjudicated_date: '2026-11-24', payer_reference: 'JUB/77/11', lines: [{ line_id: `${I('30110')}-L1`, approved_amount: '33500.00', rejected_amount: '2500.00', reason_code: 'NOT_COVERED' }] });
+  await send('CLINITRACK', 'clinitrack.claim.status_changed', 'claim', n('SHA-CLM-1130'), { claim_number: n('SHA-CLM-1130'), status: 'QUERIED', note: 'Discharge summary missing' });
+
+  // Targets: drafted by the managers from the catalogue defaults, approved by someone else.
+  const author: Record<string, string> = { DEBT_MANAGER: 'debtManager', DEBT_OFFICER: 'debtManager', CLAIMS_MANAGER: 'claimsManager', CLAIMS_OFFICER: 'claimsManager' };
+  for (const role of Object.keys(author)) {
+    const ts = await call(author[role], 'POST', '/kpis/target-sets', { companyId: C, role, periodFrom: '2026-10-01', periodTo: '2026-12-31' });
+    if (ts?.id) await call('controller', 'POST', `/kpis/target-sets/${ts.id}/approve`, { note: 'Agreed at the November finance committee' });
+  }
+  await call('claimsManager', 'POST', '/kpis/target-sets', { companyId: C, role: 'CLAIMS_OFFICER', periodFrom: '2027-01-01', periodTo: '2027-03-31' }); // awaits approval
+
+  const assign = (userId: string, role: string, scope: Json) => call('debtManager', 'POST', '/kpis/assignments', { companyId: C, userId, role, effectiveFrom: '2026-10-01', ...scope });
+  await assign(users.debtOfficer.id, 'DEBT_OFFICER', { payerId: payers.SHA });
+  await assign(users.debtOfficer.id, 'DEBT_OFFICER', { payerId: payers.AAR });
+  await assign(users.debtOfficer2.id, 'DEBT_OFFICER', { debtorType: 'CORPORATE' });
+  await assign(users.debtOfficer2.id, 'DEBT_OFFICER', { debtorType: 'GOVERNMENT' });
+  await assign(users.debtOfficer2.id, 'DEBT_OFFICER', { patients: true });
+  await assign(users.claimsOfficer.id, 'CLAIMS_OFFICER', { payerId: payers.JUBILEE });
+  await call('debtOfficer', 'POST', '/ar/collections/activities', { companyId: C, party: 'PAYER', payerId: payers.AAR, type: 'CALL', note: 'Spoke to AAR claims desk; payment run on the 28th', nextActionDate: '2026-11-10' });
+  await call('debtOfficer', 'POST', '/ar/collections/activities', { companyId: C, party: 'PAYER', payerId: payers.SHA, type: 'EMAIL', note: 'Sent statement and ageing to SHA county office', nextActionDate: '2026-11-20' });
+  await call('debtOfficer2', 'POST', '/ar/collections/activities', { companyId: C, party: 'PAYER', payerId: payers.KPC, type: 'LETTER', note: 'Demand letter for 61-90 day balance', nextActionDate: '2026-11-15' });
+  await call('debtOfficer2', 'POST', '/ar/collections/activities', { companyId: C, party: 'PAYER', payerId: payers.MOH, type: 'VISIT', note: 'Met MOH finance; awaiting exchequer release', nextActionDate: '2026-12-05' });
+  await call('debtOfficer2', 'POST', '/ar/promises', { companyId: C, party: 'PAYER', payerId: payers.KPC, amount: '28000.00', promisedDate: '2026-12-10', note: 'HR confirmed staff medical cover payment' });
+
+  for (const role of ['DEBT_MANAGER', 'DEBT_OFFICER', 'CLAIMS_MANAGER', 'CLAIMS_OFFICER']) await call('debtManager', 'POST', '/kpis/scorecards/generate', { companyId: C, role, periodFrom: '2026-11-01', periodTo: '2026-11-30' });
+  const cards: Json[] = (await call('debtManager', 'GET', `/kpis/scorecards?companyId=${C}`)) ?? [];
+  for (const c of cards) {
+    if (c.role === 'DEBT_OFFICER') await call('debtManager', 'POST', `/kpis/scorecards/${c.id}/review`, { manual: [{ kpiCode: 'DO_DOCUMENTATION', actual: c.subject?.id === users.debtOfficer.id ? '94' : '81', note: 'Sample of 10 files' }], reviewNote: 'Reviewed with the officer' });
+    if (c.role === 'CLAIMS_MANAGER') await call('claimsManager', 'POST', `/kpis/scorecards/${c.id}/review`, { manual: [{ kpiCode: 'CM_TEAM_QUALITY', actual: '88', note: 'QA sample of 20 claims' }] });
+  }
+  for (const c of cards) if (['DEBT_OFFICER', 'CLAIMS_OFFICER', 'CLAIMS_MANAGER'].includes(c.role)) await call('controller', 'POST', `/kpis/scorecards/${c.id}/publish`, {});
+  const mine = cards.find((c) => c.role === 'DEBT_OFFICER' && c.subject?.id === users.debtOfficer.id);
+  if (mine) await call('debtOfficer', 'POST', `/kpis/scorecards/${mine.id}/appeals`, { kpiCode: 'DO_COLLECTED', reason: 'The AAR receipt of 28 Nov was posted on 1 Dec; it should count in November', proposedActual: '1150000' });
+
+  await call('maker', 'POST', '/cash/forecast/items', { companyId: C, expectedOn: '2026-12-15', direction: 'IN', amount: '2500000.00', description: 'County capitation grant, Q4' });
+  await call('maker', 'POST', '/cash/forecast/items', { companyId: C, expectedOn: '2027-01-05', direction: 'OUT', amount: '400000.00', description: 'Equipment loan instalment (theatre lights)' });
+  const recips: Json[] = (await call('controller', 'GET', `/reports/schedules/recipients?companyId=${C}`)) ?? [];
+  const s = await call('controller', 'POST', '/reports/schedules', { companyId: C, name: 'Weekly cash & collections pack', sections: ['CASH_POSITION', 'CASH_FORECAST', 'AR_AGEING', 'CLAIM_TO_CASH', 'KPI_SCORECARDS'], formats: ['PDF', 'XLSX'], frequency: 'WEEKLY', dayOfWeek: 1, timeOfDay: '07:00', recipients: recips.filter((r) => [users.checker.id, users.debtManager.id].includes(r.id)).map((r) => r.id) });
+  await call('checker', 'POST', '/reports/schedules', { companyId: C, name: 'Month-end management pack', sections: ['TRIAL_BALANCE', 'AR_AGEING', 'AP_AGEING', 'BUDGET_VS_ACTUAL', 'PAYROLL_LIABILITIES', 'STATUTORY_AGEING', 'DOCTOR_FUND', 'RECON_EXCEPTIONS'], formats: ['PDF'], frequency: 'MONTHLY', dayOfMonth: 3, timeOfDay: '06:30' });
+  if (s?.id) await call('controller', 'POST', `/reports/schedules/${s.id}/run-now`, {});
+  log(`4 claims, 4 approved target sets (1 draft), 6 portfolio assignments, ${cards.length} scorecards, 1 appeal, 2 schedules`);
+}
+
+// ─────────────────────────────────────────── data protection ───────────────────────────────────────────
+
+async function privacy() {
+  section('Data protection: access log entries, holds, retention, data subject requests');
+  await call('arOfficer', 'GET', `/ar/statement?companyId=${C}&patientRef=PT-7Q2K91`);
+  await call('debtOfficer', 'GET', `/ar/statement?companyId=${C}&patientRef=PT-3M8D20`);
+  await call('dpo', 'POST', '/privacy/holds', { companyId: C, recordClass: 'REPORT_FILES', reason: 'KRA audit of FY2025 (notice ref KRA/LTO/2026/118)' });
+  const h2 = await call('groupDpo', 'POST', '/privacy/holds', { companyId: C, reason: 'Supplier dispute, ELRC case 44 of 2026' });
+  if (h2?.id) await call('dpo', 'POST', `/privacy/holds/${h2.id}/release`, { note: 'Case withdrawn on 25 Nov 2026' });
+  await call('groupDpo', 'POST', '/privacy/retention/preview', {});
+  const r1 = await call('dpo', 'POST', '/privacy/requests', { companyId: C, subjectType: 'PATIENT', subjectRef: 'PT-7Q2K91', kind: 'ACCESS', receivedOn: '2026-11-27', channel: 'Email' });
+  if (r1?.id) await call('dpo', 'GET', `/privacy/requests/${r1.id}/export?format=json`);
+  const r2 = await call('dpo', 'POST', '/privacy/requests', { companyId: C, subjectType: 'EMPLOYEE', subjectRef: n('EMP-1006'), kind: 'ERASURE', receivedOn: '2026-11-18', channel: 'Letter' });
+  if (r2?.id) await call('dpo', 'POST', `/privacy/requests/${r2.id}/close`, { outcome: 'REJECTED', note: 'Payroll records are kept 7 years under the Tax Procedures Act; processing restricted to that purpose. Letter sent 24 Nov.' });
+  await call('dpo', 'POST', '/privacy/requests', { companyId: C, subjectType: 'DOCTOR', subjectRef: 'DR-1001', kind: 'RECTIFICATION', receivedOn: '2026-11-12', channel: 'Email', details: 'Specialty shown wrongly' });
+  log('2 statement views logged, 1 active hold, 1 released, a retention preview, 3 data subject requests');
+}
+
+// ─────────────────────────────────────────── main ───────────────────────────────────────────
+
+async function main() {
+  if (process.env.NODE_ENV === 'production') throw new Error('The UAT company is for UAT and development environments, never production.');
+  const health = await fetch(API.replace(/\/api\/v1$/, '') + '/health/ready').catch(() => null);
+  if (!health?.ok) throw new Error(`The API is not reachable at ${API} (start the API and the worker first).`);
+  const started = Date.now();
+  const ref = await setUp();
+  const A = ref.accounts;
+  await ledger(A);
+  await payables();
+  await receivables(ref.payers);
+  await payroll();
+  await doctors(ref.payers);
+  await budgets(A, ref.payers);
+  await cash(A);
+  await kpis(ref.payers, ref.users);
+  await privacy();
+  console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
+  if (problems.length) {
+    console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+    process.exitCode = 1;
+  }
+}
+
+main()
+  .catch((e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());

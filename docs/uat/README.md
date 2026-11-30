@@ -1,0 +1,61 @@
+# User acceptance testing (UAT)
+
+Everything the finance team needs to test FinTrack before go-live:
+
+* **The UAT company.** A demo hospital group with months of realistic activity in every module, built with one command.
+* **Test scripts.** 46 step-by-step cases, one tester per case: [test-scripts.md](test-scripts.md).
+* **The workbook.** The same cases in Excel, with result, defect and sign-off sheets: [FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx).
+
+## 1. Set up the UAT environment
+
+Use a separate environment with its own database. Never use production.
+
+1. Deploy the API, worker and web app as for production ([deployment.md](../deployment.md)), with `NODE_ENV` not set to `production`.
+2. Run `prisma migrate deploy` on the empty UAT database.
+3. With the API and worker running, build the company:
+
+   ```bash
+   pnpm --filter @fintrack/api uat:build
+   ```
+
+   * The build takes about half a minute. It sends signed CliniTrack, SupplyTrack and PeopleTrack events and makes the same API calls the finance team would, so every number on screen was produced by the real system.
+   * It needs `DATABASE_URL`, plus the same `JWT_SECRET` and `INTEGRATION_SECRET_*` values as the API.
+   * The API address comes from `UAT_API_URL` and defaults to `http://localhost:4000/api/v1`.
+4. The build writes `uat-tokens.json`, which holds a sign-in token for every tester (valid 14 days; set `UAT_TOKEN_TTL_SECONDS` to change it).
+   * Give each tester only their own token.
+   * Delete the file when UAT ends.
+   * Until SynergyOne sign-in is connected, testers paste the token on the sign-in page.
+
+To rebuild from scratch, use a fresh database. On a database that already has data (a developer's machine), set `UAT_SUFFIX=U1`. The build then creates company `HOSPU1`, and every document number ends in `-U1`.
+
+## 2. What the UAT company contains
+
+The demo year is 2026, and most activity falls in October and November. Some items are deliberately left half-done, so that testers have real work to finish.
+
+| Area | What is there | Left for testers |
+|---|---|---|
+| General ledger | Chart of accounts and mappings; 2026 periods; four posted journals | A validated journal to approve (GL-03) |
+| Accounts payable | 3 suppliers, 4 POs with goods received, 4 invoices (one 6% over the PO price), a resent duplicate (refused), a payment run | The price exception (AP-01), a bank result to record (AP-04), invoices to pay (AP-03) |
+| Receivables & claims | 9 invoices (SHA, insurers with co-pays, corporate, government, patients), 4 claims (approved, queried, submitted), 3 remittances, cashier receipts, a dispute, a promise, a provision run | An unmatched corporate payment (AR-03), a write-off to approve (AR-05) |
+| Payroll | October paid, remitted and locked; November corrected to version 2 and posted, with one bank payment failed; an adjustment | Kisumu batch to approve (PR-01), M-PESA run to release (PR-03), failed payment to re-pay (PR-04), PAYE remittance to approve (PR-05) |
+| Doctors' fees | 5 doctors, one under each contract model; fee lines and collections; 2 paid advances; October settlement with one failed payment | An advance to approve (DR-02), November settlement (DR-03) |
+| Budgets | 8 vote heads, FY2026 budget with a virement and a supplementary, requisitions and POs (one over budget, one cancelled), allocation rules and an approved run | Another supplementary (BG-02) and an allocation run to approve (BG-03) |
+| Cash & bank | Bank, M-PESA and cash accounts; November statement imported and auto-matched; charges and interest posted; a reconciliation submitted at zero difference | A bulk payment to match (CB-01), a suspense entry (CB-02), the reconciliation (CB-03), a refund (CB-04) |
+| KPIs & reports | Approved targets for four roles, portfolios, November scorecards (reviewed and published), an appeal; two pack schedules; forecast items | Targets drafted for Q1 2027 (KP-02) |
+| Data protection | Logged statement views, a legal hold, a released hold, three data subject requests | Holds and requests (DP-01 to DP-03) |
+
+## 3. Running the tests
+
+1. Agree who plays each role (the *Testers* sheet).
+   * One person may cover several roles. Maker-checker cases still need two different sign-ins.
+2. Work area by area, in the order of the cases. Some cases change data that later cases read.
+3. Record the result of each case in the workbook, and log every failure on the *Defects* sheet.
+   * A **control** case passes when the system refuses the action.
+4. Fixed defects are re-tested in the same environment. Each area owner signs the *Sign-off* sheet, and the Finance Director signs last.
+
+## 4. For developers
+
+* The cases live in `apps/api/scripts/uat/cases.ts`.
+* After changing them, run `pnpm --filter @fintrack/api uat:docs` to regenerate `test-scripts.md` and the workbook.
+* CI builds the UAT company on every pull request. It then runs the browser tests and the concurrent settlement load test against it (`pnpm --filter @fintrack/api load:settlement`).
+* The load test changes data, so never run it on the environment the finance team is testing.

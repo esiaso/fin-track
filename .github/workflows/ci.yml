@@ -67,7 +67,6 @@ jobs:
       - run: pnpm --filter @fintrack/shared build
       - run: pnpm --filter @fintrack/api build
       - run: pnpm --filter @fintrack/api exec prisma migrate deploy
-      - run: pnpm --filter @fintrack/api prisma:seed
       - run: pnpm --filter @fintrack/web build
       - name: Start API, worker and web app
         run: |
@@ -79,8 +78,12 @@ jobs:
             for i in $(seq 1 60); do curl -fsS -o /dev/null "$url" && break; sleep 2; done
             curl -fsS -o /dev/null "$url" || { echo "$url did not come up"; cat logs/*.log; exit 1; }
           done
+      # The UAT company: a demo hospital group with activity in every module, built through the real API.
+      - run: pnpm --filter @fintrack/api uat:build
       - run: pnpm --filter @fintrack/web exec playwright install --with-deps chromium
       - run: pnpm --filter @fintrack/web exec playwright test
+      # Concurrent settlement: many identical payments and allocations at once; exactly one may win.
+      - run: pnpm --filter @fintrack/api load:settlement
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
