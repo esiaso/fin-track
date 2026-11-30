@@ -57,6 +57,9 @@ jobs:
       CORS_ORIGINS: http://localhost:3000
       NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
       API_PORT: "4000"
+      # The development stand-in for SynergyOne Identity, so the browser tests can sign in the real way.
+      OIDC_ISSUER: http://localhost:4400
+      OIDC_CLIENT_ID: fintrack-web
       LOG_LEVEL: warn
     steps:
       - uses: actions/checkout@v4
@@ -71,10 +74,11 @@ jobs:
       - name: Start API, worker and web app
         run: |
           mkdir -p logs
+          (cd apps/api && nohup pnpm dev:idp > ../../logs/idp.log 2>&1 &)
           (cd apps/api && nohup node dist/main.js > ../../logs/api.log 2>&1 &)
           (cd apps/api && nohup node dist/worker.js > ../../logs/worker.log 2>&1 &)
           (cd apps/web && nohup npx next start -p 3000 > ../../logs/web.log 2>&1 &)
-          for url in http://localhost:4000/health/ready http://localhost:3000/login; do
+          for url in http://localhost:4400/.well-known/openid-configuration http://localhost:4000/health/ready http://localhost:3000/login; do
             for i in $(seq 1 60); do curl -fsS -o /dev/null "$url" && break; sleep 2; done
             curl -fsS -o /dev/null "$url" || { echo "$url did not come up"; cat logs/*.log; exit 1; }
           done

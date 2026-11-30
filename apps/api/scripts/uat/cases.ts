@@ -360,6 +360,12 @@ export const CASES: UatCase[] = [
     steps: ['Open Integration, open CliniTrack invoice NBO-INV-24001, then its journal.', 'From the journal, go back to the source event.'],
     expected: ['The link works both ways; reruns never created a second journal.'],
   },
+  {
+    id: 'X-04', area: 'Access and audit', tester: 'controller', with: 'auditor', control: true, title: 'Sign in and out with SynergyOne',
+    why: 'Everyone signs in with their SynergyOne account; FinTrack decides what they may do, and a disabled or signed-out session stops at once.',
+    steps: ['Run this once SynergyOne Identity is connected to the UAT environment (the sign-in page then shows Continue with SynergyOne ID enabled).', 'Sign out. Open Cash position, choose Continue with SynergyOne ID and sign in with your SynergyOne account.', 'Use the Sign out button at the top right, then use the browser Back button.', 'Ask someone with a SynergyOne account but no FinTrack user to try to sign in.', 'As the Internal Auditor, open Audit trail and filter on SIGN_IN, SIGN_OUT and SIGN_IN_REFUSED.'],
+    expected: ['After step 2 you land on Cash position with the Finance Controller menus; no password is entered in FinTrack.', 'After step 3 you are on the sign-in page and Back does not show FinTrack data.', 'At step 4 the person sees "You do not have a FinTrack account" and gets no access.', 'Step 5 shows each sign-in, sign-out and the refusal with its reason.'],
+  },
 ];
 
 export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
@@ -373,5 +379,5 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Foreign exchange', checks: ['FX-01 to FX-05 passed', 'Source of daily rates and the maximum rate age agreed (A-FX-*)', 'Revaluation scope agreed with the auditors'], signer: 'Chief Accountant / Treasury Officer' },
   { area: 'Performance and reports', checks: ['KP-01, KP-02, RP-01, RP-02 passed', 'KPI targets and weights signed off (A-KPI-*)'], signer: 'Finance Controller' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
-  { area: 'Access, audit and go-live', checks: ['X-01 to X-03 passed', 'All Fail results fixed and re-tested, or accepted in writing', 'Runbook go-live checklist complete (docs/runbook.md)'], signer: 'Finance Director' },
+  { area: 'Access, audit and go-live', checks: ['X-01 to X-04 passed', 'SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03)', 'All Fail results fixed and re-tested, or accepted in writing', 'Runbook go-live checklist complete (docs/runbook.md)'], signer: 'Finance Director' },
 ];

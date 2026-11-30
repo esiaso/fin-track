@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-51 cases in 12 areas. Cases marked **control** check that something is refused.
+52 cases in 12 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -12,8 +12,8 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 |---|---|---|
 | Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05 |
 | Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FX-03, FX-04 |
-| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, CB-05, KP-02, RP-01, RP-02, FX-01 |
-| Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, CB-05, KP-02, RP-01, RP-02, FX-01, X-04 |
+| Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03, X-04 |
 | Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
 | Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, CB-04, FX-02 |
@@ -863,6 +863,27 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 * The link works both ways; reruns never created a second journal.
 
+### X-04. Sign in and out with SynergyOne (control)
+
+**Tester:** Carol Finance Controller (Finance Controller), with Dan Internal Auditor (Internal Auditor)
+
+*Why:* Everyone signs in with their SynergyOne account; FinTrack decides what they may do, and a disabled or signed-out session stops at once.
+
+**Steps**
+
+1. Run this once SynergyOne Identity is connected to the UAT environment (the sign-in page then shows Continue with SynergyOne ID enabled).
+2. Sign out. Open Cash position, choose Continue with SynergyOne ID and sign in with your SynergyOne account.
+3. Use the Sign out button at the top right, then use the browser Back button.
+4. Ask someone with a SynergyOne account but no FinTrack user to try to sign in.
+5. As the Internal Auditor, open Audit trail and filter on SIGN_IN, SIGN_OUT and SIGN_IN_REFUSED.
+
+**Expected**
+
+* After step 2 you land on Cash position with the Finance Controller menus; no password is entered in FinTrack.
+* After step 3 you are on the sign-in page and Back does not show FinTrack data.
+* At step 4 the person sees "You do not have a FinTrack account" and gets no access.
+* Step 5 shows each sign-in, sign-out and the refusal with its reason.
+
 ## Sign-off
 
 Each area is signed off by its owner once its cases pass. The full checklist with signature lines is on the *Sign-off* sheet of the workbook.
@@ -879,4 +900,4 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Foreign exchange | FX-01 to FX-05 passed; Source of daily rates and the maximum rate age agreed (A-FX-*); Revaluation scope agreed with the auditors | Chief Accountant / Treasury Officer |
 | Performance and reports | KP-01, KP-02, RP-01, RP-02 passed; KPI targets and weights signed off (A-KPI-*) | Finance Controller |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
-| Access, audit and go-live | X-01 to X-03 passed; All Fail results fixed and re-tested, or accepted in writing; Runbook go-live checklist complete (docs/runbook.md) | Finance Director |
+| Access, audit and go-live | X-01 to X-04 passed; SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03); All Fail results fixed and re-tested, or accepted in writing; Runbook go-live checklist complete (docs/runbook.md) | Finance Director |

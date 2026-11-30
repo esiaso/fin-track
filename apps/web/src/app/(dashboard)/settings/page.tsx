@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { session } from '@/lib/session';
+import { signOutEverywhere } from '@/lib/sso';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { PageTitle } from '@/components/page-title';
@@ -21,7 +22,7 @@ export default function SettingsPage() {
           <textarea className="input min-h-[120px] font-mono text-xs" value={token} onChange={(e) => { setToken(e.target.value.trim()); setSaved(false); }} placeholder="eyJhbGciOi…" />
           <div className="flex items-center gap-3">
             <Button onClick={() => { session.setToken(token || null); session.setCompanyId(null); qc.clear(); setSaved(true); window.location.href = '/'; }}>Save token</Button>
-            <Button variant="outline" onClick={() => { qc.clear(); session.signOut(); }}>Sign out</Button>
+            <Button variant="outline" onClick={() => { qc.clear(); signOutEverywhere(); }}>Sign out</Button>
             {saved && <span className="text-sm text-green">Saved</span>}
           </div>
         </CardBody>

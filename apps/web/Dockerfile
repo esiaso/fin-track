@@ -11,8 +11,6 @@ COPY apps/web apps/web
 ARG NEXT_PUBLIC_API_URL=http://localhost:4000/api/v1
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 # SynergyOne single sign-on entry point; leave empty to offer development token sign-in instead.
-ARG NEXT_PUBLIC_SSO_LOGIN_URL=
-ENV NEXT_PUBLIC_SSO_LOGIN_URL=$NEXT_PUBLIC_SSO_LOGIN_URL
 RUN pnpm --filter @fintrack/shared build && pnpm --filter @fintrack/web build
 
 FROM node:22-bookworm-slim

@@ -18,7 +18,8 @@
     "openapi": "ts-node scripts/export-openapi.ts",
     "uat:build": "ts-node --transpile-only scripts/uat/build-uat-company.ts",
     "uat:docs": "ts-node --transpile-only scripts/uat/publish.ts",
-    "load:settlement": "ts-node --transpile-only scripts/load/concurrent-settlement.ts"
+    "load:settlement": "ts-node --transpile-only scripts/load/concurrent-settlement.ts",
+    "dev:idp": "ts-node --transpile-only scripts/dev-idp.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
@@ -37,6 +38,7 @@
     "class-validator": "^0.14.1",
     "exceljs": "4.4.0",
     "ioredis": "^5.5.0",
+    "jose": "5.9.6",
     "nestjs-pino": "^4.4.0",
     "pdfkit": "0.20.2",
     "pino": "^9.6.0",

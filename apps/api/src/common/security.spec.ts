@@ -6,6 +6,7 @@ const prod = (over: Record<string, string> = {}) =>
 describe('assertSecurityConfig', () => {
   it('accepts a sound production configuration and ignores development', () => {
     expect(() => assertSecurityConfig(prod())).not.toThrow();
+    expect(() => assertSecurityConfig(prod({ OIDC_ISSUER: 'https://login.synergyone.example', OIDC_CLIENT_ID: 'fintrack-web' }))).not.toThrow();
     expect(() => assertSecurityConfig({ NODE_ENV: 'development' } as NodeJS.ProcessEnv)).not.toThrow();
   });
   it.each([
@@ -16,6 +17,8 @@ describe('assertSecurityConfig', () => {
     [{ CORS_ORIGINS: '*' }, /no wildcard/],
     [{ CORS_ORIGINS: 'http://fintrack.local' }, /https/],
     [{ JWT_ALGORITHM: 'none' }, /cannot be "none"/],
+    [{ OIDC_ISSUER: 'http://login.synergyone.local', OIDC_CLIENT_ID: 'fintrack-web' }, /OIDC_ISSUER must be an https/],
+    [{ OIDC_ISSUER: 'https://login.synergyone.example' }, /OIDC_CLIENT_ID is not set/],
   ])('refuses %j in production', (over, msg) => {
     expect(() => assertSecurityConfig(prod(over))).toThrow(msg);
   });
@@ -30,6 +33,8 @@ describe('rateTier', () => {
     expect(rateTier('/api/v1/privacy/requests/abc/export')).toBe('heavy');
     expect(rateTier('/api/v1/payroll/pay-runs/abc/payment-file')).toBe('heavy');
     expect(rateTier('/api/v1/reports/packs/run')).toBe('heavy');
+    expect(rateTier('/api/v1/auth/session')).toBe('heavy');
+    expect(rateTier('/api/v1/auth/me')).toBe('default');
     expect(rateTier('/api/v1/journals')).toBe('default');
   });
 });

@@ -361,14 +361,36 @@ model OutboxEvent {
 // ───────────────────────────── Security & audit ─────────────────────────────
 
 model User {
-  id          String           @id @default(uuid()) @db.Uuid
-  email       String           @unique
-  displayName String           @map("display_name")
-  active      Boolean          @default(true)
-  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  roles       RoleAssignment[]
+  id              String           @id @default(uuid()) @db.Uuid
+  email           String           @unique
+  displayName     String           @map("display_name")
+  active          Boolean          @default(true)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// The person's subject (`sub`) at the SynergyOne identity provider, linked at first sign-in.
+  externalSubject String?          @unique @map("external_subject")
+  lastSignInAt    DateTime?        @map("last_sign_in_at") @db.Timestamptz(6)
+  roles           RoleAssignment[]
+  sessions        AuthSession[]
 
   @@map("users")
+}
+
+/// A FinTrack session opened by single sign-on. Its token carries `sid`; signing out or deactivating the user ends it.
+model AuthSession {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedReason String?   @map("revoked_reason")
+  /// SHA-256 of the client address, so sessions can be compared without storing the address.
+  addressHash   String?   @map("address_hash")
+  userAgent     String?   @map("user_agent")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, expiresAt])
+  @@map("auth_sessions")
 }
 
 /// Role granted to a user, optionally scoped to a company and/or facility (null = all).

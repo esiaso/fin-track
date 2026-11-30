@@ -1,5 +1,6 @@
 // Security headers for every page. Everything FinTrack loads is local, so the content security policy allows the
-// app's own origin plus the API (and the SynergyOne sign-in service, when configured) and nothing else.
+// app's own origin plus the API and nothing else. SynergyOne sign-in is a full-page navigation, which the policy
+// does not restrict, and the code exchange is done by the API.
 const origin = (url) => {
   try {
     return url ? new URL(url).origin : '';
@@ -8,7 +9,6 @@ const origin = (url) => {
   }
 };
 const apiOrigin = origin(process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1');
-const ssoOrigin = origin(process.env.NEXT_PUBLIC_SSO_LOGIN_URL);
 const isProd = process.env.NODE_ENV === 'production';
 
 const csp = [
@@ -19,8 +19,8 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  ['connect-src', "'self'", apiOrigin, ssoOrigin].filter(Boolean).join(' '),
-  ['form-action', "'self'", ssoOrigin].filter(Boolean).join(' '),
+  ['connect-src', "'self'", apiOrigin].filter(Boolean).join(' '),
+  "form-action 'self'",
   "frame-ancestors 'none'",
   "frame-src 'none'",
   "object-src 'none'",
