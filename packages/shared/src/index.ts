@@ -5,3 +5,6 @@ export * from './permissions';
 export * from './doctors';
 export * from './budgets';
 export * from './bank';
+export * from './kpi';
+export * from './forecast';
+export * from './reports';

@@ -9,6 +9,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
+import { ExportButtons } from '@/components/export-buttons';
 import { formatAmount } from '@/lib/utils';
 import { sum } from '@fintrack/shared';
 
@@ -28,7 +29,7 @@ export default function AgeingPage() {
   const chart = BUCKETS.map(([k, label]) => ({ label, value: Number(sum(rows.map((r) => r[k])).toFixed(2)) }));
   return (
     <>
-      <PageTitle title="Supplier ageing" crumbs={[{ label: 'Accounts payable' }, { label: 'Ageing' }]} action={<input type="date" className="input w-auto" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" />} />
+      <PageTitle title="Supplier ageing" crumbs={[{ label: 'Accounts payable' }, { label: 'Ageing' }]} action={<div className="flex flex-wrap items-center gap-2"><input type="date" className="input w-auto" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" /><ExportButtons section="AP_AGEING" params={{ asOf }} /></div>} />
       {q.error ? <div className="mb-4"><ErrorNotice error={q.error} /></div> : null}
       <Card className="mb-6">
         <CardHeader title="Payables by days past due" subtitle={`As of ${asOf}`} />

@@ -182,6 +182,8 @@ export const ClaimSubmittedPayload = z.object({
   payer_code: z.string().min(1),
   invoice_number: z.string().min(1),
   submitted_date: z.string().date(),
+  /** Work e-mail of the claims officer who submitted the claim; matched to a FinTrack user for KPI attribution. */
+  submitted_by: z.string().email().max(200).optional(),
   lines: z.array(z.object({ line_id: z.string().min(1), amount: money })).min(1),
 });
 export type ClaimSubmittedPayload = z.infer<typeof ClaimSubmittedPayload>;

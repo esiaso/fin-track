@@ -11,6 +11,7 @@ import { Stat } from '@/components/ui/stat';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
+import { ExportButtons } from '@/components/export-buttons';
 import { formatAmount, formatDate } from '@/lib/utils';
 
 const kfmt = (v: number) => (Math.abs(v) >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}m` : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v));
@@ -41,7 +42,7 @@ export default function CashOverview() {
 
   return (
     <>
-      <PageTitle title="Cash position" crumbs={[{ label: 'Cash & bank' }]} />
+      <PageTitle title="Cash position" crumbs={[{ label: 'Cash & bank' }]} action={<ExportButtons section="CASH_POSITION" />} />
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:gap-7">
         <Stat icon={Landmark} tone="#BE185D" label="Cash per GL" value={formatAmount(base?.glBalance ?? '0', base?.currency ?? 'KES')} hint={`${rows.length} accounts · book balance today`} />

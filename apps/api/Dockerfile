@@ -12,7 +12,7 @@ COPY packages/shared packages/shared
 COPY apps/api apps/api
 RUN pnpm --filter @fintrack/shared build && pnpm --filter @fintrack/api build \
  && pnpm deploy --filter @fintrack/api --prod --legacy /out \
- && cp -r apps/api/dist apps/api/prisma /out/ \
+ && cp -r apps/api/dist apps/api/prisma apps/api/assets /out/ \
  && cd /out && npx prisma generate
 
 FROM node:22-bookworm-slim AS runtime

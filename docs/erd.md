@@ -321,3 +321,81 @@ erDiagram
     string bank_reference
   }
 ```
+
+## KPIs, reporting packs & cash forecast (Increment 8)
+
+```mermaid
+erDiagram
+  users ||--o{ kpi_assignments : "officer portfolio"
+  ar_payers ||--o{ kpi_assignments : "optional scope"
+  kpi_target_sets ||--o{ kpi_targets : "one per KPI"
+  kpi_target_sets ||--o{ kpi_scorecards : "scored against"
+  kpi_scorecards ||--o{ kpi_score_lines : ""
+  kpi_scorecards ||--o{ kpi_appeals : ""
+  kpi_score_lines ||--o{ kpi_appeals : "one open per line"
+  report_schedules ||--o{ report_runs : "once per slot"
+  ar_claims }o--|| users : "submitted_by"
+
+  kpi_assignments {
+    enum role "DEBT_OFFICER CLAIMS_OFFICER"
+    uuid payer_id "exactly one of payer,"
+    string debtor_type "debtor type"
+    bool patients "or patients"
+    date effective_from
+    date effective_to
+  }
+  kpi_target_sets {
+    enum role "4 KPI roles"
+    uuid facility_id "null = all"
+    date period_from
+    date period_to
+    enum status "DRAFT APPROVED REJECTED SUPERSEDED"
+    bool from_defaults
+  }
+  kpi_targets {
+    string kpi_code
+    decimal target
+    int weight "totals 100"
+    int cap "100-200"
+  }
+  kpi_scorecards {
+    uuid subject_user_id "null = team"
+    enum status "DRAFT PUBLISHED SUPERSEDED"
+    decimal total_score
+    string rating
+    date appeal_until
+  }
+  kpi_score_lines {
+    decimal numerator
+    decimal denominator
+    decimal actual
+    decimal score "0..cap"
+    int excluded "payer-delay items"
+    json evidence
+    bool adjusted
+  }
+  kpi_appeals {
+    enum status "OPEN ACCEPTED REJECTED"
+    decimal before_actual
+    decimal after_actual
+  }
+  report_schedules {
+    enum frequency "DAILY WEEKLY MONTHLY"
+    string time_of_day
+    string timezone
+    timestamptz next_run_at
+    uuid[] recipients
+  }
+  report_runs {
+    enum status "QUEUED RUNNING DONE FAILED"
+    string format "PDF XLSX"
+    date as_of
+    string sha256
+  }
+  cb_forecast_items {
+    date expected_on
+    enum direction "IN OUT"
+    decimal amount
+    bool active
+  }
+```

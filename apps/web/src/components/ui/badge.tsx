@@ -88,6 +88,19 @@ const tones: Record<string, string> = {
   GROUP: 'bg-blue-soft text-blue',
   AMOUNT_DATE: 'bg-amber-soft text-amber',
   BANK_CHARGE: 'bg-red-soft text-red',
+  // KPIs & reports
+  PUBLISHED: 'bg-green-soft text-green',
+  ACCEPTED: 'bg-green-soft text-green',
+  EXCEEDS: 'bg-green-soft text-green',
+  MEETS: 'bg-blue-soft text-blue',
+  PARTLY_MEETS: 'bg-amber-soft text-amber',
+  BELOW: 'bg-red-soft text-red',
+  DONE: 'bg-green-soft text-green',
+  RUNNING: 'bg-blue-soft text-blue',
+  QUEUED: 'bg-primary-soft text-primary',
+  DAILY: 'bg-primary-soft text-primary',
+  WEEKLY: 'bg-blue-soft text-blue',
+  MONTHLY: 'bg-green-soft text-green',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

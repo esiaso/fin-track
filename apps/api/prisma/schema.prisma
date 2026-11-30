@@ -933,22 +933,32 @@ enum ClaimLineStatus {
 }
 
 model Claim {
-  id             String      @id @default(uuid()) @db.Uuid
-  companyId      String      @map("company_id") @db.Uuid
-  payerId        String      @map("payer_id") @db.Uuid
-  invoiceId      String      @map("invoice_id") @db.Uuid
-  claimNumber    String      @map("claim_number")
-  status         ClaimStatus @default(SUBMITTED)
-  submittedDate  DateTime    @map("submitted_date") @db.Date
-  adjudicatedAt  DateTime?   @map("adjudicated_at") @db.Date
-  payerReference String?     @map("payer_reference")
-  claimedAmount  Decimal     @map("claimed_amount") @db.Decimal(20, 4)
-  approvedAmount Decimal     @default(0) @map("approved_amount") @db.Decimal(20, 4)
-  rejectedAmount Decimal     @default(0) @map("rejected_amount") @db.Decimal(20, 4)
-  lastNote       String?     @map("last_note")
-  sourceVersion  Int         @map("source_version")
-  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                  String      @id @default(uuid()) @db.Uuid
+  companyId           String      @map("company_id") @db.Uuid
+  payerId             String      @map("payer_id") @db.Uuid
+  invoiceId           String      @map("invoice_id") @db.Uuid
+  claimNumber         String      @map("claim_number")
+  status              ClaimStatus @default(SUBMITTED)
+  submittedDate       DateTime    @map("submitted_date") @db.Date
+  adjudicatedAt       DateTime?   @map("adjudicated_at") @db.Date
+  payerReference      String?     @map("payer_reference")
+  claimedAmount       Decimal     @map("claimed_amount") @db.Decimal(20, 4)
+  approvedAmount      Decimal     @default(0) @map("approved_amount") @db.Decimal(20, 4)
+  rejectedAmount      Decimal     @default(0) @map("rejected_amount") @db.Decimal(20, 4)
+  lastNote            String?     @map("last_note")
+  /// KPI facts: first submission (resubmissions overwrite submitted_date), the submitting officer, payer queries and rework.
+  firstSubmittedDate  DateTime    @map("first_submitted_date") @db.Date
+  submittedBy         String?     @map("submitted_by") @db.Uuid
+  submittedByRef      String?     @map("submitted_by_ref")
+  queryCount          Int         @default(0) @map("query_count")
+  resubmitCount       Int         @default(0) @map("resubmit_count")
+  lineCount           Int         @default(0) @map("line_count")
+  /// First adjudication that rejected value, and when that rejection was dealt with (resubmitted or closed).
+  rejectedAt          DateTime?   @map("rejected_at") @db.Date
+  rejectionResolvedAt DateTime?   @map("rejection_resolved_at") @db.Date
+  sourceVersion       Int         @map("source_version")
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   payer   Payer       @relation(fields: [payerId], references: [id])
   invoice ArInvoice   @relation(fields: [invoiceId], references: [id])
@@ -2529,4 +2539,247 @@ model ArRefund {
   @@unique([companyId, refundNo])
   @@index([remittanceId])
   @@map("ar_refunds")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// KPIs & scorecards (Increment 8)
+
+enum KpiSetStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
+
+enum ScorecardStatus {
+  DRAFT
+  PUBLISHED
+  SUPERSEDED
+}
+
+enum AppealStatus {
+  OPEN
+  ACCEPTED
+  REJECTED
+}
+
+/// Portfolio of a debt or claims officer: payers (or a debtor type, or patients) they are accountable for, effective-dated.
+model KpiAssignment {
+  id            String      @id @default(uuid()) @db.Uuid
+  companyId     String      @map("company_id") @db.Uuid
+  userId        String      @map("user_id") @db.Uuid
+  role          String
+  facilityId    String?     @map("facility_id") @db.Uuid
+  payerId       String?     @map("payer_id") @db.Uuid
+  debtorType    DebtorType? @map("debtor_type")
+  patients      Boolean     @default(false)
+  effectiveFrom DateTime    @map("effective_from") @db.Date
+  effectiveTo   DateTime?   @map("effective_to") @db.Date
+  createdBy     String      @map("created_by") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([companyId, role, userId])
+  @@map("kpi_assignments")
+}
+
+/// Targets and weights for one role, facility (or all) and period. Defaults are proposals; only an approved set scores.
+model KpiTargetSet {
+  id           String       @id @default(uuid()) @db.Uuid
+  companyId    String       @map("company_id") @db.Uuid
+  role         String
+  facilityId   String?      @map("facility_id") @db.Uuid
+  periodFrom   DateTime     @map("period_from") @db.Date
+  periodTo     DateTime     @map("period_to") @db.Date
+  name         String
+  params       Json         @default("{}")
+  fromDefaults Boolean      @default(false) @map("from_defaults")
+  status       KpiSetStatus @default(DRAFT)
+  createdBy    String       @map("created_by") @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy    String?      @map("decided_by") @db.Uuid
+  decidedAt    DateTime?    @map("decided_at") @db.Timestamptz(6)
+  decisionNote String?      @map("decision_note")
+
+  targets    KpiTarget[]
+  scorecards KpiScorecard[]
+
+  @@index([companyId, role, status])
+  @@map("kpi_target_sets")
+}
+
+model KpiTarget {
+  id      String  @id @default(uuid()) @db.Uuid
+  setId   String  @map("set_id") @db.Uuid
+  kpiCode String  @map("kpi_code")
+  target  Decimal @db.Decimal(20, 4)
+  weight  Int
+  cap     Decimal @default(120) @db.Decimal(7, 2)
+
+  set KpiTargetSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+
+  @@unique([setId, kpiCode])
+  @@map("kpi_targets")
+}
+
+/// One scorecard per role, period and subject (an officer, or the team when subject_user_id is null).
+model KpiScorecard {
+  id            String          @id @default(uuid()) @db.Uuid
+  companyId     String          @map("company_id") @db.Uuid
+  role          String
+  facilityId    String?         @map("facility_id") @db.Uuid
+  periodFrom    DateTime        @map("period_from") @db.Date
+  periodTo      DateTime        @map("period_to") @db.Date
+  subjectUserId String?         @map("subject_user_id") @db.Uuid
+  targetSetId   String          @map("target_set_id") @db.Uuid
+  status        ScorecardStatus @default(DRAFT)
+  totalScore    Decimal?        @map("total_score") @db.Decimal(7, 2)
+  rating        String?
+  reviewNote    String?         @map("review_note")
+  preparedBy    String          @map("prepared_by") @db.Uuid
+  computedAt    DateTime        @default(now()) @map("computed_at") @db.Timestamptz(6)
+  publishedBy   String?         @map("published_by") @db.Uuid
+  publishedAt   DateTime?       @map("published_at") @db.Timestamptz(6)
+  appealUntil   DateTime?       @map("appeal_until") @db.Date
+
+  targetSet KpiTargetSet   @relation(fields: [targetSetId], references: [id])
+  lines     KpiScoreLine[]
+  appeals   KpiAppeal[]
+
+  @@index([companyId, role, periodFrom])
+  @@map("kpi_scorecards")
+}
+
+model KpiScoreLine {
+  id          String   @id @default(uuid()) @db.Uuid
+  scorecardId String   @map("scorecard_id") @db.Uuid
+  kpiCode     String   @map("kpi_code")
+  numerator   Decimal? @db.Decimal(20, 4)
+  denominator Decimal? @db.Decimal(20, 4)
+  excluded    Int      @default(0)
+  actual      Decimal? @db.Decimal(20, 4)
+  target      Decimal  @db.Decimal(20, 4)
+  weight      Int
+  cap         Decimal  @db.Decimal(7, 2)
+  score       Decimal? @db.Decimal(7, 2)
+  manual      Boolean  @default(false)
+  adjusted    Boolean  @default(false)
+  evidence    Json     @default("{}")
+  note        String?
+
+  scorecard KpiScorecard @relation(fields: [scorecardId], references: [id], onDelete: Cascade)
+  appeals   KpiAppeal[]
+
+  @@unique([scorecardId, kpiCode])
+  @@map("kpi_score_lines")
+}
+
+/// A staff member's appeal against one score line; decided by someone else, with before/after kept for history.
+model KpiAppeal {
+  id             String       @id @default(uuid()) @db.Uuid
+  scorecardId    String       @map("scorecard_id") @db.Uuid
+  lineId         String       @map("line_id") @db.Uuid
+  raisedBy       String       @map("raised_by") @db.Uuid
+  reason         String
+  proposedActual Decimal?     @map("proposed_actual") @db.Decimal(20, 4)
+  status         AppealStatus @default(OPEN)
+  decidedBy      String?      @map("decided_by") @db.Uuid
+  decidedAt      DateTime?    @map("decided_at") @db.Timestamptz(6)
+  decisionNote   String?      @map("decision_note")
+  beforeActual   Decimal?     @map("before_actual") @db.Decimal(20, 4)
+  beforeScore    Decimal?     @map("before_score") @db.Decimal(7, 2)
+  afterActual    Decimal?     @map("after_actual") @db.Decimal(20, 4)
+  afterScore     Decimal?     @map("after_score") @db.Decimal(7, 2)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  scorecard KpiScorecard @relation(fields: [scorecardId], references: [id])
+  line      KpiScoreLine @relation(fields: [lineId], references: [id])
+
+  @@index([scorecardId])
+  @@map("kpi_appeals")
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Reporting packs & cash forecast (Increment 8)
+
+enum ReportFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum ReportRunStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// A scheduled management pack. Runs with the owner's own access, so a pack never shows more than its owner may see.
+model ReportSchedule {
+  id         String          @id @default(uuid()) @db.Uuid
+  companyId  String          @map("company_id") @db.Uuid
+  name       String
+  sections   String[]
+  facilityId String?         @map("facility_id") @db.Uuid
+  formats    String[]
+  frequency  ReportFrequency
+  dayOfWeek  Int?            @map("day_of_week")
+  dayOfMonth Int?            @map("day_of_month")
+  timeOfDay  String          @default("07:00") @map("time_of_day")
+  timezone   String          @default("Africa/Nairobi")
+  recipients String[]
+  active     Boolean         @default(true)
+  ownerId    String          @map("owner_id") @db.Uuid
+  nextRunAt  DateTime        @map("next_run_at") @db.Timestamptz(6)
+  lastRunAt  DateTime?       @map("last_run_at") @db.Timestamptz(6)
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  runs ReportRun[]
+
+  @@index([active, nextRunAt])
+  @@map("report_schedules")
+}
+
+/// A generated pack file (PDF or Excel), kept for download.
+model ReportRun {
+  id          String          @id @default(uuid()) @db.Uuid
+  companyId   String          @map("company_id") @db.Uuid
+  scheduleId  String?         @map("schedule_id") @db.Uuid
+  name        String
+  sections    String[]
+  facilityId  String?         @map("facility_id") @db.Uuid
+  asOf        DateTime        @map("as_of") @db.Date
+  format      String
+  status      ReportRunStatus @default(QUEUED)
+  fileName    String?         @map("file_name")
+  contentType String?         @map("content_type")
+  content     Bytes?
+  sizeBytes   Int?            @map("size_bytes")
+  sha256      String?
+  error       String?
+  requestedBy String          @map("requested_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  finishedAt  DateTime?       @map("finished_at") @db.Timestamptz(6)
+
+  schedule ReportSchedule? @relation(fields: [scheduleId], references: [id])
+
+  @@index([companyId, createdAt])
+  @@map("report_runs")
+}
+
+/// Manual expected cash flows for the forecast (e.g. a capital grant, a loan repayment) that no sub-ledger holds.
+model CashForecastItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  expectedOn  DateTime @map("expected_on") @db.Date
+  direction   String
+  amount      Decimal  @db.Decimal(20, 4)
+  currency    String   @db.Char(3)
+  description String
+  active      Boolean  @default(true)
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([companyId, active, expectedOn])
+  @@map("cb_forecast_items")
 }

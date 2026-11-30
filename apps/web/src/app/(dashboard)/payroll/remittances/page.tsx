@@ -11,6 +11,7 @@ import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
+import { ExportButtons } from '@/components/export-buttons';
 import { formatAmount, formatDate } from '@/lib/utils';
 
 export default function PayrollRemittancesPage() {
@@ -41,7 +42,7 @@ export default function PayrollRemittancesPage() {
 
   return (
     <>
-      <PageTitle title="Statutory & third-party remittances" crumbs={[{ label: 'Payroll liabilities', href: '/payroll' }, { label: 'Remittances' }]} />
+      <PageTitle title="Statutory & third-party remittances" crumbs={[{ label: 'Payroll liabilities', href: '/payroll' }, { label: 'Remittances' }]} action={<ExportButtons section="STATUTORY_AGEING" />} />
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
       <div className="grid grid-cols-12 gap-6">
         <Card className="col-span-12 2xl:col-span-8">

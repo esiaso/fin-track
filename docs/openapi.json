@@ -767,6 +767,404 @@
         ]
       }
     },
+    "/api/v1/reports/claim-to-cash": {
+      "get": {
+        "operationId": "ReportsController_claimToCash",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "payerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Claim-to-cash funnel for payer invoices dated in the period: billed, claimed, adjudicated, approved, collected, leakage, cycle days, vote-head allocation and doctor share",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/packs/sections": {
+      "get": {
+        "operationId": "ReportsController_sections",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/packs/run": {
+      "post": {
+        "operationId": "ReportsController_run",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Build a management pack now (PDF or Excel) with your own access; the file is kept for download",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/export": {
+      "get": {
+        "operationId": "ReportsController_export",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "section",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "PDF",
+                "XLSX"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download one report section as PDF or Excel without storing it",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/runs": {
+      "get": {
+        "operationId": "ReportsController_runs",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/runs/{id}/download": {
+      "get": {
+        "operationId": "ReportsController_download",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/schedules": {
+      "get": {
+        "operationId": "ReportsController_schedules",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      },
+      "post": {
+        "operationId": "ReportsController_createSchedule",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Schedule a management pack (daily, weekly or monthly at a local time); it runs with the owner's access",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/schedules/recipients": {
+      "get": {
+        "operationId": "ReportsController_recipients",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "People who can receive a scheduled pack (active users with report:read in the company)",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/schedules/{id}": {
+      "patch": {
+        "operationId": "ReportsController_updateSchedule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/schedules/{id}/run-now": {
+      "post": {
+        "operationId": "ReportsController_runNow",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/doctors/summary": {
       "get": {
         "operationId": "DoctorsController_summary",
@@ -2821,6 +3219,135 @@
         ]
       }
     },
+    "/api/v1/cash/forecast": {
+      "get": {
+        "operationId": "CashController_forecast",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "weeks",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Weekly cash forecast (default 13 weeks) from bank book balances, open receivables timed by payer history, payables, payroll, statutory, doctors and manual items",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/forecast/items": {
+      "get": {
+        "operationId": "CashController_forecastItems",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      },
+      "post": {
+        "operationId": "CashController_addForecastItem",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add an expected cash flow no sub-ledger holds (a grant, a loan repayment, a capital purchase)",
+        "tags": [
+          "cash"
+        ]
+      }
+    },
+    "/api/v1/cash/forecast/items/{id}/remove": {
+      "post": {
+        "operationId": "CashController_removeForecastItem",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cash"
+        ]
+      }
+    },
     "/api/v1/cash/bank-accounts": {
       "get": {
         "operationId": "CashController_listAccounts",
@@ -4052,6 +4579,617 @@
         "summary": "Treasury records the bank result: PAID posts DR unapplied / CR bank; RETURNED reverses",
         "tags": [
           "cash"
+        ]
+      }
+    },
+    "/api/v1/kpis/catalogue": {
+      "get": {
+        "operationId": "KpisController_catalogue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "KPI definitions per role: numerator, denominator, exclusions, attribution, SLA clock, proposed target and weight",
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/people": {
+      "get": {
+        "operationId": "KpisController_people",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/assignments": {
+      "get": {
+        "operationId": "KpisController_assignments",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Officer portfolios used to attribute debts and claims",
+        "tags": [
+          "kpis"
+        ]
+      },
+      "post": {
+        "operationId": "KpisController_createAssignment",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/assignments/{id}/end": {
+      "post": {
+        "operationId": "KpisController_endAssignment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndAssignmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/target-sets": {
+      "get": {
+        "operationId": "KpisController_targetSets",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "kpis"
+        ]
+      },
+      "post": {
+        "operationId": "KpisController_createTargetSet",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetSetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Draft targets and weights for a role, facility and period (defaults are proposals that still need approval)",
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/target-sets/{id}": {
+      "patch": {
+        "operationId": "KpisController_updateTargetSet",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetSetUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/target-sets/{id}/approve": {
+      "post": {
+        "operationId": "KpisController_approveTargetSet",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve a draft target set (not by its author)",
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/target-sets/{id}/reject": {
+      "post": {
+        "operationId": "KpisController_rejectTargetSet",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/scorecards/generate": {
+      "post": {
+        "operationId": "KpisController_generate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Compute draft scorecards for every subject of a role against the approved targets",
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/scorecards": {
+      "get": {
+        "operationId": "KpisController_scorecards",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "periodFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/scorecards/{id}": {
+      "get": {
+        "operationId": "KpisController_scorecard",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Scorecard with each KPI line, its evidence, appeals and the review history",
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/scorecards/{id}/review": {
+      "post": {
+        "operationId": "KpisController_review",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/scorecards/{id}/publish": {
+      "post": {
+        "operationId": "KpisController_publish",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Publish a reviewed scorecard (not by the preparer or the person scored); opens the appeal window",
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/scorecards/{id}/appeals": {
+      "post": {
+        "operationId": "KpisController_appeal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppealDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/appeals": {
+      "get": {
+        "operationId": "KpisController_appeals",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "kpis"
+        ]
+      }
+    },
+    "/api/v1/kpis/appeals/{id}/decide": {
+      "post": {
+        "operationId": "KpisController_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppealDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "kpis"
         ]
       }
     },
@@ -7064,6 +8202,224 @@
           "reason"
         ]
       },
+      "PackRunDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "TRIAL_BALANCE",
+                "AR_AGEING",
+                "CLAIM_TO_CASH",
+                "AP_AGEING",
+                "CASH_POSITION",
+                "CASH_FORECAST",
+                "RECON_EXCEPTIONS",
+                "BUDGET_VS_ACTUAL",
+                "PAYROLL_LIABILITIES",
+                "STATUTORY_AGEING",
+                "DOCTOR_FUND",
+                "KPI_SCORECARDS"
+              ]
+            }
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "PDF",
+              "XLSX"
+            ]
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asOf": {
+            "type": "string",
+            "example": "2026-11-30",
+            "description": "Defaults to today (Africa/Nairobi)"
+          },
+          "from": {
+            "type": "string",
+            "example": "2026-11-01",
+            "description": "Defaults to the first of the as-of month"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-11-30",
+            "description": "Defaults to the as-of date"
+          },
+          "name": {
+            "type": "string",
+            "example": "November management pack"
+          }
+        },
+        "required": [
+          "companyId",
+          "sections",
+          "format"
+        ]
+      },
+      "ScheduleDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Weekly cash & collections pack"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "TRIAL_BALANCE",
+                "AR_AGEING",
+                "CLAIM_TO_CASH",
+                "AP_AGEING",
+                "CASH_POSITION",
+                "CASH_FORECAST",
+                "RECON_EXCEPTIONS",
+                "BUDGET_VS_ACTUAL",
+                "PAYROLL_LIABILITIES",
+                "STATUTORY_AGEING",
+                "DOCTOR_FUND",
+                "KPI_SCORECARDS"
+              ]
+            }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "PDF",
+                "XLSX"
+              ]
+            }
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "WEEKLY",
+              "MONTHLY"
+            ]
+          },
+          "timeOfDay": {
+            "type": "string",
+            "example": "07:00"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Africa/Nairobi"
+          },
+          "dayOfWeek": {
+            "type": "number",
+            "example": 1,
+            "description": "WEEKLY: 1 = Monday … 7 = Sunday"
+          },
+          "dayOfMonth": {
+            "type": "number",
+            "example": 1,
+            "description": "MONTHLY: 1–28"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recipients": {
+            "description": "User ids who may open the generated files (they must hold report:read)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "name",
+          "sections",
+          "formats",
+          "frequency"
+        ]
+      },
+      "ScheduleUpdateDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "TRIAL_BALANCE",
+                "AR_AGEING",
+                "CLAIM_TO_CASH",
+                "AP_AGEING",
+                "CASH_POSITION",
+                "CASH_FORECAST",
+                "RECON_EXCEPTIONS",
+                "BUDGET_VS_ACTUAL",
+                "PAYROLL_LIABILITIES",
+                "STATUTORY_AGEING",
+                "DOCTOR_FUND",
+                "KPI_SCORECARDS"
+              ]
+            }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "PDF",
+                "XLSX"
+              ]
+            }
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "WEEKLY",
+              "MONTHLY"
+            ]
+          },
+          "timeOfDay": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "dayOfWeek": {
+            "type": "number"
+          },
+          "dayOfMonth": {
+            "type": "number"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
       "SyncDto": {
         "type": "object",
         "properties": {
@@ -7677,6 +9033,45 @@
           "lines"
         ]
       },
+      "ForecastItemDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedOn": {
+            "type": "string",
+            "example": "2026-12-15"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "OUT"
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "example": "2500000.00"
+          },
+          "description": {
+            "type": "string",
+            "example": "County capitation grant, Q4"
+          },
+          "currency": {
+            "type": "string",
+            "example": "KES"
+          }
+        },
+        "required": [
+          "companyId",
+          "expectedOn",
+          "direction",
+          "amount",
+          "description"
+        ]
+      },
       "BankAccountDto": {
         "type": "object",
         "properties": {
@@ -8031,6 +9426,291 @@
         },
         "required": [
           "result"
+        ]
+      },
+      "AssignmentDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "DEBT_OFFICER",
+              "CLAIMS_OFFICER"
+            ]
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payerId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Exactly one of payerId, debtorType, patients"
+          },
+          "debtorType": {
+            "type": "string",
+            "enum": [
+              "SHA",
+              "PRIVATE_INSURER",
+              "CORPORATE",
+              "GOVERNMENT",
+              "DONOR",
+              "STAFF"
+            ]
+          },
+          "patients": {
+            "type": "boolean"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-11-01"
+          },
+          "effectiveTo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId",
+          "userId",
+          "role",
+          "effectiveFrom"
+        ]
+      },
+      "EndAssignmentDto": {
+        "type": "object",
+        "properties": {
+          "effectiveTo": {
+            "type": "string",
+            "example": "2026-11-30"
+          }
+        },
+        "required": [
+          "effectiveTo"
+        ]
+      },
+      "TargetDto": {
+        "type": "object",
+        "properties": {
+          "kpiCode": {
+            "type": "string",
+            "example": "DM_CEI"
+          },
+          "target": {
+            "type": "string",
+            "example": "85"
+          },
+          "weight": {
+            "type": "number",
+            "example": 20
+          },
+          "cap": {
+            "type": "string",
+            "example": "120"
+          }
+        },
+        "required": [
+          "kpiCode",
+          "target",
+          "weight"
+        ]
+      },
+      "TargetSetDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "DEBT_MANAGER",
+              "DEBT_OFFICER",
+              "CLAIMS_MANAGER",
+              "CLAIMS_OFFICER"
+            ]
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Omit for company-wide"
+          },
+          "periodFrom": {
+            "type": "string",
+            "example": "2026-11-01"
+          },
+          "periodTo": {
+            "type": "string",
+            "example": "2026-11-30"
+          },
+          "name": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "description": "SLA days and score cap; see /kpis/catalogue for defaults"
+          },
+          "targets": {
+            "description": "Omit to start from the proposed defaults",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TargetDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "role",
+          "periodFrom",
+          "periodTo"
+        ]
+      },
+      "TargetSetUpdateDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TargetDto"
+            }
+          }
+        },
+        "required": [
+          "targets"
+        ]
+      },
+      "DecisionNoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "GenerateDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "DEBT_MANAGER",
+              "DEBT_OFFICER",
+              "CLAIMS_MANAGER",
+              "CLAIMS_OFFICER"
+            ]
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodFrom": {
+            "type": "string",
+            "example": "2026-11-01"
+          },
+          "periodTo": {
+            "type": "string",
+            "example": "2026-11-30"
+          }
+        },
+        "required": [
+          "companyId",
+          "role",
+          "periodFrom",
+          "periodTo"
+        ]
+      },
+      "ManualScoreDto": {
+        "type": "object",
+        "properties": {
+          "kpiCode": {
+            "type": "string",
+            "example": "DO_DOCUMENTATION"
+          },
+          "actual": {
+            "type": "string",
+            "example": "92",
+            "description": "Reviewer score 0–100"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kpiCode",
+          "actual"
+        ]
+      },
+      "ReviewDto": {
+        "type": "object",
+        "properties": {
+          "manual": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManualScoreDto"
+            }
+          },
+          "reviewNote": {
+            "type": "string"
+          }
+        }
+      },
+      "AppealDto": {
+        "type": "object",
+        "properties": {
+          "kpiCode": {
+            "type": "string",
+            "example": "DO_FOLLOW_UP_SLA"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Two debtors were reassigned to me mid-month"
+          },
+          "proposedActual": {
+            "type": "string",
+            "example": "92"
+          }
+        },
+        "required": [
+          "kpiCode",
+          "reason"
+        ]
+      },
+      "AppealDecisionDto": {
+        "type": "object",
+        "properties": {
+          "accept": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "actual": {
+            "type": "string",
+            "example": "92",
+            "description": "Corrected actual when accepting (defaults to the proposed one)"
+          }
+        },
+        "required": [
+          "accept",
+          "note"
         ]
       },
       "ControlDto": {

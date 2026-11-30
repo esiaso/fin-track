@@ -11,7 +11,8 @@ import { BankEntriesService } from './bank-entries.service';
 import { ReconciliationsService } from './reconciliations.service';
 import { CashReportsService } from './cash-reports.service';
 import { RefundsService } from './refunds.service';
-import { BankAccountDto, BankAccountUpdateDto, BankEntryDto, ImportStatementDto, ManualMatchDto, OpeningClearanceDto, PrepareReconDto, ReasonDto, RefundDto, RefundResultDto, RuleDto, TransferDto } from './dto/cash.dto';
+import { CashForecastService } from './cash-forecast.service';
+import { BankAccountDto, BankAccountUpdateDto, BankEntryDto, ForecastItemDto, ImportStatementDto, ManualMatchDto, OpeningClearanceDto, PrepareReconDto, ReasonDto, RefundDto, RefundResultDto, RuleDto, TransferDto } from './dto/cash.dto';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const isoOrThrow = (v: string | undefined, name: string) => {
@@ -31,6 +32,7 @@ export class CashController {
     private readonly recons: ReconciliationsService,
     private readonly reports: CashReportsService,
     private readonly refunds: RefundsService,
+    private readonly forecasts: CashForecastService,
   ) {}
 
   // ── position & exceptions ──
@@ -49,6 +51,38 @@ export class CashController {
   @ApiQuery({ name: 'companyId' })
   exceptions(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string) {
     return this.reports.exceptions(u, companyId);
+  }
+
+  // ── forecast ──
+  @Get('forecast')
+  @RequirePermissions(Permission.CASH_READ)
+  @ApiOperation({ summary: 'Weekly cash forecast (default 13 weeks) from bank book balances, open receivables timed by payer history, payables, payroll, statutory, doctors and manual items' })
+  @ApiQuery({ name: 'companyId' })
+  @ApiQuery({ name: 'asOf', required: false })
+  @ApiQuery({ name: 'weeks', required: false })
+  forecast(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('asOf') asOf?: string, @Query('weeks') weeks?: string) {
+    return this.forecasts.forecast(u, companyId, isoOrThrow(asOf, 'asOf'), weeks ? Number(weeks) : 13);
+  }
+
+  @Get('forecast/items')
+  @RequirePermissions(Permission.CASH_READ)
+  @ApiQuery({ name: 'companyId' })
+  forecastItems(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string) {
+    return this.forecasts.listItems(u, companyId);
+  }
+
+  @Post('forecast/items')
+  @RequirePermissions(Permission.CASH_MANAGE)
+  @ApiOperation({ summary: 'Add an expected cash flow no sub-ledger holds (a grant, a loan repayment, a capital purchase)' })
+  addForecastItem(@CurrentUser() u: AuthUser, @Body() dto: ForecastItemDto) {
+    return this.forecasts.createItem(u, dto);
+  }
+
+  @Post('forecast/items/:id/remove')
+  @HttpCode(200)
+  @RequirePermissions(Permission.CASH_MANAGE)
+  removeForecastItem(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.forecasts.deactivateItem(u, id);
   }
 
   // ── bank accounts & rules ──

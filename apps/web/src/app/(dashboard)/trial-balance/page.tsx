@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
+import { ExportButtons } from '@/components/export-buttons';
 import { formatAmount } from '@/lib/utils';
 
 export default function TrialBalancePage() {
@@ -26,10 +27,13 @@ export default function TrialBalancePage() {
         title="Trial balance"
         crumbs={[{ label: 'Trial balance' }]}
         action={
-          <select className="input w-auto" value={periodId} onChange={(e) => setPeriodId(e.target.value)} aria-label="Period">
-            <option value="">All periods</option>
-            {periods.data?.map((p) => <option key={p.id} value={p.id}>{p.code}</option>)}
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <select className="input w-auto" value={periodId} onChange={(e) => setPeriodId(e.target.value)} aria-label="Period">
+              <option value="">All periods</option>
+              {periods.data?.map((p) => <option key={p.id} value={p.id}>{p.code}</option>)}
+            </select>
+            {!periodId && <ExportButtons section="TRIAL_BALANCE" />}
+          </div>
         }
       />
       {tb.error ? <div className="mb-4"><ErrorNotice error={tb.error} /></div> : null}

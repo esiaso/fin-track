@@ -314,3 +314,86 @@ export interface BankReconRow extends ReconFigures { id: string; bankAccountId: 
 export interface BankReconDetail extends Omit<BankReconRow, 'bankAccount'> { bankAccount: BankAccountRow; snapshot: { unclearedGl: ReconItem[]; unrecordedStatement: ReconItem[]; continuityGaps: { statementRef: string; difference: string }[] }; preparedByName: string | null; decidedByName: string | null; statement: { statementRef: string; periodFrom: string; periodTo: string } | null }
 export interface RefundCandidate { id: string; reference: string; party: string; payerId: string | null; patientRef: string | null; receivedDate: string; currency: string; available: string }
 export interface RefundRow { id: string; refundNo: string; amount: string; currency: string; reason: string; method: string; status: string; createdBy: string; bankReference: string | null; failureReason: string | null; createdAt: string; journalId: string | null; receipt: { reference: string; party: string; patientRef: string | null; amount: string } | null }
+
+// ───────────── Files ─────────────
+/** Fetch a file with the session token and hand it to the browser as a download (no new tab, no token in the URL). */
+export async function downloadFile(path: string, fallbackName = 'download') {
+  const token = session.token();
+  const res = await fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (res.status === 401 && token) session.signOut('expired');
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(res.status, body?.code ?? String(res.status), body?.message ?? res.statusText);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ───────────── KPIs ─────────────
+export type KpiRole = 'DEBT_MANAGER' | 'DEBT_OFFICER' | 'CLAIMS_MANAGER' | 'CLAIMS_OFFICER';
+export const KPI_ROLE_LABEL: Record<KpiRole, string> = { DEBT_MANAGER: 'Debt manager', DEBT_OFFICER: 'Debt officer', CLAIMS_MANAGER: 'Claims manager', CLAIMS_OFFICER: 'Claims officer' };
+export interface KpiDefinition {
+  code: string; role: KpiRole; name: string; unit: 'PCT' | 'DAYS' | 'RATE' | 'AMOUNT'; direction: 'HIGHER' | 'LOWER'; source: 'COMPUTED' | 'MANUAL';
+  numerator: string; denominator: string; exclusions: string; attribution: string; slaClock?: string; defaultTarget: string; defaultWeight: number;
+}
+export interface KpiCatalogue { roles: KpiRole[]; kpis: KpiDefinition[]; params: Record<string, number>; appealDays: number }
+export interface KpiTarget { id: string; kpiCode: string; target: string; weight: number; cap: string }
+export interface KpiTargetSet {
+  id: string; companyId: string; role: KpiRole; facilityId: string | null; periodFrom: string; periodTo: string; name: string; status: 'DRAFT' | 'APPROVED' | 'REJECTED' | 'SUPERSEDED';
+  params: Record<string, number>; fromDefaults: boolean; createdBy: string; createdAt: string; decidedBy: string | null; decidedAt: string | null; decisionNote: string | null; targets: KpiTarget[];
+}
+export interface PersonRef { id: string; name: string; email: string }
+export interface ScorecardRow {
+  id: string; role: KpiRole; facilityId: string | null; periodFrom: string; periodTo: string; subjectUserId: string | null; subject: PersonRef | null; status: 'DRAFT' | 'PUBLISHED' | 'SUPERSEDED';
+  totalScore: string | null; rating: string | null; preparedBy: string; publishedBy: string | null; publishedAt: string | null; appealUntil: string | null; computedAt: string; reviewNote: string | null; openAppeals: number; targetSetId: string;
+}
+export interface ScoreLine {
+  id: string; kpiCode: string; numerator: string | null; denominator: string | null; excluded: number; actual: string | null; target: string; weight: number; cap: string; score: string | null;
+  manual: boolean; adjusted: boolean; note: string | null; evidence: { sample?: { ref: string; value?: string; ok?: boolean; note?: string }[]; counts?: Record<string, unknown> }; definition: KpiDefinition;
+}
+export interface KpiAppeal {
+  id: string; scorecardId: string; lineId: string; raisedBy: string; reason: string; proposedActual: string | null; status: 'OPEN' | 'ACCEPTED' | 'REJECTED';
+  beforeActual: string | null; beforeScore: string | null; afterActual: string | null; afterScore: string | null; decidedBy: string | null; decidedAt: string | null; decisionNote: string | null; createdAt: string;
+  raisedByName?: string | null; decidedByName?: string | null;
+}
+export interface ScorecardDetail extends Omit<ScorecardRow, 'openAppeals'> {
+  lines: ScoreLine[]; appeals: KpiAppeal[]; history: { occurredAt: string; actor: string; action: string; data: Record<string, unknown> }[]; people: Record<string, string>;
+  targetSet: { id: string; name: string; params: Record<string, number>; fromDefaults: boolean; decidedBy: string | null; decidedAt: string | null };
+}
+export interface AppealRow extends KpiAppeal { kpiName: string; subject: string | null; line: { kpiCode: string; actual: string | null; target: string; score: string | null }; scorecard: { id: string; role: KpiRole; periodFrom: string; periodTo: string; subjectUserId: string | null; totalScore: string | null } }
+export interface KpiPerson { id: string; name: string; email: string; roles: string[] }
+export interface KpiAssignment { id: string; userId: string; role: string; facilityId: string | null; payerId: string | null; debtorType: string | null; patients: boolean; effectiveFrom: string; effectiveTo: string | null; user: PersonRef | null; payer: { id: string; code: string; name: string } | null }
+
+// ───────────── Forecast & reports ─────────────
+export interface ForecastWeek { week: number; from: string; to: string; inflows: Record<string, string>; outflows: Record<string, string>; totalIn: string; totalOut: string; net: string; opening: string; closing: string }
+export interface ForecastItem { id: string; expectedOn: string; direction: 'IN' | 'OUT'; amount: string; currency: string; description: string; active: boolean; createdAt: string }
+export interface CashForecast {
+  asOf: string; currency: string; opening: string; closing: string; weeks: ForecastWeek[]; lowest: { week: number; closing: string }; bankAccounts: number;
+  beyondHorizon: { inflows: Record<string, string>; outflows: Record<string, string>; totalIn: string; totalOut: string };
+  assumptions: { lookbackDays: number; patientCollectionRate: string; payers: { payerId: string; avgDelayDays: number; rejectionRate: string; receipts: number }[]; projectedPayroll: { period: string; payDate: string; net: string; statutory: string }[] };
+  overdueIncludedInWeek1: { inflows: string; outflows: string };
+  excluded: { disputedReceivables: string; rejectionHaircut: string; patientHaircut: string; payablesOnHold: string };
+  manualItems: ForecastItem[];
+}
+export const FORECAST_CATEGORY_LABEL: Record<string, string> = {
+  AR_PAYERS: 'Payer receipts', AR_PATIENTS: 'Patient receipts', MANUAL_IN: 'Other receipts', AP_SUPPLIERS: 'Suppliers', PAYROLL_NET: 'Net pay', PAYROLL_PROJECTED: 'Net pay (estimate)',
+  STATUTORY: 'Statutory deductions', STATUTORY_PROJECTED: 'Statutory (estimate)', DOCTORS: 'Doctors', REFUNDS: 'Refunds', MANUAL_OUT: 'Other payments',
+};
+export interface ClaimToCash {
+  currency: string; from: string; to: string; cohort: string;
+  stages: { key: string; label: string; amount: string; pctOfBilled: string | null }[];
+  leakage: { notClaimed: string; rejected: string; credited: string; writtenOff: string; transferredToPatients: string; stillOpen: string };
+  cycleDays: { invoiceToSubmission: number | null; submissionToAdjudication: number | null; invoiceToFirstCash: number | null };
+  downstream: { allocatedToVoteHeads: string; allocatedNote: string; doctorShareEarned: string; doctorShareAccrued: string };
+  byPayer: { payerId: string; code: string; name: string; type: string; claimable: boolean; invoices: number; billed: string; claimed: string; approved: string; rejected: string; collected: string; open: string; rejectionRate: string | null; collectionRate: string | null; daysToCash: number | null }[];
+  direct: { billed: string; collected: string; open: string; note: string };
+}
+export interface ReportRunRow { id: string; scheduleId: string | null; name: string; sections: string[]; facilityId: string | null; asOf: string; format: 'PDF' | 'XLSX'; status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED'; fileName: string | null; sizeBytes: number | null; sha256: string | null; error: string | null; requestedBy: string; requestedByName: string | null; createdAt: string; finishedAt: string | null; schedule: { name: string } | null }
+export interface ReportScheduleRow { id: string; name: string; sections: string[]; formats: string[]; facilityId: string | null; frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY'; dayOfWeek: number | null; dayOfMonth: number | null; timeOfDay: string; timezone: string; recipients: string[]; recipientNames: string[]; active: boolean; ownerId: string; ownerName: string; nextRunAt: string; lastRunAt: string | null }

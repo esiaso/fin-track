@@ -119,3 +119,12 @@ export class RefundResultDto {
   @ApiPropertyOptional() @IsOptional() @IsDateString() valueDate?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 500) reason?: string;
 }
+
+export class ForecastItemDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() companyId!: string;
+  @ApiProperty({ example: '2026-12-15' }) @IsDateString() expectedOn!: string;
+  @ApiProperty({ enum: ['IN', 'OUT'] }) @IsIn(['IN', 'OUT']) direction!: 'IN' | 'OUT';
+  @ApiProperty({ example: '2500000.00' }) @Matches(AMOUNT) amount!: string;
+  @ApiProperty({ example: 'County capitation grant, Q4' }) @IsString() @Length(3, 300) description!: string;
+  @ApiPropertyOptional({ example: 'KES' }) @IsOptional() @Matches(/^[A-Z]{3}$/) currency?: string;
+}
