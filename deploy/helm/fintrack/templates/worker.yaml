@@ -1,0 +1,34 @@
+{{- $c := dict "root" . "component" "worker" }}
+# Inbox, outbox, schedules and retention. Safe to run several replicas (SKIP LOCKED and advisory locks).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "fintrack.name" . }}-worker
+  labels: {{- include "fintrack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {{- include "fintrack.selector" $c | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "fintrack.selector" $c | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      {{- include "fintrack.podSecurity" . | nindent 6 }}
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          image: {{ include "fintrack.image" (dict "root" . "app" "api") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/bin/tini", "--", "node", "dist/worker.js"]
+          {{- include "fintrack.containerSecurity" . | nindent 10 }}
+          {{- include "fintrack.env" . | nindent 10 }}
+          resources: {{- toYaml .Values.worker.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        # Report packs are rendered here before they are stored.
+        - { name: tmp, emptyDir: { sizeLimit: 1Gi } }

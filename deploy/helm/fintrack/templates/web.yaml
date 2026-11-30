@@ -1,0 +1,51 @@
+{{- $c := dict "root" . "component" "web" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "fintrack.name" . }}-web
+  labels: {{- include "fintrack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  replicas: {{ .Values.web.replicas }}
+  revisionHistoryLimit: 5
+  strategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  selector:
+    matchLabels: {{- include "fintrack.selector" $c | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "fintrack.selector" $c | nindent 8 }}
+    spec:
+      {{- include "fintrack.podSecurity" . | nindent 6 }}
+      containers:
+        - name: web
+          image: {{ include "fintrack.image" (dict "root" . "app" "web") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- include "fintrack.containerSecurity" . | nindent 10 }}
+          ports:
+            - { name: http, containerPort: 3000 }
+          readinessProbe:
+            httpGet: { path: /login, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /login, port: http }
+            periodSeconds: 15
+          lifecycle:
+            preStop: { sleep: { seconds: 5 } }
+          resources: {{- toYaml .Values.web.resources | nindent 12 }}
+          volumeMounts:
+            - { name: cache, mountPath: /app/apps/web/.next/cache }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: cache, emptyDir: { sizeLimit: 256Mi } }
+        - { name: tmp, emptyDir: { sizeLimit: 64Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "fintrack.name" . }}-web
+  labels: {{- include "fintrack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  selector: {{- include "fintrack.selector" $c | nindent 4 }}
+  ports:
+    - { name: http, port: 80, targetPort: http }

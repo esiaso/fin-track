@@ -7,6 +7,14 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 15: Production deployment kit.**
+
+* Hardened API and web images: non-root, read-only, no secrets in builds, one web image for every environment (the API on the same address under `/api`). The API image also runs the worker, migrations and a database integrity check.
+* A release workflow that builds, scans and publishes the images for each version tag with an SBOM and provenance; every pull request builds the images and starts them the production way.
+* Database roles: migrations as `fintrack_migrator`, the app as `fintrack_app` with data-only rights.
+* A Helm chart for Kubernetes: API, worker, web app, ingress, migration hook, network policies, disruption budgets and a nightly backup job.
+* Backup and restore rehearsal scripts; the restore check verifies migrations, the audit chain and journal balance.
+
 **Increment 14: Users and roles administration.**
 
 * *Users & access*: everyone with their roles, company or facility scope, last sign-in, open sessions and SynergyOne link, with search, a filter for disabled people and an access-review CSV.

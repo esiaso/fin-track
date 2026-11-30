@@ -1,0 +1,19 @@
+# Keep secrets, local state and build output out of image builds.
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/*.log
+**/.env
+**/.env.*
+!**/.env.example
+**/*.tsbuildinfo
+dump.rdb
+**/uat-tokens*.json
+apps/web/e2e/.auth
+apps/web/e2e-results
+apps/web/e2e-report
+.git
+.github
+docs
+deploy

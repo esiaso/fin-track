@@ -62,7 +62,8 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 6. Monitoring and alerts from section 3 are wired up.
 7. If the company has foreign-currency payers, suppliers or bank accounts: the mappings `FX_REALISED`, `FX_UNREALISED`, `FX_CLEARING` and `BANK:<CCY>` for each currency exist, and approved rates are loaded for the current week.
 8. The legal and finance sign-offs listed in [assumptions.md](assumptions.md) are recorded.
-9. A restore from backup has been rehearsed, and `GET /api/v1/audit/verify` returns `valid: true` on the restored copy.
+9. A restore from backup has been rehearsed with `deploy/scripts/restore-check.sh` (integrity check passes), and the restore time is within the target (A-OPS-06).
+10. The production images come from a tagged release (scanned, with SBOM), and the database roles are set up from `deploy/postgres/roles.sql` with the API and worker connecting as `fintrack_app`.
 
 ## 3. Monitoring
 
@@ -88,6 +89,8 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 * **A person leaves or loses a device.** On *Users & access*, choose the person and *Disable now* with the reason. Their sessions end at once and their tokens stop within 15 seconds. Also disable them at SynergyOne. For a lost device only, *End sessions* signs them out everywhere without disabling them.
 * **Access review (quarterly).** The System Administrator downloads *Access review (CSV)* on *Users & access* and sends it to each Finance Controller, who confirms every person and role for their company. Removals go through *Ask to remove*. Keep the signed file with the audit evidence.
 * **Sign-in fails for everyone.** Check `GET /api/v1/auth/config` (`enabled: false` means the provider cannot be reached or reports a different issuer), then the API log for `SSO_UNAVAILABLE`.
+* **Backups.** Check each morning that the nightly backup job succeeded (a failed `fintrack-backup` job is an alert). Every quarter, run the restore rehearsal (`deploy/scripts/restore-check.sh`) on the latest dump and record the time taken.
+* **Releases.** Follow the release checklist in [deployment.md](deployment.md). A vulnerability that blocks a release is fixed by updating the dependency or base image; accepting it instead needs IT security's written agreement and an entry in `.trivyignore` with a review date.
 * **Reports.** Scheduled packs run from the worker. A failed run shows on *Reports → Schedules* and can be re-run with *Run now*.
 
 ## 5. Incidents
@@ -95,7 +98,7 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 * **Suspected token or secret leak.** Rotate `JWT_SECRET` (all sessions end) or the affected `INTEGRATION_SECRET_*`. Then check the access log and the audit trail for the period of exposure.
 * **Personal data breach.** Follow [data-protection.md](data-protection.md) §5. The ODPC must be notified within 72 hours.
 * **Unbalanced or wrong postings.** The database refuses unbalanced journals, so a wrong posting is a mapping or source problem. Correct it by reversal (the journal's *Reverse* action, or a corrected source version). Never edit tables directly.
-* **Database restore.** Restore to a point in time, run `GET /api/v1/audit/verify`, then replay inbox events received after the restore point from the source systems. Their event IDs make this safe.
+* **Database restore.** Restore to a point in time (or the latest nightly dump), run `node dist/ops/verify-database.js` against it, then replay inbox events received after the restore point from the source systems. Their event IDs make this safe.
 
 ## 6. End-to-end tests
 

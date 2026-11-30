@@ -55,9 +55,8 @@ services:
       redis: { condition: service_started }
 
   web:
-    build: { context: ., dockerfile: apps/web/Dockerfile }
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
+    # Locally the API is on its own port; production images use the same-origin default (/api/v1).
+    build: { context: ., dockerfile: apps/web/Dockerfile, args: { NEXT_PUBLIC_API_URL: "http://localhost:4000/api/v1" } }
     ports: ["3000:3000"]
     depends_on: [api]
 

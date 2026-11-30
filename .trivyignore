@@ -1,0 +1,2 @@
+# Accepted vulnerability findings for the release scan (.github/workflows/release.yml).
+# One ID per line, each with a comment: why it does not apply or is accepted, who accepted it, and a review date.

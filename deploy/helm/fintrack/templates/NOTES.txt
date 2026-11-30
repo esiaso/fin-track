@@ -1,0 +1,9 @@
+FinTrack {{ include "fintrack.tag" . }} is deployed as "{{ .Release.Name }}".
+
+  Web app and API:  https://{{ .Values.host }}  (API under /api/v1)
+  Migrations:       job {{ include "fintrack.name" . }}-migrate-{{ .Release.Revision }} ran before the rollout
+  Backups:          {{ if .Values.backup.enabled }}nightly, schedule "{{ .Values.backup.schedule }}" (UTC){{ else }}disabled in this chart; rely on the database service's PITR{{ end }}
+
+Check the release (docs/deployment.md, Release checklist):
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "fintrack.name" . }}-api
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "fintrack.name" . }}-api -- node dist/ops/verify-database.js
