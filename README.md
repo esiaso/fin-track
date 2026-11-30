@@ -7,6 +7,14 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 11: UAT pack.**
+
+* One command (`pnpm --filter @fintrack/api uat:build`) builds a demo hospital group with months of activity in every module. It uses the same signed events and API calls the real systems make.
+* 46 step-by-step test scripts, one tester role per case; 11 of them check that something is refused.
+* An Excel workbook for recording results and defects, with a summary and a sign-off sheet per area.
+* Browser tests now cover a supplier payment run and remittance matching as well as journals, all run on the UAT company in CI.
+* A concurrent settlement load test: 25 identical payments or allocations at once, exactly one wins.
+
 **Increment 10: Go-live hardening & end-to-end tests.**
 
 * The API sends security headers on every response and never lets financial or personal data be cached.
@@ -57,7 +65,7 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 * [Architecture](docs/architecture.md) · [ERD](docs/erd.md) · [Deployment](docs/deployment.md)
 * **[Assumptions requiring finance sign-off](docs/assumptions.md)**
-* [Operations runbook](docs/runbook.md) · [Data protection (DPIA inputs)](docs/data-protection.md) · [Acceptance criteria traceability](docs/acceptance.md)
+* **[UAT pack](docs/uat/README.md)** · [Operations runbook](docs/runbook.md) · [Data protection (DPIA inputs)](docs/data-protection.md) · [Acceptance criteria traceability](docs/acceptance.md)
 
 ## Quick start
 

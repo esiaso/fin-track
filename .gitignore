@@ -15,3 +15,5 @@ dump.rdb
 apps/web/e2e/.auth/
 apps/web/e2e-results/
 apps/web/e2e-report/
+# UAT build output (sign-in tokens)
+apps/api/uat-tokens.json

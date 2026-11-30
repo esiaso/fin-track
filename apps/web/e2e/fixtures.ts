@@ -14,6 +14,8 @@ export const USERS = {
   checker: 'chief',
   auditor: 'auditor',
   apOfficer: 'ap.officer',
+  treasury: 'treasury',
+  arOfficer: 'ar.officer',
   dpo: 'dpo',
 } as const;
 export type Who = keyof typeof USERS;
