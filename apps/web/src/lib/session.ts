@@ -34,7 +34,7 @@ export const session = {
     safeSet(TOKEN_KEY, null);
     if (typeof window !== 'undefined') window.location.href = reason ? `/login?reason=${reason}` : '/login';
   },
-  claims(): { sub?: string; exp?: number; roles?: { role: string }[] } | null {
+  claims(): { sub?: string; exp?: number; roles?: { role: string; companyId?: string | null }[] } | null {
     const t = safeGet(TOKEN_KEY);
     if (!t) return null;
     try {

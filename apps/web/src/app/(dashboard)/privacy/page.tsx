@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Permission, permissionsFor } from '@fintrack/shared';
 import { api, LegalHold, PrivacyInventory, RetentionPolicy, RetentionRun, SUBJECT_LABEL } from '@/lib/api';
 import { useCompany } from '@/lib/company';
 import { session } from '@/lib/session';
@@ -22,7 +23,9 @@ export default function Retention() {
   const qc = useQueryClient();
   const policies = useQuery({ queryKey: ['dp-policies'], queryFn: () => api<RetentionPolicy[]>('/privacy/retention/policies') });
   const holds = useQuery({ queryKey: ['dp-holds'], queryFn: () => api<LegalHold[]>('/privacy/holds') });
-  const runs = useQuery({ queryKey: ['dp-runs'], queryFn: () => api<RetentionRun[]>('/privacy/retention/runs') });
+  // Retention runs cover every company, so only people with an all-companies grant can see or start them.
+  const groupWide = permissionsFor((session.claims()?.roles ?? []).filter((r) => !r.companyId).map((r) => r.role)).has(Permission.PRIVACY_READ);
+  const runs = useQuery({ queryKey: ['dp-runs'], enabled: groupWide, queryFn: () => api<RetentionRun[]>('/privacy/retention/runs') });
   const inv = useQuery({ queryKey: ['dp-inventory'], queryFn: () => api<PrivacyInventory>('/privacy/inventory') });
   const refresh = () => ['dp-policies', 'dp-holds', 'dp-runs'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   const [edit, setEdit] = useState<{ code: string; days: string; note: string } | null>(null);
@@ -78,7 +81,8 @@ export default function Retention() {
         <Card className="col-span-12 2xl:col-span-4">
           <CardHeader title="Run retention" subtitle="The worker runs this every day. Preview shows what would change today without changing anything." />
           <CardBody className="space-y-4">
-            <div className="flex gap-2"><Button variant="outline" disabled={dry.isPending} onClick={() => dry.mutate()}>Preview</Button><Button disabled={run.isPending} onClick={() => run.mutate()}>Run now</Button></div>
+            {!groupWide && <p className="text-sm">Retention covers every company, so previewing, running and seeing runs needs a data protection grant for all companies.</p>}
+            {groupWide && <div className="flex gap-2"><Button variant="outline" disabled={dry.isPending} onClick={() => dry.mutate()}>Preview</Button><Button disabled={run.isPending} onClick={() => run.mutate()}>Run now</Button></div>}
             {preview && (
               <div className="space-y-2 rounded-lg border border-stroke p-3 text-sm dark:border-stroke-dark">
                 <p className="font-medium text-dark dark:text-white">Preview, {when(preview.startedAt)}</p>
@@ -87,7 +91,7 @@ export default function Retention() {
                 ))}
               </div>
             )}
-            <div>
+            {groupWide && <div>
               <p className="mb-2 font-medium text-dark dark:text-white">Recent runs</p>
               <div className="space-y-2 text-sm">
                 {(runs.data ?? []).slice(0, 6).map((r) => (
@@ -98,7 +102,7 @@ export default function Retention() {
                 ))}
                 {!runs.isLoading && !runs.data?.length && <p className="text-sm">No runs yet.</p>}
               </div>
-            </div>
+            </div>}
           </CardBody>
         </Card>
 

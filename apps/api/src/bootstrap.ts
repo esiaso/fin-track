@@ -3,8 +3,15 @@ import { DocumentBuilder, SwaggerModule, OpenAPIObject } from '@nestjs/swagger';
 import { NextFunction, Request, Response } from 'express';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { httpDuration } from './health/metrics';
+import { RateLimitOptions, rateLimit, rateLimitOptionsFromEnv, securityHeaders } from './common/security';
 
-export function configureApp(app: INestApplication): void {
+export function configureApp(app: INestApplication, opts: { rateLimit?: RateLimitOptions } = {}): void {
+  const express = (app as NestExpressApplication).getHttpAdapter().getInstance();
+  express.disable('x-powered-by');
+  // Behind a load balancer, TRUST_PROXY (e.g. 1, or the proxy's subnet) makes req.ip the client address.
+  if (process.env.TRUST_PROXY) express.set('trust proxy', /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
+  app.use(securityHeaders());
+  app.use(rateLimit(opts.rateLimit ?? rateLimitOptionsFromEnv()));
   app.setGlobalPrefix('api/v1', { exclude: ['health/live', 'health/ready', 'metrics'] });
   // statement files are posted as JSON text; allow up to 8 MB (raw body is kept for webhook signatures)
   (app as NestExpressApplication).useBodyParser('json', { limit: '8mb' });

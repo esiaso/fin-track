@@ -124,6 +124,11 @@ describe('Data protection', () => {
     await ctx.prisma.inboxEvent.update({ where: { id: ids.invoiceEvent }, data: { processedAt: new Date(Date.now() - 200 * 86_400_000) } });
 
     const hold = await http.post('/api/v1/privacy/holds').set(auth(dpoA)).send({ companyId: cid(), recordClass: 'REPORT_FILES', reason: 'Tax audit of FY2025, KRA notice 77' }).expect(201);
+    // A company officer sees the holds on their company (and group-wide ones), never another company's.
+    const seen = (await http.get('/api/v1/privacy/holds').set(auth(u().dpo)).expect(200)).body as { id: string; companyId: string | null }[];
+    expect(seen.map((h) => h.id)).toContain(hold.body.id);
+    expect(seen.every((h) => h.companyId === null || h.companyId === cid())).toBe(true);
+    await http.get('/api/v1/privacy/retention/runs').set(auth(u().dpo)).expect(403); // runs span every company
     await http.post('/api/v1/privacy/retention/preview').set(auth(u().auditor)).expect(403); // group-wide: needs an unscoped grant
     const preview = await http.post('/api/v1/privacy/retention/preview').set(auth(dpoB)).expect(200);
     expect(preview.body.dryRun).toBe(true);

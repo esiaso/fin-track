@@ -23,12 +23,15 @@ export class AuthGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest();
     const header: string | undefined = req.headers['authorization'];
     if (!header?.startsWith('Bearer ')) throw new UnauthorizedException('Missing bearer token');
-    let payload: { sub: string; email?: string; roles?: RoleGrant[] };
+    let payload: { sub: string; exp?: number; email?: string; roles?: RoleGrant[] };
     try {
       payload = await this.jwt.verifyAsync(header.slice(7));
     } catch {
       throw new UnauthorizedException('Invalid token');
     }
+    // Tokens must say who they are for and when they stop working; a token without an expiry never would.
+    if (typeof payload.sub !== 'string' || !payload.sub || typeof payload.exp !== 'number') throw new UnauthorizedException('Invalid token');
+    if (!Array.isArray(payload.roles ?? [])) throw new UnauthorizedException('Invalid token');
     const roles = payload.roles ?? [];
     const user: AuthUser = {
       id: payload.sub,

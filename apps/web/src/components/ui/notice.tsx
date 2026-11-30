@@ -5,7 +5,7 @@ export function ErrorNotice({ error }: { error: unknown }) {
   const e = error as ApiError;
   const unauth = e?.status === 401;
   return (
-    <div className="rounded-lg border border-red/30 bg-red-soft px-4 py-3 text-sm text-red">
+    <div role="alert" data-error-notice className="rounded-lg border border-red/30 bg-red-soft px-4 py-3 text-sm text-red">
       {unauth ? (
         <>Not signed in. Add a token in <Link className="font-medium underline" href="/settings">Settings</Link>.</>
       ) : (

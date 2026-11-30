@@ -28,3 +28,65 @@ jobs:
       - run: pnpm --filter @fintrack/shared test
       - run: pnpm --filter @fintrack/api test
       - run: pnpm --filter @fintrack/web build
+
+  e2e:
+    # Browser end-to-end tests against the real stack: API, worker and web app on a freshly migrated, seeded database.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: fintrack, POSTGRES_PASSWORD: fintrack, POSTGRES_DB: fintrack_e2e }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fintrack" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://fintrack:fintrack@localhost:5432/fintrack_e2e?schema=public
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: e2e-only-secret-not-used-anywhere-else
+      JWT_ISSUER: fintrack
+      PII_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      INTEGRATION_SECRET_CLINITRACK: e2e-clinitrack
+      INTEGRATION_SECRET_SUPPLYTRACK: e2e-supplytrack
+      INTEGRATION_SECRET_PEOPLETRACK: e2e-peopletrack
+      CORS_ORIGINS: http://localhost:3000
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
+      API_PORT: "4000"
+      LOG_LEVEL: warn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @fintrack/shared build
+      - run: pnpm --filter @fintrack/api build
+      - run: pnpm --filter @fintrack/api exec prisma migrate deploy
+      - run: pnpm --filter @fintrack/api seed
+      - run: pnpm --filter @fintrack/web build
+      - name: Start API, worker and web app
+        run: |
+          mkdir -p logs
+          (cd apps/api && nohup node dist/main.js > ../../logs/api.log 2>&1 &)
+          (cd apps/api && nohup node dist/worker.js > ../../logs/worker.log 2>&1 &)
+          (cd apps/web && nohup npx next start -p 3000 > ../../logs/web.log 2>&1 &)
+          for url in http://localhost:4000/health/ready http://localhost:3000/login; do
+            for i in $(seq 1 60); do curl -fsS -o /dev/null "$url" && break; sleep 2; done
+            curl -fsS -o /dev/null "$url" || { echo "$url did not come up"; cat logs/*.log; exit 1; }
+          done
+      - run: pnpm --filter @fintrack/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @fintrack/web exec playwright test
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            apps/web/e2e-report
+            apps/web/e2e-results
+            logs
+          retention-days: 7
