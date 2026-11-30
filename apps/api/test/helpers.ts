@@ -18,10 +18,10 @@ export interface TestCtx {
   authUser(user: { id: string; roles: { role: string; companyId?: string | null; facilityId?: string | null }[] }): AuthUser;
 }
 
-export async function createTestApp(): Promise<TestCtx> {
+export async function createTestApp(configure: Parameters<typeof configureApp>[1] = {}): Promise<TestCtx> {
   const mod = await Test.createTestingModule({ imports: [AppModule.register({ queue: false })] }).compile();
   const app = mod.createNestApplication({ rawBody: true, logger: false });
-  configureApp(app);
+  configureApp(app, configure);
   await app.init();
   const prisma = app.get(PrismaService);
   const suffix = randomUUID().slice(0, 6).toUpperCase();

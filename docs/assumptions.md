@@ -175,6 +175,17 @@ Details and the DPIA inputs are in [data-protection.md](data-protection.md).
 | A-DP-01 | **Retention periods.** Personal fields in raw integration events are redacted 90 days after processing (minimum 30). Report pack files are deleted after 365 days, keeping the run record and fingerprint (minimum 30). Access-log rows are deleted after 730 days (minimum 365, enforced by the database). Financial records are kept at least 7 years and never deleted automatically: records past the period are only counted. Legal holds suspend retention; a second person releases them. | Implemented | **DPO and legal counsel** |
 | A-DP-02 | **Data subject request deadlines.** Access 7 days; rectification, erasure and objection 14 days, counted from receipt. An access request is fulfilled only after the data has been exported. Erasure of financial records is refused on the statutory-retention ground, with the reason recorded. | Implemented | **Legal counsel** (confirm against the Data Protection (General) Regulations, 2021) |
 | A-DP-03 | **Leavers' payee details** stay encrypted until PeopleTrack sends an update. Removing them after a year with no net pay due is not implemented yet. | Not implemented | DPO |
-| A-DP-04 | **Who sees the access log.** Data protection officers, auditors and finance controllers within their company scope. Retention policy, legal holds and retention runs need a grant covering all companies. | Implemented | DPO |
+| A-DP-04 | **Who sees the access log.** Data protection officers, auditors and finance controllers within their company scope. Changing retention policy, group-wide legal holds and retention runs need a grant covering all companies. A company officer can see and place holds for their own company and sees group-wide holds. | Implemented | DPO |
 | A-DP-05 | **Lawful basis**: contract (care, employment), legal obligation (tax, statutory deductions, company law) and the hospital's legitimate interest in collecting debts. FinTrack does not rely on consent. | Documented | **Legal counsel** |
 | A-DP-06 | **Personal data minimisation**: FinTrack accepts only pseudonymous patient and employee references; identity stays in CliniTrack and PeopleTrack. Payee numbers are encrypted at rest, including inside stored raw events. | Implemented | |
+
+## Go-live hardening (Increment 10)
+
+Operating details are in [runbook.md](runbook.md).
+
+| ID | Assumption | Default implemented | Sign-off |
+|---|---|---|---|
+| A-OPS-01 | **Rate limits** per caller per minute: 600 requests, 30 exports or downloads, 3000 integration calls, and 6000 per client address. Over the limit returns 429 with Retry-After. All are settings. | Implemented | IT operations |
+| A-OPS-02 | **Encryption key rotation.** `PII_ENCRYPTION_KEY` is a single key with no automated rotation; rotating it needs a re-encryption job (not built). | Not implemented | IT security |
+| A-OPS-03 | **Tokens** are HS256 with a shared secret until the SynergyOne identity service publishes signing keys (JWKS); then FinTrack should verify RS256/ES256 against those keys. Every token must carry an expiry. | Implemented (HS256) | IT security, with the SynergyOne SSO details |
+| A-OPS-04 | **Web content security policy** allows inline scripts and styles, because Next.js streams page data inline. No third-party scripts or hosts are allowed. A nonce-based policy would need every page rendered per request. | Implemented | IT security |

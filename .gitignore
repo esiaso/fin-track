@@ -10,3 +10,8 @@ coverage
 next-env.d.ts
 *.tsbuildinfo
 dump.rdb
+
+# Browser end-to-end test output
+apps/web/e2e/.auth/
+apps/web/e2e-results/
+apps/web/e2e-report/

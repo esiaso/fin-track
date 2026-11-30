@@ -89,9 +89,15 @@ export class PrivacyService {
 
   // ───────────── legal holds ─────────────
 
+  /** Group-wide officers see every hold; a company officer sees holds on their companies and group-wide ones. */
   async holds(user: AuthUser) {
-    this.assertGlobal(user, Permission.PRIVACY_READ);
-    const rows = await this.prisma.dpLegalHold.findMany({ orderBy: [{ releasedAt: { sort: 'desc', nulls: 'first' } }, { placedAt: 'desc' }] });
+    const global = this.isGlobal(user, Permission.PRIVACY_READ);
+    const companyIds = global ? [] : [...new Set(user.roles.filter((g) => g.companyId).map((g) => g.companyId!))].filter((c) => hasScopedPermission(user, Permission.PRIVACY_READ, c));
+    if (!global && !companyIds.length) throw Forbidden(`${Permission.PRIVACY_READ} is required`);
+    const rows = await this.prisma.dpLegalHold.findMany({
+      where: global ? {} : { OR: [{ companyId: null }, { companyId: { in: companyIds } }] },
+      orderBy: [{ releasedAt: { sort: 'desc', nulls: 'first' } }, { placedAt: 'desc' }],
+    });
     const users = await this.names(rows.flatMap((r) => [r.placedBy, r.releasedBy ?? '']));
     const companies = new Map((await this.prisma.company.findMany({ select: { id: true, code: true, name: true } })).map((c) => [c.id, c]));
     return rows.map((r) => ({ ...r, active: !r.releasedAt, company: r.companyId ? companies.get(r.companyId) ?? null : null, placedByName: users.get(r.placedBy) ?? null, releasedByName: r.releasedBy ? users.get(r.releasedBy) ?? null : null }));
@@ -398,9 +404,13 @@ export class PrivacyService {
     return { ...r, createdByName: users.get(r.createdBy) ?? null, handledByName: r.handledBy ? users.get(r.handledBy) ?? null : null, overdue: r.status === 'OPEN' && today() > due, daysLeft: Math.round((new Date(`${due}T00:00:00Z`).getTime() - new Date(`${today()}T00:00:00Z`).getTime()) / DAY) };
   }
 
+  private isGlobal(user: AuthUser, perm: Permission) {
+    return user.roles.some((g) => !g.companyId && hasScopedPermission({ ...user, roles: [g] }, perm, GLOBAL));
+  }
+
   private assertGlobal(user: AuthUser, perm: Permission) {
     // Retention and legal holds cover every company, so they need a grant that is not limited to one company.
-    if (!user.roles.some((g) => !g.companyId && hasScopedPermission({ ...user, roles: [g] }, perm, GLOBAL))) throw Forbidden(`${perm} across all companies is required`);
+    if (!this.isGlobal(user, perm)) throw Forbidden(`${perm} across all companies is required`);
   }
 
   private async names(ids: string[]) {

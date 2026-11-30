@@ -1,6 +1,6 @@
 # Acceptance criteria traceability
 
-Each acceptance test named in the FinTrack specification, and the automated test that proves it. Integration tests run against real PostgreSQL (`apps/api/test`). Unit tests cover the pure engines (`apps/api/src/**/*.spec.ts`, `packages/shared/src/*.spec.ts`). CI runs all of them on every pull request.
+Each acceptance test named in the FinTrack specification, and the automated test that proves it. Integration tests run against real PostgreSQL (`apps/api/test`). Unit tests cover the pure engines (`apps/api/src/**/*.spec.ts`, `packages/shared/src/*.spec.ts`). CI runs all of them on every pull request, plus the browser end-to-end suite (`apps/web/e2e`).
 
 | Specification test | Where it is proven |
 |---|---|
@@ -32,3 +32,5 @@ Each acceptance test named in the FinTrack specification, and the automated test
 | KPIs: approved targets, payer delays excluded, review and appeal | `kpis-reports.int.spec.ts` |
 | PDF/Excel export and scheduled packs | `kpis-reports.int.spec.ts`: *packs render PDF and Excel …*; *schedules run once per slot …* |
 | Data protection: encryption, access logging, retention, requests | `privacy.int.spec.ts`; `pii.spec.ts`; `privacy.spec.ts` |
+| Go-live hardening: security headers, rate limits, token checks, production config check | `hardening.int.spec.ts`; `security.spec.ts` |
+| Every screen works for every role, with no outside requests; maker-checker through the UI | Browser end-to-end: `apps/web/e2e/pages.spec.ts`, `journal.spec.ts` (CI job `e2e`) |

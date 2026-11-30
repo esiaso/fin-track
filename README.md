@@ -7,6 +7,16 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 10: Go-live hardening & end-to-end tests.**
+
+* The API sends security headers on every response and never lets financial or personal data be cached.
+* Requests are rate limited per person, with a tighter limit on exports and downloads. Callers over the limit get 429 with Retry-After.
+* Tokens must be signed with the pinned algorithm, come from the configured issuer and carry an expiry.
+* The API refuses to start in production with a weak JWT secret or open CORS. Interactive API docs are off in production.
+* The web app has a strict content security policy: its own origin and the API only.
+* Browser end-to-end tests (Playwright) open every page as five roles and run a journal through maker-checker. CI runs them on every pull request against a fresh, seeded stack.
+* New: an operations runbook.
+
 **Increment 9: Data protection & go-live readiness.** Work for the Kenya Data Protection Act, 2019:
 
 * Employee bank and M-PESA numbers are now encrypted inside stored PeopleTrack events too, and integration screens show them only as "encrypted".
@@ -47,7 +57,7 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 * [Architecture](docs/architecture.md) · [ERD](docs/erd.md) · [Deployment](docs/deployment.md)
 * **[Assumptions requiring finance sign-off](docs/assumptions.md)**
-* [Data protection (DPIA inputs)](docs/data-protection.md) · [Acceptance criteria traceability](docs/acceptance.md)
+* [Operations runbook](docs/runbook.md) · [Data protection (DPIA inputs)](docs/data-protection.md) · [Acceptance criteria traceability](docs/acceptance.md)
 
 ## Quick start
 
@@ -64,3 +74,4 @@ Open http://localhost:3000/settings, paste a token from the seed output, then br
 ## Tests
 
 `pnpm --filter @fintrack/shared test && pnpm --filter @fintrack/api test` (needs a `fintrack_test` database; see docs/deployment.md).
+Browser end-to-end tests: `pnpm --filter @fintrack/web exec playwright test` with the stack running (see docs/runbook.md §6).

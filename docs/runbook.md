@@ -1,0 +1,98 @@
+# Operations runbook
+
+For the people who run FinTrack in production: what to set before go-live, what to watch, and what to do when something goes wrong. Deployment topology is in [deployment.md](deployment.md). Data protection duties (breaches, requests) are in [data-protection.md](data-protection.md).
+
+## 1. Security settings
+
+The API refuses to start in production (`NODE_ENV=production`) when a required setting is missing or unsafe, and the worker refuses without the encryption key. The error names each problem.
+
+| Setting | Required in production | Notes |
+|---|---|---|
+| `JWT_SECRET` | Yes, at least 32 characters, not the development default | Shared with the SynergyOne identity service while tokens are HS256. Store it in the vault. |
+| `JWT_ISSUER` | Defaults to `fintrack` | Tokens from any other issuer are refused. |
+| `JWT_AUDIENCE` | Recommended | When set, tokens must name it in `aud`. |
+| `JWT_ALGORITHM` | Defaults to `HS256` | Tokens signed with any other algorithm are refused, including unsigned (`none`) tokens. |
+| `CORS_ORIGINS` | Yes, `https://` origins only, no `*` | The web app's address(es), comma-separated. |
+| `PII_ENCRYPTION_KEY` | Yes | 32 bytes, base64. See key rotation below. |
+| `TRUST_PROXY` | When behind a load balancer | Number of proxy hops (e.g. `1`) or the proxy subnet, so rate limits see the real client address. |
+| `API_DOCS_ENABLED` | No | Swagger at `/api/docs` is off in production unless this is `true`. `docs/openapi.json` has the same content. |
+
+Every token must also carry a subject (`sub`) and an expiry (`exp`). A token without an expiry is refused.
+
+### Response headers
+
+* **API.** Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a content security policy that allows nothing (the API serves JSON only) and `Cache-Control: no-store`, so financial and personal data are never cached. HSTS is added in production. `X-Powered-By` is removed.
+* **Web app.** The content security policy only allows the app's own origin, the API origin (`NEXT_PUBLIC_API_URL`) and, when configured, the SynergyOne sign-in origin (`NEXT_PUBLIC_SSO_LOGIN_URL`).
+  * Nothing can be framed, and no plugins load.
+  * Scripts and styles may be inline, because Next.js streams page data in inline scripts. There are no third-party scripts.
+  * Both URLs are fixed at build time. Rebuild the web image if either changes.
+
+### Rate limits
+
+Limits are per caller per minute. A caller is the bearer token when there is one, otherwise the client address. People behind one hospital NAT therefore each get their own budget. Counts are kept in Redis, so they hold across API replicas. If Redis is unavailable, each replica counts on its own; a limiter failure never blocks traffic.
+
+| Traffic | Default | Setting |
+|---|---|---|
+| Everything else | 600 | `RATE_LIMIT_PER_MIN` |
+| Exports, downloads, payment files, pack builds, retention runs | 30 | `RATE_LIMIT_HEAVY_PER_MIN` |
+| Integration (`/api/v1/integration/*`) | 3000 | `RATE_LIMIT_INTEGRATION_PER_MIN` |
+| Any one client address, across all tokens | 6000 | `RATE_LIMIT_ADDRESS_PER_MIN` |
+
+* A caller over the limit gets `429 RATE_LIMITED` with `Retry-After`. Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`.
+* Health checks and `/metrics` are never limited.
+* `RATE_LIMIT_ENABLED=false` turns limiting off. Do this only for a load test.
+* If CliniTrack or PeopleTrack get 429s during a backlog replay, raise `RATE_LIMIT_INTEGRATION_PER_MIN`. Their retries are safe because ingestion is idempotent.
+
+## 2. Go-live checklist
+
+1. Settings above are in the vault, and the API and worker start cleanly in production mode.
+2. `prisma migrate deploy` has been run as the migrator role.
+3. At least two all-company `DATA_PROTECTION_OFFICER` grants exist, and maker and checker roles are held by different people.
+4. Integration secrets have been exchanged with CliniTrack, SupplyTrack and PeopleTrack, and the integration endpoint is reachable only privately or through mTLS.
+5. The end-to-end suite has passed against the release candidate (see section 6).
+6. Monitoring and alerts from section 3 are wired up.
+7. The legal and finance sign-offs listed in [assumptions.md](assumptions.md) are recorded.
+8. A restore from backup has been rehearsed, and `GET /api/v1/audit/verify` returns `valid: true` on the restored copy.
+
+## 3. Monitoring
+
+| Signal | Where | Alert when |
+|---|---|---|
+| Liveness and readiness | `/health/live`, `/health/ready` (database and Redis) | Readiness fails for 2 minutes |
+| HTTP latency and errors | `fintrack_http_request_duration_seconds` on `/metrics` | 5xx above 1% for 5 minutes, or p95 above 2 s |
+| Rate limiting | The same metric with `status="429"` | A steady stream from one integration source, or from many users at once |
+| Inbox processing | `fintrack_inbox_events_total`; *Integration* screen | Any dead-lettered event; inbox backlog older than 15 minutes |
+| Audit chain | `GET /api/v1/audit/verify` (daily) | `valid` is false |
+| Data protection | *Data protection* screens | A retention run failed, or a data request is overdue |
+
+## 4. Routine operations
+
+* **Dead-lettered events.** Open *Integration*, read the error, and fix the cause: usually a missing mapping, a closed period or a source-side defect. Then replay the event (`POST /api/v1/integration/inbox/{id}/replay`). Replays never double-post.
+* **Period close.** Soft-close the period, clear the exception queues (AP matching, unapplied cash, unreconciled bank lines), check the trial balance and the sub-ledger reconciliations, then lock.
+* **Encryption key rotation (`PII_ENCRYPTION_KEY`).** Not yet automated (assumption A-OPS-02). Until it is, the key stays in KMS with access restricted to the deployment pipeline.
+* **JWT secret rotation.** Rotate together with the identity service. Every open session signs out and signs back in.
+* **Reports.** Scheduled packs run from the worker. A failed run shows on *Reports → Schedules* and can be re-run with *Run now*.
+
+## 5. Incidents
+
+* **Suspected token or secret leak.** Rotate `JWT_SECRET` (all sessions end) or the affected `INTEGRATION_SECRET_*`. Then check the access log and the audit trail for the period of exposure.
+* **Personal data breach.** Follow [data-protection.md](data-protection.md) §5. The ODPC must be notified within 72 hours.
+* **Unbalanced or wrong postings.** The database refuses unbalanced journals, so a wrong posting is a mapping or source problem. Correct it by reversal (the journal's *Reverse* action, or a corrected source version). Never edit tables directly.
+* **Database restore.** Restore to a point in time, run `GET /api/v1/audit/verify`, then replay inbox events received after the restore point from the source systems. Their event IDs make this safe.
+
+## 6. End-to-end tests
+
+The browser suite (`apps/web/e2e`, Playwright) signs in as seeded users and checks:
+
+* Every page in the sidebar, as the finance controller: it loads with no error notice, no failed API call, no console error (CSP violations included) and no request to another host.
+* Every page as an auditor, an AP officer, a data protection officer and an accountant: no server errors, crashes or outside requests. "Not permitted" is expected on pages outside a role.
+* A manual journal from draft to posted. The maker cannot approve their own journal; a second person approves and posts.
+* Signed-out visitors are sent to sign-in, and pages carry the security headers.
+
+CI runs the suite on every pull request against a freshly migrated and seeded database. To run it locally, with the API, worker and web app running (`next start`, so the production CSP applies):
+
+```bash
+pnpm --filter @fintrack/web exec playwright test
+```
+
+The tests sign in with tokens from `apps/api/scripts/dev-tokens.ts`, which refuses to run in production. Point the suite at another environment with `E2E_BASE_URL` and `NEXT_PUBLIC_API_URL`.
