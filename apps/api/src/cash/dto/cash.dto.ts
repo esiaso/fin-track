@@ -94,7 +94,8 @@ export class TransferDto {
   @ApiProperty({ format: 'uuid' }) @IsUUID() fromBankAccountId!: string;
   @ApiProperty({ format: 'uuid' }) @IsUUID() toBankAccountId!: string;
   @ApiProperty({ example: '2026-11-05' }) @IsDateString() transferDate!: string;
-  @ApiProperty({ example: '250000.00' }) @Matches(AMOUNT) amount!: string;
+  @ApiProperty({ example: '250000.00', description: 'Amount sent, in the sending account currency' }) @Matches(AMOUNT) amount!: string;
+  @ApiPropertyOptional({ example: '1935.50', description: 'Amount received, in the receiving account currency (required across currencies)' }) @IsOptional() @Matches(AMOUNT) toAmount?: string;
   @ApiProperty({ example: 'MPESA-SWEEP-1105' }) @IsString() @Length(3, 100) reference!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 300) description?: string;
 }

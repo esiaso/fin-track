@@ -28,7 +28,8 @@ export default function ReceivablesOverview() {
   const ageing = useQuery({ queryKey: ['ar-ageing', companyId, asOf], enabled, queryFn: () => api<ArAgeingRow[]>(`/ar/ageing?companyId=${companyId}&asOf=${asOf}`) });
   const recon = useQuery({ queryKey: ['ar-recon', companyId], enabled, queryFn: () => api<ReconRow[]>(`/ar/reconciliation?companyId=${companyId}`) });
   const s = summary.data;
-  const cur = ageing.data?.[0]?.currency ?? 'KES';
+  const cur = s?.currency ?? 'KES';
+  const foreign = (s?.otherCurrencies ?? []).map((o) => formatAmount(o.open, o.currency)).join(' · ');
   const buckets = (s?.buckets ?? []).map((b, i) => ({ label: AR_BUCKETS.find(([k]) => k === b.bucket)?.[1] ?? b.bucket, value: Number(b.amount), color: BUCKET_COLORS[i] }));
   const types = (s?.byDebtorType ?? []).map((t) => ({ label: TYPE_LABEL[t.type] ?? t.type, value: Number(t.amount) }));
   const reconciled = recon.data?.every((r) => Number(r.difference) === 0);
@@ -39,7 +40,7 @@ export default function ReceivablesOverview() {
       <PageTitle title="Receivables overview" crumbs={[{ label: 'Receivables & claims' }]} action={<div className="flex flex-wrap items-center gap-2"><input type="date" className="input w-auto" value={asOf} onChange={(e) => setAsOf(e.target.value)} aria-label="As of" /><ExportButtons section="AR_AGEING" params={{ asOf }} /></div>} />
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:gap-7">
-        <Stat icon={Wallet} tone="#BE185D" label="Open receivables" value={s ? formatAmount(s.totalOpen, cur) : '—'} hint="payers + patients" />
+        <Stat icon={Wallet} tone="#BE185D" label="Open receivables" value={s ? formatAmount(s.totalOpen, cur) : '—'} hint={foreign ? `${cur} only; also ${foreign}` : 'payers + patients'} />
         <Stat icon={AlarmClock} tone="#F59E0B" label="Overdue" value={s ? formatAmount(s.overdue, cur) : '—'} hint={`as of ${asOf}`} />
         <Stat icon={Scale} tone="#F23030" label="In dispute" value={s ? formatAmount(s.disputed, cur) : '—'} hint="excluded from dunning" />
         <Stat icon={Banknote} tone="#22AD5C" label="Unapplied cash" value={s ? formatAmount(s.unapplied, cur) : '—'} hint="awaiting allocation" />
@@ -116,9 +117,9 @@ export default function ReceivablesOverview() {
             <CardHeader title="Control reconciliation" subtitle="GL control accounts vs sub-ledger" action={recon.data ? <StatusBadge status={reconciled ? 'SETTLED' : 'EXCEPTION'} label={reconciled ? 'Reconciled' : 'Difference'} /> : null} />
             <CardBody className="space-y-2 text-sm">
               {(recon.data ?? []).map((r) => (
-                <div key={r.accountId} className="flex justify-between gap-3">
-                  <span className="truncate"><span className="font-medium text-dark dark:text-white">{r.code}</span> {r.name}</span>
-                  <span className={Number(r.difference) ? 'font-semibold text-red' : 'text-dark dark:text-white'}>{formatAmount(r.glBalance, cur)}</span>
+                <div key={`${r.accountId}|${r.currency}`} className="flex justify-between gap-3">
+                  <span className="truncate"><span className="font-medium text-dark dark:text-white">{r.code}</span> {r.name}{r.currency !== cur ? <span className="ml-1 text-xs">({r.currency})</span> : null}</span>
+                  <span className={Number(r.difference) ? 'font-semibold text-red' : 'text-dark dark:text-white'}>{formatAmount(r.glBalance, r.currency)}</span>
                 </div>
               ))}
             </CardBody>

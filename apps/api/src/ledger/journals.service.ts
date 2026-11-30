@@ -10,13 +10,21 @@ import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
 import { checkBalance } from './balance';
 import { PeriodsService } from './periods.service';
+import { FxRatesService } from './fx-rates.service';
 
 export interface LineInput {
   accountId: string;
   currency: string;
   debit: string;
   credit: string;
+  /** Omitted for a foreign currency: the approved rate for the journal date is used (A-FX-01). */
   fxRate?: string;
+  /**
+   * Exact base amounts (system postings only). Used by reversals to mirror the original to the cent, and by
+   * exchange-difference lines, which carry no transaction-currency amount (debit = credit = 0).
+   */
+  baseDebit?: string;
+  baseCredit?: string;
   facilityId?: string | null;
   departmentId?: string | null;
   description?: string | null;
@@ -39,6 +47,11 @@ export interface JournalInput {
   /** Only sub-ledger / integration postings may hit control accounts. */
   allowControlAccounts?: boolean;
   reversalOfId?: string;
+  /**
+   * Account for the realised exchange difference (A-FX-03). When lines clear an item at its booking rate and the cash
+   * moves at today's rate, the journal balances in each currency but not in base; the difference goes here.
+   */
+  fxDifferenceAccountId?: string;
 }
 
 export type JournalWithLines = Journal & { lines: JournalLine[] };
@@ -54,6 +67,7 @@ export class JournalsService {
     private readonly periods: PeriodsService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly fx: FxRatesService,
   ) {}
 
   // ───────────── manual (maker-checker) flow ─────────────
@@ -61,7 +75,8 @@ export class JournalsService {
   async createManual(user: AuthUser, dto: Omit<JournalInput, 'source' | 'allowControlAccounts'>): Promise<{ journal: JournalWithLines; created: boolean }> {
     assertScope(user, Permission.JOURNAL_CREATE, dto.companyId, dto.facilityId);
     return this.prisma.tx(async (tx) => {
-      const res = await this.createDraft(tx, user.id, { ...dto, source: 'MANUAL', allowControlAccounts: false });
+      const lines = dto.lines.map(({ baseDebit: _bd, baseCredit: _bc, ...l }) => l);
+      const res = await this.createDraft(tx, user.id, { ...dto, lines, fxDifferenceAccountId: undefined, source: 'MANUAL', allowControlAccounts: false });
       if (res.created) {
         await this.audit.record(tx, { actorId: user.id, action: 'JOURNAL_CREATED', entityType: 'journal', entityId: res.journal.id, companyId: dto.companyId });
       }
@@ -148,6 +163,8 @@ export class JournalsService {
           debit: l.credit.toString(),
           credit: l.debit.toString(),
           fxRate: l.fxRate.toString(),
+          baseDebit: l.baseCredit.toString(),
+          baseCredit: l.baseDebit.toString(),
           facilityId: l.facilityId,
           departmentId: l.departmentId,
           description: l.description,
@@ -213,6 +230,12 @@ export class JournalsService {
     const accounts = await tx.account.findMany({ where: { id: { in: accountIds } } });
     const byId = new Map(accounts.map((a) => [a.id, a]));
 
+    const system = input.source !== 'MANUAL';
+    const rates = new Map<string, string>();
+    for (const ccy of new Set(input.lines.filter((l) => !l.fxRate).map((l) => l.currency.toUpperCase()))) {
+      if (ccy !== company.baseCurrency) rates.set(ccy, (await this.fx.rateOn(tx, input.companyId, ccy, input.journalDate)).rate.toFixed(10));
+    }
+
     const lines = input.lines.map((l, idx) => {
       const acct = byId.get(l.accountId);
       if (!acct || acct.companyId !== input.companyId) throw new DomainError('INVALID_ACCOUNT', `Line ${idx + 1}: account not in company`);
@@ -222,9 +245,10 @@ export class JournalsService {
       }
       const currency = l.currency.toUpperCase();
       if (acct.currency && acct.currency !== currency) throw new DomainError('CURRENCY_MISMATCH', `Line ${idx + 1}: account ${acct.code} only accepts ${acct.currency}`);
-      let fx = d(l.fxRate ?? '1');
-      if (currency === company.baseCurrency) fx = d(1);
-      else if (!l.fxRate) throw new DomainError('FX_REQUIRED', `Line ${idx + 1}: fxRate required for ${currency}`);
+      const fx = currency === company.baseCurrency ? d(1) : d(l.fxRate ?? rates.get(currency)!);
+      if (fx.lte(0)) throw new DomainError('VALIDATION', `Line ${idx + 1}: fxRate must be positive`);
+      const exact = system && (l.baseDebit !== undefined || l.baseCredit !== undefined);
+      if (!exact && d(l.debit).isZero() && d(l.credit).isZero()) throw new DomainError('VALIDATION', `Line ${idx + 1}: exactly one of debit/credit must be non-zero`);
       return {
         lineNo: idx + 1,
         accountId: l.accountId,
@@ -234,12 +258,13 @@ export class JournalsService {
         debit: toStorage(l.debit),
         credit: toStorage(l.credit),
         fxRate: fx.toFixed(10),
-        baseDebit: toStorage(d(l.debit).mul(fx)),
-        baseCredit: toStorage(d(l.credit).mul(fx)),
+        baseDebit: exact ? toStorage(l.baseDebit ?? '0') : toStorage(d(l.debit).mul(fx)),
+        baseCredit: exact ? toStorage(l.baseCredit ?? '0') : toStorage(d(l.credit).mul(fx)),
         description: l.description ?? null,
         dimensions: (l.dimensions ?? {}) as Prisma.InputJsonValue,
       };
     });
+    this.settleBaseDifference(lines, company.baseCurrency, input.fxDifferenceAccountId, input.facilityId ?? null);
     const bal = checkBalance(lines);
     if (!bal.balanced) throw new DomainError('UNBALANCED', 'Journal does not balance', 422, bal);
 
@@ -332,6 +357,36 @@ export class JournalsService {
     const userRoles = new Set(user.roles.map((r) => r.role));
     const ok = limits.some((l) => userRoles.has(l.role) && d(l.maxAmount.toString()).gte(total));
     if (!ok) throw Forbidden(`Journal total ${total.toFixed(2)} exceeds your approval limit`);
+  }
+
+  /**
+   * Lines in a foreign currency at different rates (an item cleared at its booking rate, cash at today's rate) leave a
+   * base-currency difference. With an exchange-difference account it is posted there as a base-only line; otherwise a
+   * rounding residue of at most one cent is absorbed by the largest foreign-currency line.
+   */
+  private settleBaseDifference(
+    lines: { lineNo: number; accountId: string; facilityId: string | null; departmentId: string | null; currency: string; debit: string; credit: string; fxRate: string; baseDebit: string; baseCredit: string; description: string | null; dimensions: Prisma.InputJsonValue }[],
+    baseCurrency: string,
+    fxAccountId: string | undefined,
+    facilityId: string | null,
+  ) {
+    const diff = lines.reduce((a, l) => a.plus(d(l.baseDebit)).minus(d(l.baseCredit)), d(0));
+    if (diff.isZero()) return;
+    const foreign = lines.filter((l) => l.currency !== baseCurrency && !(d(l.debit).isZero() && d(l.credit).isZero()));
+    if (!foreign.length) return;
+    if (fxAccountId) {
+      const gain = diff.gt(0); // debits exceed credits in base: the extra value is a gain (credit)
+      lines.push({
+        lineNo: lines.length + 1, accountId: fxAccountId, facilityId, departmentId: null, currency: baseCurrency, debit: toStorage(0), credit: toStorage(0), fxRate: d(1).toFixed(10),
+        baseDebit: gain ? toStorage(0) : toStorage(diff.abs()), baseCredit: gain ? toStorage(diff) : toStorage(0),
+        description: gain ? 'Realised exchange gain' : 'Realised exchange loss', dimensions: { fx_difference: true } as Prisma.InputJsonValue,
+      });
+      return;
+    }
+    if (diff.abs().gt(d('0.01'))) return; // a real difference without an account: checkBalance refuses it
+    const big = foreign.reduce((a, l) => (d(l.baseDebit).plus(d(l.baseCredit)).gt(d(a.baseDebit).plus(d(a.baseCredit))) ? l : a));
+    if (!d(big.baseDebit).isZero()) big.baseDebit = toStorage(d(big.baseDebit).minus(diff));
+    else big.baseCredit = toStorage(d(big.baseCredit).plus(diff));
   }
 
   private assertBalanced(lines: JournalLine[]) {

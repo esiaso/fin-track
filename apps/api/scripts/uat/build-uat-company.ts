@@ -552,6 +552,60 @@ async function cash(A: Record<string, string>) {
   log(`statement with ${rows.length} lines imported; matches confirmed; a reconciliation submitted; a transfer`);
 }
 
+// ─────────────────────────────────────────── foreign exchange ───────────────────────────────────────────
+
+/** USD mid rate on a business day: a gentle drift from 129.05 on 1 October (deterministic, so the cases can quote it). */
+function usdRates(from: string, to: string) {
+  const out: [string, string][] = [];
+  let i = 0;
+  for (let t = Date.parse(from); t <= Date.parse(to); t += 86_400_000) {
+    const dt = new Date(t);
+    if (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) continue;
+    out.push([dt.toISOString().slice(0, 10), (129.05 + 0.03 * i + (i % 3 === 0 ? 0.02 : 0)).toFixed(4)]);
+    i++;
+  }
+  return out;
+}
+
+async function fx(A: Record<string, string>) {
+  section('Foreign exchange: rates, a USD insurer and supplier, a conversion to approve');
+  // Daily rates as the CBK file would give them: imported by treasury, approved by the controller. 30 November is left pending.
+  const usd = usdRates('2026-10-01', '2026-11-27');
+  const eur = usdRates('2026-11-02', '2026-11-27').map(([dd, r]) => [dd, (Number(r) + 21.4).toFixed(4)] as const);
+  const csv = ['Date,Currency,Mean', ...usd.map(([dd, r]) => `${dd.split('-').reverse().join('/')},US DOLLAR,${r}`), ...eur.map(([dd, r]) => `${dd.split('-').reverse().join('/')},EURO,${r}`)].join('\n');
+  const imp = await call('treasury', 'POST', '/fx/rates/import', { companyId: C, csv });
+  if (imp?.rates?.length) await call('controller', 'POST', '/fx/rates/approve', { companyId: C, ids: imp.rates.map((r: Json) => r.id) });
+  await call('treasury', 'POST', '/fx/rates', { companyId: C, currency: 'USD', rateDate: '2026-11-30', rate: '130.5500' }); // for testers to approve (FX-01)
+
+  const usdBank = await call('controller', 'POST', '/cash/bank-accounts', { companyId: C, accountId: A['1020'], code: 'EQ-USD', name: 'Equity Bank USD account', bankName: 'Equity Bank Kenya', branch: 'Upper Hill', accountNoLast4: '7731', currency: 'USD' });
+
+  // An international insurer billed in US dollars: one invoice paid, one open.
+  await prisma.payer.create({ data: { companyId: C, code: 'CIGNA', name: 'Cigna Global Health (USD)', type: 'PRIVATE_INSURER', creditTermsDays: 30 } });
+  const usdInvoice = (num: string, date: string, lines: [string, string][]) =>
+    send('CLINITRACK', 'clinitrack.invoice.finalized', 'invoice', num, {
+      invoice_number: num, currency: 'USD', invoice_date: date, debtor_type: 'PRIVATE_INSURER', debtor_ref: 'MBR-REDACTED', payer_code: 'CIGNA', encounter_ref: `ENC-${num.slice(-4)}`,
+      lines: lines.map(([svc, amt], i) => ({ line_id: `${num}-L${i + 1}`, service_line: svc, revenue_mapping_key: svc, department_code: svc === 'LAB' ? 'LAB' : svc === 'PHARMACY' ? 'PHARM' : 'OPD', amount: amt })),
+    });
+  await usdInvoice(n('NBO-INV-24210'), '2026-10-12', [['CONSULTATION', '450.00'], ['LAB', '1250.00']]);
+  await usdInvoice(n('NBO-INV-24233'), '2026-11-04', [['CONSULTATION', '300.00'], ['PHARMACY', '820.00']]);
+  const payer = await prisma.payer.findFirstOrThrow({ where: { companyId: C, code: 'CIGNA' } });
+  await call('arOfficer', 'POST', '/ar/remittances', { companyId: C, payerId: payer.id, reference: n('CIGNA-SWIFT-88410'), receivedDate: '2026-11-16', currency: 'USD', amount: '1700.00', lines: [{ invoiceNumber: n('NBO-INV-24210'), amount: '1700.00' }] });
+
+  // An imported equipment supplier invoicing in US dollars, posted and left to pay.
+  const st = (type: string, entity: string, id: string, payload: Json) => send('SUPPLYTRACK', type, entity, id, payload);
+  const sup = n('S-SIEMENS');
+  await st('supplytrack.supplier.approved', 'supplier', sup, { supplier_id: sup, code: sup, name: 'Siemens Healthineers (USD)', currency: 'USD', payment_terms_days: 45, withholding_rate: '0', payee_ref: `vault:${sup}` });
+  const po = n('PO-3001');
+  await st('supplytrack.po.approved', 'purchase_order', po, { po_number: po, supplier_id: sup, currency: 'USD', order_date: '2026-10-01', lines: [{ line_ref: '1', description: 'Ultrasound probe', qty: '2', unit_price: '4800', tax_rate: '0', expense_key: 'AP_EXPENSE:EQUIPMENT' }] });
+  await st('supplytrack.grn.accepted', 'goods_receipt', `GRN-${po}`, { grn_number: `GRN-${po}`, po_number: po, received_date: '2026-10-19', lines: [{ po_line_ref: '1', qty_accepted: '2' }] });
+  await st('supplytrack.invoice.received', 'supplier_invoice', `SI-${n('SHL-90311')}`, { supplier_id: sup, invoice_number: n('SHL-90311'), po_number: po, match_type: 'THREE_WAY', invoice_date: '2026-10-20', currency: 'USD', subtotal: '9600.00', tax_amount: '0.00', total: '9600.00', lines: [{ po_line_ref: '1', description: 'Ultrasound probe', qty: '2', unit_price: '4800', tax_amount: '0.00' }] });
+
+  // A conversion of USD 1,000 into the KES operating account, drafted by treasury for a checker to approve (FX-03).
+  const eq = (await call('controller', 'GET', `/cash/bank-accounts?companyId=${C}`) as Json[])?.find((b: Json) => b.code === 'EQ-OPS');
+  if (usdBank?.id && eq) await call('treasury', 'POST', '/cash/transfers', { companyId: C, fromBankAccountId: usdBank.id, toBankAccountId: eq.id, transferDate: '2026-11-28', amount: '1000.00', toAmount: '130950.00', reference: n('FXDEAL-1128'), description: 'Convert USD receipts to shillings' });
+  log(`${usd.length + eur.length} rates approved (USD 30 Nov pending), USD bank account, 2 USD invoices (one paid), a USD supplier invoice, a conversion awaiting approval`);
+}
+
 // ─────────────────────────────────────────── KPIs and reports ───────────────────────────────────────────
 
 async function kpis(payers: Record<string, string>, users: Record<string, { id: string }>) {
@@ -643,6 +697,7 @@ async function main() {
   await cash(A);
   await kpis(ref.payers, ref.users);
   await privacy();
+  await fx(A);
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {
     console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);

@@ -46,8 +46,11 @@ export class RefundsService {
       const available = dec(rem.amount).minus(dec(rem.amountAllocated)).minus(dec(rem.amountRefunded)).minus(await pendingRefunds(tx, rem.id));
       if (amount.gt(available)) throw new DomainError('OVER_REFUND', `Refunding ${amount.toFixed(2)} but only ${available.toFixed(2)} of ${rem.reference} is unapplied and not already being refunded`, 409, { available: s4(available) });
       const method = input.method ?? rem.method;
+      const company = await tx.company.findUniqueOrThrow({ where: { id: rem.companyId }, select: { baseCurrency: true } });
+      // A foreign-currency receipt is refunded from the account it came into, unless treasury names another.
+      const bankKey = input.bankMappingKey ?? (rem.currency !== company.baseCurrency ? rem.bankMappingKey : BANK_FOR_METHOD[method] ?? 'BANK:DEFAULT');
       const refundNo = await nextDocNo(tx, rem.companyId, 'AR_REFUND', 'RFD');
-      const f = await tx.arRefund.create({ data: { companyId: rem.companyId, remittanceId: rem.id, refundNo, amount: s4(amount), currency: rem.currency, reason: input.reason, method, bankMappingKey: input.bankMappingKey ?? BANK_FOR_METHOD[method] ?? 'BANK:DEFAULT', createdBy: user.id } });
+      const f = await tx.arRefund.create({ data: { companyId: rem.companyId, remittanceId: rem.id, refundNo, amount: s4(amount), currency: rem.currency, reason: input.reason, method, bankMappingKey: bankKey, createdBy: user.id } });
       await this.audit.record(tx, { actorId: user.id, action: 'AR_REFUND_DRAFTED', entityType: 'ar_refund', entityId: f.id, companyId: f.companyId, data: { refundNo, receipt: rem.reference, amount: s4(amount) } });
       return f;
     });
@@ -59,7 +62,7 @@ export class RefundsService {
       assertScope(user, Permission.AR_APPROVE, f.companyId, rem.facilityId);
       if (f.status !== 'DRAFT') throw new DomainError('INVALID_STATUS', `Refund is ${f.status}`, 409);
       if (f.createdBy === user.id) throw SOD('refund');
-      await assertApprovalLimit(tx, user, f.companyId, 'AR_REFUND', dec(f.amount));
+      await assertApprovalLimit(tx, user, f.companyId, 'AR_REFUND', dec(f.amount), { currency: f.currency, date: iso(new Date()) });
       const out = await tx.arRefund.update({ where: { id }, data: { status: 'APPROVED', approvedBy: user.id, approvedAt: new Date() } });
       await this.audit.record(tx, { actorId: user.id, action: 'AR_REFUND_APPROVED', entityType: 'ar_refund', entityId: id, companyId: f.companyId, data: { refundNo: f.refundNo } });
       return out;
@@ -87,7 +90,9 @@ export class RefundsService {
       if (input.result === 'PAID') {
         if (f.status !== 'APPROVED') throw new DomainError('INVALID_STATUS', `Refund is ${f.status}`, 409);
         if (!input.bankReference) throw new DomainError('VALIDATION', 'A paid refund needs the bank reference', 422);
-        const acct = await resolveAccounts(tx, f.companyId, ['AR_UNAPPLIED', f.bankMappingKey]);
+        const company = await tx.company.findUniqueOrThrow({ where: { id: f.companyId }, select: { baseCurrency: true } });
+        const foreign = f.currency !== company.baseCurrency;
+        const acct = await resolveAccounts(tx, f.companyId, ['AR_UNAPPLIED', f.bankMappingKey, ...(foreign ? ['FX_REALISED'] : [])]);
         const dims = { refund: f.refundNo, receipt: rem.reference, bank_reference: input.bankReference, ...(rem.payerId ? { payer_id: rem.payerId } : { patient_ref: rem.patientRef }) };
         const { journal } = await this.journals.postSystemJournal(tx, user.id, {
           companyId: f.companyId,
@@ -98,8 +103,10 @@ export class RefundsService {
           source: 'FINTRACK',
           sourceEntityType: 'ar_refund',
           sourceEntityId: f.id,
+          // Unapplied cash leaves at the receipt's rate; the bank pays at the rate of the day (A-FX-03).
+          fxDifferenceAccountId: foreign ? acct.get('FX_REALISED') : undefined,
           lines: [
-            { accountId: acct.get('AR_UNAPPLIED')!, currency: f.currency, debit: s4(amount), credit: '0', facilityId: rem.facilityId, description: `Refund ${f.refundNo}`, dimensions: dims },
+            { accountId: acct.get('AR_UNAPPLIED')!, currency: f.currency, fxRate: rem.fxRate.toString(), debit: s4(amount), credit: '0', facilityId: rem.facilityId, description: `Refund ${f.refundNo}`, dimensions: dims },
             { accountId: acct.get(f.bankMappingKey)!, currency: f.currency, debit: '0', credit: s4(amount), facilityId: rem.facilityId, description: `${f.refundNo} ${input.bankReference}`, dimensions: dims },
           ],
         });

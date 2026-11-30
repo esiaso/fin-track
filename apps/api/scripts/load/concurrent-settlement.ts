@@ -43,7 +43,7 @@ async function apRace() {
   const due = (await call('apOfficer', 'GET', `/ap/due?companyId=${C}&asOf=2026-12-31`)).json as Json[];
   const inv = due?.find((x) => Number(x.payable) > 0);
   if (!inv) return void failures.push('AP: no payable invoice to race on');
-  const rs = await Promise.all(Array.from({ length: N }, () => call('apOfficer', 'POST', '/ap/payment-runs', { companyId: C, paymentDate: '2026-11-30', currency: 'KES', items: [{ invoiceId: inv.id, amount: inv.payable }] })));
+  const rs = await Promise.all(Array.from({ length: N }, () => call('apOfficer', 'POST', '/ap/payment-runs', { companyId: C, paymentDate: '2026-11-30', currency: inv.currency ?? 'KES', items: [{ invoiceId: inv.id, amount: inv.payable }] })));
   const ok = rs.filter((r) => r.status === 201 || r.status === 200);
   const after = ((await call('apOfficer', 'GET', `/ap/due?companyId=${C}&asOf=2026-12-31`)).json as Json[]).find((x) => x.id === inv.id);
   console.log(`AP  ${N} concurrent runs for ${inv.invoiceNumber} (${inv.payable}): ${JSON.stringify(tally(rs))}; payable afterwards ${after?.payable ?? '0'}; p95 ${pct(rs.map((r) => r.ms), 95).toFixed(0)} ms`);
@@ -58,7 +58,7 @@ async function arRace() {
   for (const rem of rems ?? []) {
     if (!(Number(rem.unallocated) > 0) || rem.party !== 'PAYER') continue;
     const items = (await call('arOfficer', 'GET', `/ar/open-items?companyId=${C}&payerId=${rem.payerId}`)).json as Json[];
-    const item = items?.find((o) => Number(o.open) > 0);
+    const item = items?.find((o) => Number(o.open) > 0 && o.currency === rem.currency);
     if (!item) continue;
     const amount = Math.min(Number(rem.unallocated), Number(item.open)).toFixed(2);
     const rs = await Promise.all(Array.from({ length: N }, () => call('arOfficer', 'POST', `/ar/remittances/${rem.id}/allocations`, { allocations: [{ itemId: item.id, amount }] })));

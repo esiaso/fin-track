@@ -27,6 +27,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
   const defs: [string, string, AccountType, ControlAccountType?][] = [
     ['1000', 'Bank - Operating (KES)', 'ASSET', 'BANK'],
     ['1010', 'Cash Office - Cashiers', 'ASSET', 'BANK'],
+    ['1020', 'Bank - USD Account', 'ASSET', 'BANK'],
     ['1050', 'M-PESA Paybill Clearing', 'ASSET', 'BANK'],
     ['1060', 'Card Settlement Clearing', 'ASSET', 'BANK'],
     ['1100', 'Debtors - SHA', 'ASSET', 'AR_CONTROL'],
@@ -39,6 +40,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['1400', 'VAT Input Recoverable', 'ASSET'],
     ['1500', 'Prepayments', 'ASSET'],
     ['1600', 'Medical Equipment (capital)', 'ASSET'],
+    ['1990', 'Foreign Exchange Clearing', 'ASSET', 'FX_CLEARING'],
     ['1999', 'Suspense', 'ASSET', 'SUSPENSE'],
     ['2000', 'Trade Creditors', 'LIABILITY', 'AP_CONTROL'],
     ['2100', 'Net Salaries Payable', 'LIABILITY', 'PAYROLL_CONTROL'],
@@ -56,6 +58,8 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['4010', 'Revenue - Laboratory', 'REVENUE'],
     ['4020', 'Revenue - Pharmacy', 'REVENUE'],
     ['4900', 'Interest Income', 'REVENUE'],
+    ['4950', 'Realised Exchange Gains and Losses', 'REVENUE'],
+    ['4960', 'Unrealised Exchange Gains and Losses', 'REVENUE'],
     ['5000', 'Salaries and Wages', 'EXPENSE'],
     ['5010', 'Staff Allowances', 'EXPENSE'],
     ['5020', 'Employer Statutory Contributions', 'EXPENSE'],
@@ -69,7 +73,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
   const accounts: Record<string, string> = {};
   for (const [code, name, type, controlType] of defs) {
     const a = await prisma.account.create({
-      data: { companyId: company.id, code, name, type, controlType: controlType ?? 'NONE', normalBalance: (type === 'ASSET' && controlType !== 'AR_ALLOWANCE') || type === 'EXPENSE' ? 'DEBIT' : 'CREDIT' },
+      data: { companyId: company.id, code, name, type, controlType: controlType ?? 'NONE', currency: code === '1020' ? 'USD' : null, normalBalance: (type === 'ASSET' && controlType !== 'AR_ALLOWANCE') || type === 'EXPENSE' ? 'DEBIT' : 'CREDIT' },
     });
     accounts[code] = a.id;
   }
@@ -95,6 +99,10 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['BANK:MPESA', '1050'],
     ['BANK:CASH', '1010'],
     ['BANK:CARD', '1060'],
+    ['BANK:USD', '1020'],
+    ['FX_CLEARING', '1990'],
+    ['FX_REALISED', '4950'],
+    ['FX_UNREALISED', '4960'],
     ['AR_UNAPPLIED', '2400'],
     ['AR_ALLOWANCE', '1190'],
     ['BAD_DEBT_EXPENSE', '6500'],

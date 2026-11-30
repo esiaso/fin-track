@@ -7,6 +7,15 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 12: Multi-currency and FX.**
+
+* An exchange-rate register: daily rates entered or imported from the CBK indicative rates file, approved by a second person. Postings use the latest approved rate on or before their date, at most 7 days old, and are refused without one.
+* Foreign-currency patient and insurer invoices, remittances, supplier invoices, payment runs, refunds and journals. Each keeps its booking rate; settling it at a different rate posts a realised exchange gain or loss.
+* Conversions between bank accounts in different currencies, through an FX clearing account, with the dealing difference realised.
+* Month-end revaluation of foreign-currency bank, debtor, creditor and unapplied balances at the closing rate, maker-checker, reversed automatically the next day.
+* New screens: *Exchange rates* and *FX revaluation*; currency choices on remittances, payment runs, journals and transfers. KPIs, forecasts and the receivables headline stay in shillings, with foreign balances shown apart.
+* 5 new UAT cases (FX-01 to FX-05) on a US-dollar insurer, supplier and bank account.
+
 **Increment 11: UAT pack.**
 
 * One command (`pnpm --filter @fintrack/api uat:build`) builds a demo hospital group with months of activity in every module. It uses the same signed events and API calls the real systems make.

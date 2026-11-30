@@ -67,7 +67,7 @@ describe('Cash, bank & reconciliation', () => {
 
   it('registers bank accounts against GL bank accounts (checker only) and rules', async () => {
     const cand = await http.get(`/api/v1/cash/bank-accounts/candidates?companyId=${cid()}`).set(auth(u().maker)).expect(200);
-    expect(cand.body.map((a: { code: string }) => a.code)).toEqual(['1000', '1010', '1050', '1060']);
+    expect(cand.body.map((a: { code: string }) => a.code)).toEqual(['1000', '1010', '1020', '1050', '1060']);
     const body = { companyId: cid(), accountId: acc('1000'), code: 'EQ-OPS', name: 'Equity operating', bankName: 'Equity Bank Kenya', accountNoLast4: '9012' };
     await http.post('/api/v1/cash/bank-accounts').set(auth(u().maker)).send(body).expect(403);
     await http.post('/api/v1/cash/bank-accounts').set(auth(u().controller)).send({ ...body, accountId: acc('2000'), code: 'BAD' }).expect(422);

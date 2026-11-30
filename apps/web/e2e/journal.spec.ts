@@ -12,7 +12,7 @@ test('a manual journal goes from draft to posted with a second person approving'
   await mp.goto('/journals/new');
   await mp.locator('#journalDate').fill('2026-11-15');
   await mp.locator('#description').fill(description);
-  const selects = mp.locator('form select');
+  const selects = mp.locator('form select:not(#currency)'); // account per line
   await expect(selects.first().locator('option')).not.toHaveCount(1); // accounts loaded
   const values = await selects.first().locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
   await selects.nth(0).selectOption(values[0]);

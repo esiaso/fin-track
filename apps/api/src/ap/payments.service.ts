@@ -35,11 +35,15 @@ export class PaymentsService {
   async create(user: AuthUser, input: { companyId: string; paymentDate: string; currency: string; method?: PaymentMethod; bankMappingKey?: string; items: RunItemInput[] }) {
     assertScope(user, Permission.AP_MANAGE, input.companyId);
     if (!input.items.length) throw new DomainError('EMPTY_RUN', 'A payment run needs at least one item');
+    const currency = input.currency.toUpperCase();
     return this.prisma.tx(async (tx) => {
+      const company = await tx.company.findUniqueOrThrow({ where: { id: input.companyId }, select: { baseCurrency: true } });
+      // A foreign-currency run pays from that currency's bank account (mapping BANK:<currency>, A-FX-02).
+      const bankMappingKey = input.bankMappingKey ?? (currency !== company.baseCurrency ? `BANK:${currency}` : 'BANK:DEFAULT');
       await lockInvoices(tx, input.items.map((i) => i.invoiceId));
       const runNo = await this.nextRunNo(tx, input.companyId);
       const run = await tx.paymentRun.create({
-        data: { companyId: input.companyId, runNo, paymentDate: new Date(input.paymentDate), currency: input.currency, method: input.method ?? 'BANK_TRANSFER', bankMappingKey: input.bankMappingKey ?? 'BANK:DEFAULT', createdBy: user.id },
+        data: { companyId: input.companyId, runNo, paymentDate: new Date(input.paymentDate), currency, method: input.method ?? 'BANK_TRANSFER', bankMappingKey, createdBy: user.id },
       });
       const perInvoice = new Map<string, Decimal>();
       for (const item of input.items) perInvoice.set(item.invoiceId, (perInvoice.get(item.invoiceId) ?? d(0)).plus(d(item.amount)));
@@ -52,7 +56,7 @@ export class PaymentsService {
         if (!['POSTED', 'PARTIALLY_SETTLED'].includes(inv.status)) throw new DomainError('NOT_PAYABLE', `${inv.invoiceNumber} is ${inv.status}`, 409);
         if (inv.controlState !== 'NONE') throw new DomainError('NOT_PAYABLE', `${inv.invoiceNumber} is ${inv.controlState}`, 409);
         if (inv.supplier.status !== 'ACTIVE') throw new DomainError('SUPPLIER_BLOCKED', `Supplier ${inv.supplier.code} is blocked`, 409);
-        if (inv.currency !== input.currency) throw new DomainError('CURRENCY_MISMATCH', `${inv.invoiceNumber} is in ${inv.currency}`);
+        if (inv.currency !== currency) throw new DomainError('CURRENCY_MISMATCH', `${inv.invoiceNumber} is in ${inv.currency}`);
         const scheduled = await this.ap.scheduledAmount(tx, invoiceId);
         const payable = dec(inv.total).minus(dec(inv.amountSettled)).minus(dec(inv.retentionAmount)).minus(scheduled);
         if (amount.gt(payable)) {
@@ -83,7 +87,7 @@ export class PaymentsService {
       if (run.status !== 'DRAFT') throw new DomainError('INVALID_STATUS', `Run is ${run.status}`, 409);
       if (run.createdBy === user.id) throw new DomainError('SOD_VIOLATION', 'The preparer cannot approve their own payment run', 403);
       const total = run.items.reduce((a, i) => a.plus(dec(i.amount)), d(0));
-      await assertApprovalLimit(tx, user, run.companyId, 'PAYMENT_RUN', total);
+      await assertApprovalLimit(tx, user, run.companyId, 'PAYMENT_RUN', total, { currency: run.currency, date: iso(run.paymentDate) });
       await tx.paymentRun.update({ where: { id: runId }, data: { status: 'APPROVED', approvedBy: user.id, approvedAt: new Date() } });
       await this.audit.record(tx, { actorId: user.id, action: 'AP_RUN_APPROVED', entityType: 'ap_payment_run', entityId: runId, companyId: run.companyId, data: { total: s4(total) } });
       return this.load(tx, runId);
@@ -148,14 +152,17 @@ export class PaymentsService {
     });
   }
 
-  private async settle(tx: Tx, item: PaymentRunItem & { run: { companyId: string; runNo: string; paymentDate: Date; bankMappingKey: string; currency: string }; invoice: { id: string; facilityId: string; supplierId: string; invoiceNumber: string; total: unknown; amountSettled: unknown } }, actorId: string, bankReference?: string, valueDate?: string) {
+  private async settle(tx: Tx, item: PaymentRunItem & { run: { companyId: string; runNo: string; paymentDate: Date; bankMappingKey: string; currency: string }; invoice: { id: string; facilityId: string; supplierId: string; invoiceNumber: string; total: unknown; amountSettled: unknown; fxRate: { toString(): string } } }, actorId: string, bankReference?: string, valueDate?: string) {
     const amount = dec(item.amount);
     const open = dec(item.invoice.total as string).minus(dec(item.invoice.amountSettled as string));
     if (amount.gt(open)) throw new DomainError('OVER_ALLOCATION', `Payment ${amount.toFixed(2)} exceeds open balance ${open.toFixed(2)}`, 409);
-    const acct = await resolveAccounts(tx, item.run.companyId, ['AP_CONTROL', item.run.bankMappingKey, 'WHT_PAYABLE']);
+    const company = await tx.company.findUniqueOrThrow({ where: { id: item.run.companyId }, select: { baseCurrency: true } });
+    const foreign = item.run.currency !== company.baseCurrency;
+    const acct = await resolveAccounts(tx, item.run.companyId, ['AP_CONTROL', item.run.bankMappingKey, 'WHT_PAYABLE', ...(foreign ? ['FX_REALISED'] : [])]);
     const dims = { supplier_id: item.invoice.supplierId, ap_invoice_id: item.invoiceId, payment_item_id: item.id, bank_reference: bankReference ?? null };
     const lines = [
-      { accountId: acct.get('AP_CONTROL')!, currency: item.run.currency, debit: s4(amount), credit: '0', facilityId: item.invoice.facilityId, description: `Pay ${item.invoice.invoiceNumber}`, dimensions: dims },
+      // The payable clears at the invoice's booking rate; bank and withholding move at the rate of the day (A-FX-03).
+      { accountId: acct.get('AP_CONTROL')!, currency: item.run.currency, fxRate: item.invoice.fxRate.toString(), debit: s4(amount), credit: '0', facilityId: item.invoice.facilityId, description: `Pay ${item.invoice.invoiceNumber}`, dimensions: dims },
       { accountId: acct.get(item.run.bankMappingKey)!, currency: item.run.currency, debit: '0', credit: s4(dec(item.netPaid)), facilityId: item.invoice.facilityId, description: `${item.run.runNo} ${bankReference ?? ''}`.trim(), dimensions: dims },
     ];
     if (dec(item.withholding).gt(0)) lines.push({ accountId: acct.get('WHT_PAYABLE')!, currency: item.run.currency, debit: '0', credit: s4(dec(item.withholding)), facilityId: item.invoice.facilityId, description: `Withholding on ${item.invoice.invoiceNumber}`, dimensions: dims });
@@ -168,6 +175,7 @@ export class PaymentsService {
       source: 'FINTRACK',
       sourceEntityType: 'ap_payment_item',
       sourceEntityId: item.id,
+      fxDifferenceAccountId: foreign ? acct.get('FX_REALISED') : undefined,
       lines,
     });
     const alloc = await tx.apAllocation.create({ data: { invoiceId: item.invoiceId, sourceType: 'PAYMENT', sourceId: item.id, amount: s4(amount), journalId: journal.id, createdBy: actorId } });

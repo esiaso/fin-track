@@ -49,4 +49,25 @@ describe('checkBalance', () => {
   it('rejects a single-line journal', () => {
     expect(checkBalance([{ currency: 'KES', debit: '1', credit: '0' }]).balanced).toBe(false);
   });
+
+  it('accepts an exchange-difference line with only a base amount', () => {
+    const r = checkBalance([
+      { currency: 'USD', debit: '100', credit: '0', baseDebit: '13000', baseCredit: '0' },
+      { currency: 'USD', debit: '0', credit: '100', baseDebit: '0', baseCredit: '12900' },
+      { currency: 'KES', debit: '0', credit: '0', baseDebit: '0', baseCredit: '100' },
+    ]);
+    expect(r.errors).toEqual([]);
+    expect(r.balanced).toBe(true);
+  });
+
+  it('rejects a line with no amount at all, or a two-sided base amount', () => {
+    expect(checkBalance([
+      { currency: 'KES', debit: '0', credit: '0', baseDebit: '0', baseCredit: '0' },
+      { currency: 'KES', debit: '5', credit: '0' },
+    ]).errors.join()).toMatch(/Line 1/);
+    expect(checkBalance([
+      { currency: 'KES', debit: '0', credit: '0', baseDebit: '5', baseCredit: '5' },
+      { currency: 'KES', debit: '5', credit: '5' },
+    ]).errors.join()).toMatch(/Line 1/);
+  });
 });

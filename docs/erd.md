@@ -448,3 +448,40 @@ erDiagram
     timestamptz exported_at
   }
 ```
+
+## Multi-currency and FX (Increment 12)
+
+```mermaid
+erDiagram
+  companies ||--o{ fx_rates : "rate register"
+  companies ||--o{ fx_revaluations : ""
+  fx_revaluations ||--|{ fx_revaluation_lines : "per account and currency"
+  fx_revaluations |o--o| journals : "journal_id (as at)"
+  fx_revaluations |o--o| journals : "reversal_journal_id (next day)"
+  fx_revaluation_lines }o--|| accounts : ""
+  fx_rates {
+    string currency "upper case, not the base currency"
+    date rate_date
+    decimal rate "KES per 1 unit, > 0"
+    string source "MANUAL IMPORT"
+    string status "DRAFT APPROVED SUPERSEDED REJECTED; one APPROVED per day"
+  }
+  fx_revaluations {
+    string revaluation_no "FXR-"
+    date as_of_date "one live (DRAFT or POSTED) per date"
+    date reversal_date "> as_of_date"
+    decimal net_difference
+  }
+  fx_revaluation_lines {
+    decimal foreign_balance
+    decimal book_base
+    decimal rate
+    decimal revalued_base
+    decimal difference
+  }
+  journal_lines {
+    decimal base_debit "exchange-difference line: debit = credit = 0, one-sided base"
+  }
+```
+
+Documents keep the rate they were booked at in `fx_rate` (`ar_invoices`, `ar_items`, `ap_invoices`, `ar_remittances`). `cb_transfers.to_amount` holds the amount received on a cross-currency transfer.

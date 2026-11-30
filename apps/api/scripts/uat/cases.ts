@@ -310,6 +310,37 @@ export const CASES: UatCase[] = [
     steps: ['Open Data requests and log a new ACCESS request for patient PT-3M8D20.', 'Try to close it as fulfilled.', 'Export Excel, then close it as fulfilled with a note of what was sent.'],
     expected: ['Closing as fulfilled is not possible before an export.', 'The export masks payment details; the export and the close appear in the history and the access log.'],
   },
+  // ── Foreign exchange ──
+  {
+    id: 'FX-01', area: 'Foreign exchange', tester: 'controller', title: 'Approve the 30 November US dollar rate',
+    why: 'Only rates a second person has approved are used to convert foreign-currency documents.',
+    steps: ['Open General ledger → Exchange rates. Rates in use shows USD at 130.2800 dated 27 Nov 2026.', 'Under Awaiting approval, find USD 30 Nov 2026 at 130.5500 (entered by the Treasury Officer).', 'Sign in as the Treasury Officer and try to approve it.', 'Sign back in as the Finance Controller, tick it and choose Approve selected.'],
+    expected: ['At step 3 the approval is refused.', 'After step 4, Rates in use shows USD 130.5500 dated 30 Nov 2026, and the rate moves to Rate history as APPROVED.'],
+  },
+  {
+    id: 'FX-02', area: 'Foreign exchange', tester: 'arOfficer', title: 'Receive US dollars against a US dollar invoice',
+    why: 'A foreign invoice is cleared at the rate it was booked at; the change in rate since then is a realised exchange gain or loss.',
+    steps: ['Do FX-01 first.', 'Open Remittances → Record remittance. Payer Cigna Global Health (USD), bank reference CIGNA-SWIFT-90122, value date 30 Nov 2026, currency USD, amount 600.00.', 'Open items lists only the USD lines of NBO-INV-24233. Add an advice line for NBO-INV-24233 of 600.00 and choose Post and match.', 'Open the allocation journal from the remittance.'],
+    expected: ['The remittance is ALLOCATED at rate 130.55: 1020 Bank - USD Account is debited USD 600 (KES 78,330).', 'The allocation credits 1110 Debtors - Private Insurers USD 600 at the invoice rate of 4 Nov (KES 77,874), and credits 4950 Realised Exchange Gains and Losses KES 456.00.', 'Receivables overview shows USD 520.00 still open for Cigna, listed apart from the shilling totals.'],
+  },
+  {
+    id: 'FX-03', area: 'Foreign exchange', tester: 'checker', title: 'Approve the conversion of US dollars into shillings',
+    why: 'A conversion between own accounts moves each account at the day’s rate; the difference from the bank’s deal is a realised gain or loss.',
+    steps: ['Open Cash & bank → Bank entries & transfers. Transfer FXDEAL-1128 (EQ-USD → EQ-OPS, USD 1,000 → KES 130,950, 28 Nov) awaits approval.', 'Sign in as the Treasury Officer and try to approve it.', 'As the Chief Accountant, approve it and open its journal.'],
+    expected: ['At step 2 the approval is refused.', 'The journal debits 1000 Bank - Operating KES 130,950 and credits 1020 Bank - USD Account USD 1,000 at the 27 Nov rate (KES 130,280).', 'Both legs pass through 1990 Foreign Exchange Clearing, which nets to zero; 4950 is credited KES 670.00.'],
+  },
+  {
+    id: 'FX-04', area: 'Foreign exchange', tester: 'maker', with: 'checker', control: true, title: 'Revalue foreign-currency balances at 30 November',
+    why: 'Month-end balances in foreign currency are restated at the closing rate, and the restatement reverses on the first day of the next month.',
+    steps: ['Do FX-01 to FX-03 first.', 'Open General ledger → FX revaluation, as at 30 Nov 2026.', 'Check the exposure, then choose Prepare revaluation.', 'Try Approve & post as yourself.', 'Sign in as the Chief Accountant and choose Approve & post. Open both journals from the revaluation.'],
+    expected: ['Exposure at 130.5500: 1020 USD 1,300 (difference +648.00), 1110 USD 520 (+395.20), 2000 Trade Creditors USD −9,600 (−10,656.00). Net −9,612.80. 1990 Foreign Exchange Clearing is not listed.', 'At step 4 the approval is refused: the preparer cannot approve.', 'The revaluation journal is dated 30 Nov, with the net to 4960 Unrealised Exchange Gains and Losses; its reversal is dated 1 Dec 2026.', 'Exposure as at 30 Nov now shows a net difference of 0.00.'],
+  },
+  {
+    id: 'FX-05', area: 'Foreign exchange', tester: 'maker', control: true, title: 'No rate, no posting',
+    why: 'A foreign-currency document is never converted at a guessed or stale rate.',
+    steps: ['Open New journal, date 15 Oct 2026, currency EUR.', 'Enter 6100 Utilities debit 500 and 2300 Accrued Expenses credit 500, and save.'],
+    expected: ['The journal is refused: no approved EUR rate on or in the 7 days before 15 Oct 2026 (EUR rates start on 2 Nov).'],
+  },
   // ── Cross-cutting ──
   {
     id: 'X-01', area: 'Access and audit', tester: 'apOfficer', control: true, title: 'Each role can do only its own job',
@@ -339,6 +370,7 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: "Doctors' fees", checks: ['DR-01 to DR-04 passed', 'Contract models and advance limits agreed with the medical advisory committee'], signer: 'Finance Controller' },
   { area: 'Budgets and vote heads', checks: ['BG-01 to BG-03 passed', 'Vote-head mapping and allocation rules agreed'], signer: 'Finance Controller' },
   { area: 'Cash and bank', checks: ['CB-01 to CB-05 passed', 'Bank statement formats confirmed with each bank'], signer: 'Treasury Officer' },
+  { area: 'Foreign exchange', checks: ['FX-01 to FX-05 passed', 'Source of daily rates and the maximum rate age agreed (A-FX-*)', 'Revaluation scope agreed with the auditors'], signer: 'Chief Accountant / Treasury Officer' },
   { area: 'Performance and reports', checks: ['KP-01, KP-02, RP-01, RP-02 passed', 'KPI targets and weights signed off (A-KPI-*)'], signer: 'Finance Controller' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
   { area: 'Access, audit and go-live', checks: ['X-01 to X-03 passed', 'All Fail results fixed and re-tested, or accepted in writing', 'Runbook go-live checklist complete (docs/runbook.md)'], signer: 'Finance Director' },
