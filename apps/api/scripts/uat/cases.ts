@@ -236,6 +236,12 @@ export const CASES: UatCase[] = [
     steps: ['Open Receipt allocations; one run (from the 27 Nov SHA receipt) is awaiting approval.', 'Review the lines by rule, then approve as the Chief Accountant.', 'Check the bank balance and the Trial balance.'],
     expected: ['Amounts follow the rule order (SHA lab 40% to the reagents fund, consultations 35% to doctors’ fees, …).', 'No journal is posted and no bank balance moves.'],
   },
+  {
+    id: 'BG-04', area: 'Budgets & vote heads', tester: 'controller', title: 'Foreign-currency orders count against the budget in shillings',
+    why: 'A US-dollar purchase order uses up budget like a shilling one, at the approved rate for its date.',
+    steps: ['Open Commitments and find PO-3002/1 (CT scanner X-ray tube, USD 6,500).', 'Note the shilling amount and rate under the open amount.', 'Open Budget vs actual and look at Medical equipment (capital).'],
+    expected: ['The commitment shows KES 846,560.00 at the approved 25 November rate (130.24), not a "No exchange rate" exception.', 'Medical equipment (capital) includes that amount in Committed and is now over budget, so the PO line is flagged Over budget for the Chief Accountant, as a shilling order would be.', 'A later rate does not change it: the commitment keeps the rate it was booked at.'],
+  },
   // ── Cash ──
   {
     id: 'CB-01', area: 'Cash & bank', tester: 'treasury', title: 'Match the doctors’ bulk payment',
@@ -394,7 +400,7 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Receivables and claims', checks: ['AR-01 to AR-07 passed', 'Provision matrix and write-off limits agreed'], signer: 'Debt Manager / Claims Manager' },
   { area: 'Payroll liabilities', checks: ['PR-01 to PR-06 passed', 'Component-to-account mapping agreed with HR'], signer: 'Payroll Accountant / Chief Accountant' },
   { area: "Doctors' fees", checks: ['DR-01 to DR-04 passed', 'Contract models and advance limits agreed with the medical advisory committee'], signer: 'Finance Controller' },
-  { area: 'Budgets and vote heads', checks: ['BG-01 to BG-03 passed', 'Vote-head mapping and allocation rules agreed'], signer: 'Finance Controller' },
+  { area: 'Budgets and vote heads', checks: ['BG-01 to BG-04 passed', 'Vote-head mapping and allocation rules agreed'], signer: 'Finance Controller' },
   { area: 'Cash and bank', checks: ['CB-01 to CB-05 passed', 'Bank statement formats confirmed with each bank'], signer: 'Treasury Officer' },
   { area: 'Foreign exchange', checks: ['FX-01 to FX-05 passed', 'Source of daily rates and the maximum rate age agreed (A-FX-*)', 'Revaluation scope agreed with the auditors'], signer: 'Chief Accountant / Treasury Officer' },
   { area: 'Performance and reports', checks: ['KP-01, KP-02, RP-01, RP-02 passed', 'KPI targets and weights signed off (A-KPI-*)'], signer: 'Finance Controller' },
