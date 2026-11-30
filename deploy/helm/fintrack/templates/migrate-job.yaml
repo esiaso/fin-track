@@ -1,0 +1,44 @@
+{{- if .Values.migrations.enabled }}
+# Forward-only migrations as fintrack_migrator, before the new API and worker start. A failed migration stops the
+# release; the running version keeps serving. Never `migrate reset` or `db push` against a shared database.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "fintrack.name" . }}-migrate-{{ .Release.Revision }}
+  labels: {{- include "fintrack.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: 604800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fintrack
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: migrate
+    spec:
+      {{- include "fintrack.podSecurity" . | nindent 6 }}
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: {{ include "fintrack.image" (dict "root" . "app" "api") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/bin/tini", "--", "node_modules/.bin/prisma", "migrate", "deploy"]
+          {{- include "fintrack.containerSecurity" . | nindent 10 }}
+          env:
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: {{ .Values.secrets.migrator }}, key: DATABASE_URL } }
+            - { name: HOME, value: /tmp }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+{{- end }}

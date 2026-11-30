@@ -97,3 +97,87 @@ jobs:
             apps/web/e2e-results
             logs
           retention-days: 7
+
+  images:
+    # The production images build, start read-only as a non-root user, migrate as the migrator role and serve as the
+    # data-only app role (deploy/postgres/roles.sql). The vulnerability scan is reported here and enforced on release.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          load: true
+          tags: fintrack-api:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - name: Build web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          load: true
+          tags: fintrack-web:ci
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+      - name: Database roles, migration as the migrator
+        env: { PGPASSWORD: postgres }
+        run: |
+          psql -h localhost -U postgres -d postgres -c "CREATE DATABASE fintrack"
+          psql -h localhost -U postgres -d postgres -v db=fintrack -v migrator_password="'ci-migrator'" -v app_password="'ci-app'" -f deploy/postgres/roles.sql
+          docker run --rm --network host -e DATABASE_URL="postgresql://fintrack_migrator:ci-migrator@localhost:5432/fintrack?schema=public" fintrack-api:ci node_modules/.bin/prisma migrate deploy
+          psql -h localhost -U postgres -d postgres -v db=fintrack -v migrator_password="'ci-migrator'" -v app_password="'ci-app'" -f deploy/postgres/roles.sql
+      - name: Start API, worker and web read-only as the app role
+        run: |
+          APP_DB="postgresql://fintrack_app:ci-app@localhost:5432/fintrack?schema=public"
+          common="--network host --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges"
+          env="-e DATABASE_URL=$APP_DB -e REDIS_URL=redis://localhost:6379 -e JWT_SECRET=ci-only-secret-0123456789abcdefghijkl -e CORS_ORIGINS=https://fintrack.example -e PII_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+          docker run -d --name api $common $env fintrack-api:ci
+          docker run -d --name worker $common $env fintrack-api:ci node dist/worker.js
+          docker run -d --name web $common --tmpfs /app/apps/web/.next/cache:uid=1000 fintrack-web:ci
+          for url in http://localhost:4000/health/ready http://localhost:3000/login; do
+            for i in $(seq 1 30); do curl -fsS -o /dev/null "$url" && break; sleep 2; done
+            curl -fsS -o /dev/null "$url" || { docker logs api; docker logs web; exit 1; }
+          done
+          test "$(docker inspect -f '{{.State.Running}}' worker)" = true || { docker logs worker; exit 1; }
+          test "$(docker exec api id -u)" = 1000
+          curl -fsSI http://localhost:3000/login | grep -i "content-security-policy: .*connect-src 'self';"
+          docker run --rm --network host -e DATABASE_URL="$APP_DB" fintrack-api:ci node dist/ops/verify-database.js
+      - name: Vulnerability report (enforced on release)
+        run: |
+          for img in fintrack-api:ci fintrack-web:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore:/work/.trivyignore:ro" \
+              ghcr.io/aquasecurity/trivy:0.58.1 image --quiet --severity CRITICAL,HIGH --ignore-unfixed \
+              --ignorefile /work/.trivyignore --exit-code 0 "$img"
+          done
+
+  helm:
+    # The Kubernetes chart renders with its defaults and with every option on, and the output is valid Kubernetes.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with: { version: v3.16.4 }
+      - run: helm lint --strict deploy/helm/fintrack
+      - name: Render and validate
+        run: |
+          mkdir -p rendered
+          helm template ft deploy/helm/fintrack > rendered/default.yaml
+          helm template ft deploy/helm/fintrack --set backup.enabled=true --set privateIngress.enabled=true \
+            --set privateIngress.tlsSecretName=internal-tls --set api.autoscaling.enabled=true \
+            --set networkPolicy.apiClientNamespaces[0]=integrations --set image.tag=1.0.0 > rendered/all.yaml
+          docker run --rm -v "$PWD/rendered:/r:ro" ghcr.io/yannh/kubeconform:v0.6.7 -strict -summary -kubernetes-version 1.30.0 /r/default.yaml /r/all.yaml

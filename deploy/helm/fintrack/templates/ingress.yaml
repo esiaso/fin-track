@@ -1,0 +1,57 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "fintrack.name" . }}
+  labels: {{- include "fintrack.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls:
+    - hosts: [{{ .Values.host | quote }}]
+      secretName: {{ .Values.ingress.tlsSecretName }}
+  rules:
+    - host: {{ .Values.host | quote }}
+      http:
+        paths:
+          {{- if .Values.ingress.blockIntegrationPath }}
+          # The longest prefix wins: integration calls on the public address reach the web app, which answers 404.
+          - path: /api/v1/integration
+            pathType: Prefix
+            backend: { service: { name: {{ include "fintrack.name" . }}-web, port: { name: http } } }
+          {{- end }}
+          - path: /api
+            pathType: Prefix
+            backend: { service: { name: {{ include "fintrack.name" . }}-api, port: { name: http } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: {{ include "fintrack.name" . }}-web, port: { name: http } } }
+{{- end }}
+{{- if .Values.privateIngress.enabled }}
+---
+# Integrations only (CliniTrack, SupplyTrack, PeopleTrack) on the private network.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "fintrack.name" . }}-integration
+  labels: {{- include "fintrack.labels" . | nindent 4 }}
+  {{- with .Values.privateIngress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.privateIngress.className }}
+  {{- if .Values.privateIngress.tlsSecretName }}
+  tls:
+    - hosts: [{{ .Values.privateIngress.host | quote }}]
+      secretName: {{ .Values.privateIngress.tlsSecretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.privateIngress.host | quote }}
+      http:
+        paths:
+          - path: /api/v1/integration
+            pathType: Prefix
+            backend: { service: { name: {{ include "fintrack.name" . }}-api, port: { name: http } } }
+{{- end }}
