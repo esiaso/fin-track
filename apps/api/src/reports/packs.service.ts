@@ -11,6 +11,7 @@ import { assertScope, hasScopedPermission } from '../auth/scope';
 import { DomainError, Forbidden, NotFound, isUniqueViolation } from '../common/errors';
 import { ReportsService } from './reports.service';
 import { ClaimToCashService } from './claim-to-cash.service';
+import { StatementsService } from './statements.service';
 import { Pack, PackSection, renderPdf, renderXlsx } from './pack-render';
 import { ReceivablesService } from '../ar/receivables.service';
 import { ApService } from '../ap/ap.service';
@@ -81,6 +82,7 @@ export class PacksService {
     private readonly remits: PayrollRemittancesService,
     private readonly doctors: DoctorReportsService,
     private readonly kpis: KpisService,
+    private readonly statements: StatementsService,
   ) {}
 
   sections() {
@@ -127,6 +129,30 @@ export class PacksService {
           subtitle: `All posted journals${c.facilityId ? ' for the facility' : ''}, by account and currency`,
           tables: [{ columns: [{ key: 'accountCode', label: 'Account', width: 1 }, { key: 'accountName', label: 'Name', width: 3 }, { key: 'accountType', label: 'Type', width: 1.2 }, { key: 'currency', label: 'Ccy', width: 0.6 }, { key: 'debit', label: 'Debit', kind: 'amount' }, { key: 'credit', label: 'Credit', kind: 'amount' }, { key: 'balance', label: 'Balance', kind: 'amount' }], rows, totals: { accountCode: 'Total', ...sum(rows, ['debit', 'credit', 'balance']) } }],
           notes: tb.totals.map((t) => `${t.currency}: ${t.balanced ? 'debits equal credits' : 'NOT BALANCED'}`),
+        };
+      }
+      case 'INCOME_STATEMENT': {
+        const s = await this.statements.incomeStatement(user, { companyId: c.companyId, from: c.from, to: c.to, facilityId: c.facilityId });
+        const cols = [{ key: 'code', label: 'Account', width: 0.8 }, { key: 'name', label: 'Name', width: 3 }, { key: 'current', label: `${s.from} to ${s.to}`, kind: 'amount' as const }, { key: 'comparative', label: `${s.compareFrom} to ${s.compareTo}`, kind: 'amount' as const }, { key: 'variance', label: 'Change', kind: 'amount' as const }];
+        return {
+          subtitle: `Revenue and expenses in ${c.currency}${c.facilityId ? ' for the facility' : ''}, with the comparative period`,
+          tables: [
+            ...s.sections.map((sec) => ({ title: sec.title, columns: cols, rows: sec.rows.map((r) => ({ ...r })), totals: { code: `Total ${sec.title.toLowerCase()}`, ...sec.total } })),
+            { title: 'Result', columns: cols, rows: [{ code: '', name: 'Surplus (deficit) for the period', ...s.surplus }] },
+          ],
+          notes: ['Posted journals by journal date, at base-currency amounts. Received-not-invoiced accruals are included at the period end and reversed the next day.'],
+        };
+      }
+      case 'BALANCE_SHEET': {
+        const s = await this.statements.balanceSheet(user, { companyId: c.companyId, asOf: c.asOf });
+        const cols = [{ key: 'code', label: 'Account', width: 0.8 }, { key: 'name', label: 'Name', width: 3 }, { key: 'current', label: `At ${s.asOf}`, kind: 'amount' as const }, { key: 'comparative', label: `At ${s.compareAsOf}`, kind: 'amount' as const }, { key: 'variance', label: 'Change', kind: 'amount' as const }];
+        return {
+          subtitle: `Company-wide position in ${c.currency} at ${s.asOf}, compared with ${s.compareAsOf}`,
+          tables: [
+            ...s.sections.map((sec) => ({ title: sec.title, columns: cols, rows: sec.rows.map((r) => ({ ...r })), totals: { code: `Total ${sec.title.toLowerCase()}`, ...sec.total } })),
+            { title: 'Check', columns: cols, rows: [{ code: '', name: 'Total assets', ...s.totalAssets }, { code: '', name: 'Total liabilities and equity', ...s.totalLiabilitiesAndEquity }] },
+          ],
+          notes: [s.balanced ? 'Assets equal liabilities plus equity.' : `NOT BALANCED: difference ${d(s.difference).toFixed(2)}.`, ...(c.facilityId ? ['The balance sheet is company-wide; the facility filter does not apply to it.'] : [])],
         };
       }
       case 'AR_AGEING': {

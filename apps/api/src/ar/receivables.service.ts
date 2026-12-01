@@ -486,6 +486,11 @@ export class ReceivablesService {
    */
   async reconciliation(user: AuthUser, companyId: string) {
     assertScope(user, Permission.AR_READ, companyId);
+    return this.reconcile(companyId);
+  }
+
+  /** Same as reconciliation(), without the access check: used by the period close checklist. */
+  async reconcile(companyId: string) {
     const company = await this.prisma.company.findUniqueOrThrow({ where: { id: companyId }, select: { baseCurrency: true } });
     const maps = await this.prisma.accountMapping.findMany({ where: { companyId, OR: [{ mappingKey: { startsWith: 'AR_CONTROL:' } }, { mappingKey: 'AR_UNAPPLIED' }] }, include: { account: true } });
     const accountIds = [...new Set(maps.map((m) => m.accountId))];

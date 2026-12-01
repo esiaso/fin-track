@@ -7,6 +7,13 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 18: Month-end close.**
+
+* *Close checklist* per period: unposted journals, supplier invoices waiting, failed integration events, the four control accounts against their sub-ledgers, bank reconciliations, FX revaluation and the received-not-invoiced accrual, all measured live. A period can only be soft-closed or locked when every item passes or the Finance Controller has signed it off with a reason; a sign-off lapses if the figures change.
+* *Received not invoiced*: goods and services received by the period end but not yet invoiced are accrued at the PO price (maker-checker), posted at the period end and reversed the next day, without double counting in the budget.
+* *Income statement* (by facility, with the previous period) and *balance sheet* (with the previous month end), on screen, as PDF and Excel, and as management pack sections.
+* New screens under *Month-end close*; payables now has a control-account reconciliation. UAT cases CL-01 to CL-04.
+
 **Increment 17: Supplier prepayments, retention release and purchase returns.**
 
 * *Prepayments*: AP raises a supplier deposit or mobilisation advance, optionally against a PO; a second person approves it (DR Supplier Advances / CR Trade Creditors) and it is paid through a normal payment run with withholding. Once paid it is applied to the supplier's invoices, so the advance is never paid twice; an approver can undo a wrong application.

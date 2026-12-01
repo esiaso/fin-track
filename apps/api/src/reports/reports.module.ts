@@ -6,15 +6,19 @@ import { BudgetsModule } from '../budgets/budgets.module';
 import { PayrollModule } from '../payroll/payroll.module';
 import { DoctorsModule } from '../doctors/doctors.module';
 import { KpisModule } from '../kpis/kpis.module';
+import { LedgerModule } from '../ledger/ledger.module';
 import { ReportsController } from './reports.controller';
 import { ReportsService } from './reports.service';
 import { ClaimToCashService } from './claim-to-cash.service';
 import { PacksService } from './packs.service';
+import { CloseService } from './close.service';
+import { CloseController } from './close.controller';
+import { StatementsService } from './statements.service';
 
 @Module({
-  imports: [ArModule, ApModule, CashModule, BudgetsModule, PayrollModule, DoctorsModule, KpisModule],
-  controllers: [ReportsController],
-  providers: [ReportsService, ClaimToCashService, PacksService],
+  imports: [LedgerModule, ArModule, ApModule, CashModule, BudgetsModule, PayrollModule, DoctorsModule, KpisModule],
+  controllers: [ReportsController, CloseController],
+  providers: [ReportsService, ClaimToCashService, PacksService, CloseService, StatementsService],
   exports: [PacksService],
 })
 export class ReportsModule {}

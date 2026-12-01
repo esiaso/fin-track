@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Period } from '@/lib/api';
 import { useCompany } from '@/lib/company';
@@ -35,6 +36,7 @@ export default function PeriodsPage() {
                 <TD>{formatDate(p.endDate)}</TD>
                 <TD><StatusBadge status={p.status} /></TD>
                 <TD className="space-x-2 text-right">
+                  <Link className="text-sm font-medium text-primary" href="/close">Checklist</Link>
                   {p.status === 'OPEN' && <Button size="sm" variant="outline" onClick={() => act.mutate({ id: p.id, action: 'soft-close' })}>Soft close</Button>}
                   {p.status === 'SOFT_CLOSED' && (
                     <Button size="sm" variant="outline" onClick={() => { const reason = window.prompt('Reason for reopening'); if (reason) act.mutate({ id: p.id, action: 'reopen', reason }); }}>Reopen</Button>

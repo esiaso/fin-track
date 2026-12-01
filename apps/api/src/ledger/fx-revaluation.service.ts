@@ -64,6 +64,11 @@ export class FxRevaluationService {
     };
   }
 
+  /** Foreign-currency balances at a date, without the access check: used by the period close checklist. */
+  exposureLines(companyId: string, asOf: string) {
+    return this.compute(this.prisma, companyId, asOf, { allowMissingRates: true });
+  }
+
   async list(user: AuthUser, companyId: string) {
     assertScope(user, Permission.LEDGER_READ, companyId);
     return this.prisma.fxRevaluation.findMany({ where: { companyId }, orderBy: [{ asOfDate: 'desc' }, { createdAt: 'desc' }], take: 200, include: { _count: { select: { lines: true } } } });

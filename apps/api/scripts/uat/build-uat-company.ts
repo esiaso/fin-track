@@ -731,6 +731,19 @@ async function apAdvances(ref: { facilities: { nbo: { id: string } } }) {
   log(`${n('RTN-0412')}: 12 boxes returned; ${n('KMS-9015')} on hold awaiting an 11,832 credit note`);
 }
 
+// ─────────────────────────────────────────── month-end close ───────────────────────────────────────────
+
+async function monthEnd() {
+  section('Month-end close: reagents received in November, not yet invoiced');
+  const st = (type: string, entity: string, id: string, payload: Json) => send('SUPPLYTRACK', type, entity, id, payload);
+  const po = n('PO-2003');
+  await st('supplytrack.po.approved', 'purchase_order', po, { po_number: po, supplier_id: n('S-LAB'), currency: 'KES', order_date: '2026-11-16', lines: [{ line_ref: '1', description: 'Haematology reagent kits', qty: '60', unit_price: '1450', tax_rate: '0.16', expense_key: 'AP_EXPENSE:MEDICAL_SUPPLIES' }] });
+  await st('supplytrack.grn.accepted', 'goods_receipt', `GRN-${po}`, { grn_number: `GRN-${po}`, po_number: po, received_date: '2026-11-26', lines: [{ po_line_ref: '1', qty_accepted: '60' }] });
+  const nov = ((await call('auditor', 'GET', `/periods?companyId=${C}`)) as Json[]).find((p: Json) => p.code === '2026-11');
+  const c = nov ? await call('auditor', 'GET', `/close/periods/${nov.id}/checklist`) : null;
+  log(`${po}: 60 kits (87,000 before VAT) received 26 November, no invoice yet; November checklist: ${c ? `${c.passed} passed, ${c.exceptions} need attention` : 'not available'}`);
+}
+
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
 
 async function main() {
@@ -752,6 +765,7 @@ async function main() {
   await fx(A);
   await access();
   await apAdvances(ref);
+  await monthEnd();
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {
     console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);

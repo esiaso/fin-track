@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-60 cases in 13 areas. Cases marked **control** check that something is refused.
+64 cases in 14 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -10,9 +10,9 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 | Sign in as | Role | Tests |
 |---|---|---|
-| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05 |
-| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FX-03, FX-04 |
-| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FX-01, AC-01, AC-02, AC-03, X-04 |
+| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03 |
+| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FX-03, FX-04, CL-02 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FX-01, CL-01, CL-03, CL-04, AC-01, AC-02, AC-03, X-04 |
 | Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03, X-04 |
 | Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
@@ -906,6 +906,80 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 * The journal is refused: no approved EUR rate on or in the 7 days before 15 Oct 2026 (EUR rates start on 2 Nov).
 
+## Month-end close
+
+### CL-01. The close checklist shows what stops November closing (control)
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* A month is closed only when the ledgers agree and every open item has been dealt with or knowingly accepted.
+
+**Steps**
+
+1. Open Month-end close → Close checklist and choose 2026-11.
+2. Open each item that needs attention.
+3. Choose Soft close 2026-11 (it is disabled), then open Periods and choose Soft close on 2026-11.
+
+**Expected**
+
+* Needing attention: the unposted journal “Reclass prepaid insurance”; AFD-1177 waiting with a match exception; the resent KMS 8902 invoice that was dead-lettered; bank and cash accounts not reconciled to 30 Nov; USD balances not revalued at 30 Nov; three PO lines (290,500) received and not invoiced. Cases already run (AP-01, CB-03, FX-04) may have cleared some of these.
+* Receivables, payables, payroll and doctors’ fund reconciliations pass: each control account agrees with its sub-ledger.
+* Periods → Soft close is refused with a message naming the items that need attention.
+
+### CL-02. Accrue goods received but not invoiced, with maker-checker (control)
+
+**Tester:** Amina Accountant (Accountant), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* November’s costs must include what was received in November, even if the supplier has not invoiced yet, without counting it twice in the budget.
+
+**Steps**
+
+1. Open Month-end close → Received not invoiced, period 2026-11.
+2. Check the lines, then choose Prepare accrual. Try Approve & post yourself.
+3. As the Chief Accountant, Approve & post ACR-000001, open the accrual journal and the reversal journal, then open Budget vs actual.
+
+**Expected**
+
+* Lines: PO-2001/1 Afya Diagnostics 100,000 (unless AFD-1177 has since been overridden and posted), PO-2003/1 haematology reagents 87,000 (60 received 26 Nov), PO-26-0311/1 IV giving sets 103,500; prices before VAT.
+* The Accountant cannot approve. After approval: DR 6000 Medical Supplies / CR 2310 Goods and Services Received Not Invoiced, dated 30 Nov, and the mirror reversal dated 1 Dec.
+* The checklist item Received-not-invoiced accrual now passes (Accrued by ACR-000001). The Actual column on Budget vs actual does not change: the goods already show as Received not invoiced.
+
+### CL-03. Sign off what is carried forward, then soft-close November (control)
+
+**Tester:** Carol Finance Controller (Finance Controller), with Amina Accountant (Accountant)
+
+*Why:* Only the Finance Controller can accept an open item, always with a reason, and the acceptance covers the item exactly as it stood. Run this case last of the November cases.
+
+**Steps**
+
+1. On the close checklist, open each item that still needs attention, type a reason (for example “Duplicate correctly refused” for the dead letter) and choose Sign off. Ask the Chief Accountant to try the same.
+2. As the Accountant, create and validate a new journal dated 20 Nov 2026 (6100 debit 1,000 / 2300 credit 1,000) without posting it. Back on the checklist, choose Re-check.
+3. Sign off Unposted journals again with a reason, then choose Soft close 2026-11. Look at Sign-off history.
+
+**Expected**
+
+* Signed-off items show who signed, when and why. The Chief Accountant cannot sign off.
+* After the new journal, Unposted journals needs attention again and the earlier sign-off is shown as no longer counting, because the figures changed.
+* November soft-closes. Sign-off history lists every sign-off, including the one that was superseded.
+
+### CL-04. Income statement and balance sheet
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* Management accounts come straight from the ledger, by facility and with comparatives, and the balance sheet balances.
+
+**Steps**
+
+1. Open Month-end close → Income statement, period 2026-11, all facilities; then Nairobi only; then Kisumu only. Export PDF and Excel.
+2. Open Balance sheet as at 30 Nov 2026 (compared with 31 Oct), then as at 1 Dec 2026. Export Excel.
+3. Open Reports & packs and build a pack with Income statement and Balance sheet.
+
+**Expected**
+
+* The income statement shows November next to October with the change; Nairobi and Kisumu add up to all facilities. November expenses include the ACR-000001 accrual.
+* The balance sheet shows Balanced. At 30 Nov, 2310 Goods and Services Received Not Invoiced holds the accrual; at 1 Dec it is gone (reversed). Revenue less expenses shows as Accumulated surplus not yet closed to retained earnings.
+* The files and the pack show the same figures as the screens.
+
 ## Users and access
 
 ### AC-01. Approve a new starter’s role (control)
@@ -1046,6 +1120,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Budgets and vote heads | BG-01 to BG-04 passed; Vote-head mapping and allocation rules agreed | Finance Controller |
 | Cash and bank | CB-01 to CB-05 passed; Bank statement formats confirmed with each bank | Treasury Officer |
 | Foreign exchange | FX-01 to FX-05 passed; Source of daily rates and the maximum rate age agreed (A-FX-*); Revaluation scope agreed with the auditors | Chief Accountant / Treasury Officer |
+| Month-end close | CL-01 to CL-04 passed; Close checklist items and who may sign them off agreed (A-CLOSE-01 to A-CLOSE-03); Received-not-invoiced accrual basis agreed with the auditors (A-CLOSE-04) | Finance Controller |
 | Performance and reports | KP-01, KP-02, RP-01, RP-02 passed; KPI targets and weights signed off (A-KPI-*) | Finance Controller |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
 | Users and access | AC-01 to AC-03 passed; Role conflicts list and who approves access agreed (A-ACC-*); Joiner, mover and leaver procedure agreed with HR (docs/runbook.md) | Finance Controller |

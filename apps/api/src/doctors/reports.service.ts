@@ -123,6 +123,11 @@ export class DoctorReportsService {
   /** 2200 Doctor fund vs fund movements; 1310 Doctor advances vs unrecovered advances and top-ups. */
   async reconciliation(user: AuthUser, companyId: string) {
     assertScope(user, Permission.DOCTORS_READ, companyId);
+    return this.reconcile(companyId);
+  }
+
+  /** Same as reconciliation(), without the access check: used by the period close checklist. */
+  async reconcile(companyId: string) {
     const maps = await this.prisma.accountMapping.findMany({ where: { companyId, mappingKey: { in: [DOCTOR_FUND, DOCTOR_ADVANCES] } }, include: { account: true } });
     const gl = await this.prisma.journalLine.groupBy({ by: ['accountId'], where: { accountId: { in: maps.map((m) => m.accountId) }, journal: { companyId, status: { in: ['POSTED', 'REVERSED'] } } }, _sum: { debit: true, credit: true } });
     const fund = await this.prisma.doctorFundMovement.aggregate({ where: { companyId }, _sum: { amount: true } });

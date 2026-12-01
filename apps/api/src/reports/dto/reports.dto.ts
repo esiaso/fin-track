@@ -39,3 +39,24 @@ export class ScheduleUpdateDto {
   @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @ArrayMaxSize(50) @IsUUID('all', { each: true }) recipients?: string[];
   @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
 }
+
+// ── month-end close (Increment 18) ──
+
+export class CloseSignoffDto {
+  @ApiProperty({ example: 'AP_WAITING', description: 'Checklist item code' }) @IsString() @Length(3, 40) itemCode!: string;
+  @ApiProperty({ example: 'Two disputed invoices; supplier credit notes expected in December' }) @IsString() @Length(3, 1000) reason!: string;
+}
+
+export class CloseRevokeDto {
+  @ApiPropertyOptional({ example: 'Signed off in error' }) @IsOptional() @IsString() @Length(0, 1000) reason?: string;
+}
+
+export class AccrualPrepareDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() companyId!: string;
+  @ApiProperty({ format: 'uuid', description: 'The period to accrue at its end date' }) @IsUUID() periodId!: string;
+  @ApiPropertyOptional({ example: 'November GRNI' }) @IsOptional() @IsString() @Length(0, 500) note?: string;
+}
+
+export class AccrualRejectDto {
+  @ApiProperty({ example: 'Two GRNs are being corrected in SupplyTrack' }) @IsString() @Length(3, 1000) reason!: string;
+}

@@ -7,16 +7,25 @@ import { DomainError, NotFound } from '../common/errors';
 import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
 
+/** Checks run before a period is soft-closed or locked (the month-end close checklist registers one). */
+export type CloseGate = (user: AuthUser, period: FiscalPeriod, to: PeriodStatus) => Promise<void>;
+
 /**
  * Financial period control. OPEN -> SOFT_CLOSED (reopenable by controller) -> LOCKED (final; A-PER-02).
  * Posting is only possible into OPEN periods; the DB trigger enforces the same at commit.
  */
 @Injectable()
 export class PeriodsService {
+  private gate: CloseGate | null = null;
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
   ) {}
+
+  /** The close checklist (reports module) plugs in here, so the ledger module does not depend on the sub-ledgers. */
+  registerCloseGate(gate: CloseGate) {
+    this.gate = gate;
+  }
 
   async findForDate(tx: Tx, companyId: string, date: string): Promise<FiscalPeriod> {
     const day = new Date(date);
@@ -54,6 +63,13 @@ export class PeriodsService {
   }
 
   async transition(user: AuthUser, id: string, to: PeriodStatus, reason?: string) {
+    if (to !== 'OPEN' && this.gate) {
+      // The checklist reads every sub-ledger, so it runs before the period row is locked (A-CLOSE-01).
+      const p0 = await this.prisma.fiscalPeriod.findUnique({ where: { id } });
+      if (!p0) throw NotFound('Period', id);
+      assertScope(user, Permission.PERIOD_MANAGE, p0.companyId);
+      if (p0.status !== 'LOCKED' && p0.status !== to) await this.gate(user, p0, to);
+    }
     return this.prisma.tx(async (tx) => {
       // Exclusive lock: waits for any in-flight posting holding FOR SHARE on this period.
       const rows = await tx.$queryRaw<FiscalPeriod[]>`SELECT * FROM fiscal_periods WHERE id = ${id}::uuid FOR UPDATE`;

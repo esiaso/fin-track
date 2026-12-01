@@ -12,6 +12,9 @@ const tones: Record<string, string> = {
   PURGE: 'bg-primary-soft text-primary',
   REVIEW: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
   POSTED: 'bg-green-soft text-green',
+  // month-end close
+  PASS: 'bg-green-soft text-green',
+  SIGNED_OFF: 'bg-blue-soft text-blue',
   PROCESSED: 'bg-green-soft text-green',
   OPEN: 'bg-green-soft text-green',
   SETTLED: 'bg-green-soft text-green',

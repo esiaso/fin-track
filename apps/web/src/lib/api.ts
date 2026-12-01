@@ -465,3 +465,28 @@ export interface AccessUserDetail extends Omit<AccessUserRow, 'openSessions' | '
   sessions: { id: string; createdAt: string; expiresAt: string; revokedAt: string | null; revokedReason: string | null }[];
 }
 export interface AccessCatalogue { roles: { role: string; label: string; permissions: string[] }[]; conflicts: { roles: [string, string]; reason: string }[] }
+
+// ── Month-end close (Increment 18) ──
+export interface CloseRow { ref: string; label: string; amount?: string | null; currency?: string | null; note?: string | null }
+export interface CloseSignoff { id: string; itemCode: string; summary: string; reason: string; signedBy: string; signedAt: string; revokedBy: string | null; revokedAt: string | null }
+export interface CloseItem { code: string; title: string; description: string; link: string; status: 'PASS' | 'EXCEPTION' | 'SIGNED_OFF'; summary: string; count: number; rows: CloseRow[]; signoff: CloseSignoff | null; lapsedSignoff: CloseSignoff | null }
+export interface CloseChecklist {
+  period: { id: string; code: string; startDate: string; endDate: string; status: Period['status'] };
+  ready: boolean; passed: number; signedOff: number; exceptions: number; items: CloseItem[]; history: CloseSignoff[]; checkedAt: string;
+}
+export interface AccrualPreviewLine {
+  poId: string; poLineId: string; poNumber: string; lineRef: string; supplierId: string; supplierName: string; facilityId: string; accountId: string; accountCode: string; expenseKey: string;
+  description: string; currency: string; qtyReceived: string; qtyInvoiced: string; qtyAccrued: string; unitPrice: string; amount: string; fxRate: string; baseAmount: string;
+}
+export interface AccrualPreview { period: { id: string; code: string; status: string }; asOf: string; reversalDate: string; lines: AccrualPreviewLine[]; problems: string[]; totalBase: string | null }
+export interface AccrualRunRow { id: string; runNo: string; periodId: string; periodCode: string | null; asOfDate: string; reversalDate: string; status: 'DRAFT' | 'POSTED' | 'REJECTED' | 'CANCELLED'; totalBase: string; note: string | null; createdBy: string; createdAt: string; decidedBy: string | null; decidedAt: string | null; rejectReason: string | null; journalId: string | null; reversalJournalId: string | null; _count?: { lines: number } }
+export interface AccrualRunDetail extends AccrualRunRow {
+  lines: { id: string; poNumber: string; lineRef: string; description: string; currency: string; qtyReceived: string; qtyInvoiced: string; qtyAccrued: string; unitPrice: string; amount: string; baseAmount: string; supplier: { code: string; name: string } | null; account: { code: string; name: string } | null }[];
+  journal: { id: string; journalNo: string | null; journalDate: string } | null;
+  reversalJournal: { id: string; journalNo: string | null; journalDate: string } | null;
+}
+export interface StatementFigures { current: string; comparative: string; variance: string }
+export interface StatementRow extends StatementFigures { accountId: string; code: string; name: string }
+export interface StatementSection { type: string; title: string; rows: StatementRow[]; total: StatementFigures }
+export interface IncomeStatement { companyName: string; currency: string; facility: { id: string; name: string } | null; periodCode: string | null; from: string; to: string; compareFrom: string; compareTo: string; sections: StatementSection[]; surplus: StatementFigures }
+export interface BalanceSheet { companyName: string; currency: string; asOf: string; compareAsOf: string; sections: StatementSection[]; totalAssets: StatementFigures; totalLiabilitiesAndEquity: StatementFigures; balanced: boolean; difference: string }

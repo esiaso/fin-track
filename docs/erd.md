@@ -556,3 +556,18 @@ erDiagram
   ap_invoices ||--o{ ap_retention_releases : "retention released by"
   ap_invoices ||--o{ ap_allocations : "settled by (payment, credit note, prepayment)"
 ```
+
+## Month-end close (Increment 18)
+
+The close checklist is computed, not stored. `period_close_signoffs` keeps the Finance Controller's acceptances: one live row per period and item (`item_code`), with the `reason`, a human `summary` and a `fingerprint` of what the check measured when it was signed; the sign-off only counts while the check still measures the same thing. Withdrawn or superseded rows keep `revoked_by` and `revoked_at`.
+
+`accrual_runs` (DRAFT → POSTED | REJECTED | CANCELLED, number `ACR-nnnnnn`, at most one DRAFT or POSTED per period) hold a received-not-invoiced accrual at `as_of_date` (the period end) with its `reversal_date` (the next day), `total_base`, and the posting `journal_id` and `reversal_journal_id` (journal source entity `accrual_run`). `accrual_lines` keep, per PO line, the quantities received (net of returns), invoiced and accrued, the PO price, the expense account, currency, rate and amounts. Preparer and approver must differ (database check). The liability is account 2310, mapping `AP_ACCRUALS`.
+
+```mermaid
+erDiagram
+  fiscal_periods ||--o{ period_close_signoffs : "signed off for"
+  fiscal_periods ||--o{ accrual_runs : "accrued at end of"
+  accrual_runs ||--|{ accrual_lines : has
+  purchase_order_lines ||--o{ accrual_lines : "accrued from"
+  journals ||--o| accrual_runs : "posts / reverses"
+```

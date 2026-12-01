@@ -6,6 +6,8 @@ import { Permission } from './permissions';
 
 export const REPORT_SECTIONS = [
   { code: 'TRIAL_BALANCE', title: 'Trial balance', permission: Permission.REPORT_READ },
+  { code: 'INCOME_STATEMENT', title: 'Income statement', permission: Permission.REPORT_READ },
+  { code: 'BALANCE_SHEET', title: 'Balance sheet', permission: Permission.REPORT_READ },
   { code: 'AR_AGEING', title: 'Receivables ageing', permission: Permission.AR_READ },
   { code: 'CLAIM_TO_CASH', title: 'Claim-to-cash funnel', permission: Permission.AR_READ },
   { code: 'AP_AGEING', title: 'Payables ageing', permission: Permission.AP_READ },

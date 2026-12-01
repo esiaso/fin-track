@@ -249,6 +249,11 @@ export class PayrollRemittancesService {
   /** GL vs payroll sub-ledger for net salaries payable and every creditor liability account. */
   async reconciliation(user: AuthUser, companyId: string) {
     assertScope(user, Permission.PAYROLL_READ, companyId);
+    return this.reconcile(companyId);
+  }
+
+  /** Same as reconciliation(), without the access check: used by the period close checklist. */
+  async reconcile(companyId: string) {
     const creditors = await this.prisma.payrollCreditor.findMany({ where: { companyId } });
     const keys = [PAYROLL_NET, ...new Set(creditors.map((c) => c.mappingKey))];
     const maps = await this.prisma.accountMapping.findMany({ where: { companyId, mappingKey: { in: keys } }, include: { account: true } });
