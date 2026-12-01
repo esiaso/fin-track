@@ -12,8 +12,8 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 * Hardened API and web images: non-root, read-only, no secrets in builds, one web image for every environment (the API on the same address under `/api`). The API image also runs the worker, migrations and a database integrity check.
 * A release workflow that builds, scans and publishes the images for each version tag with an SBOM and provenance; every pull request builds the images and starts them the production way.
 * Database roles: migrations as `fintrack_migrator`, the app as `fintrack_app` with data-only rights.
-* A Helm chart for Kubernetes: API, worker, web app, ingress, migration hook, network policies, disruption budgets and a nightly backup job.
-* Backup and restore rehearsal scripts; the restore check verifies migrations, the audit chain and journal balance.
+* A production Docker Compose stack for a single server: Caddy for HTTPS, PostgreSQL with continuous log archiving, Redis, migrations as a release step, and the integration endpoint kept off the public address. Every pull request starts it from the freshly built images.
+* Backups: nightly dumps, weekly base backups with archived logs for point-in-time recovery, and a restore check that verifies migrations, the audit chain and journal balance. A server setup guide with firewall, cron and off-site copies.
 
 **Increment 14: Users and roles administration.**
 
