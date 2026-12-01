@@ -27,6 +27,29 @@ pnpm --filter @fintrack/web exec playwright test   # browser end-to-end; API, wo
 
 ## Production topology
 
+* **PostgreSQL 16**, managed or run by an operator: highly available, point-in-time recovery, encrypted at rest. Two
+  roles from [`deploy/postgres/roles.sql`](../deploy/postgres/roles.sql): `fintrack_migrator` owns the schema and runs
+  migrations at release time; `fintrack_app` is what the API and worker use (data only: no DDL, no TRUNCATE, cannot
+  touch the append-only triggers or the migration history). Run the script again after the first migration.
+* **Redis 7** with persistence (AOF) for the queues and shared rate limits. Losing Redis is tolerated: the worker
+  sweeper re-queues from the database.
+* **api**: 2 or more replicas. **worker**: 2 or more (safe to scale: SKIP LOCKED and advisory locks). **web**: 2 or more.
+* **One public address.** The web app and the API share a host: `/api` goes to the API, everything else to the web
+  app. The production web image is built for that (`NEXT_PUBLIC_API_URL=/api/v1`), so the same image serves every
+  environment. `/api/v1/integration` is not offered on the public address; CliniTrack, SupplyTrack and PeopleTrack
+  call the API on the private network. `/health/*` and `/metrics` are on the API port only.
+* Security settings (`JWT_SECRET`, `CORS_ORIGINS` = the public https origin, `TRUST_PROXY`, rate limits) are in
+  [runbook.md](runbook.md); the API refuses to start in production with unsafe values.
+* Secrets come from the secret manager, never from files in images: `DATABASE_URL` (app and migrator), `REDIS_URL`,
+  `JWT_SECRET`, `INTEGRATION_SECRET_*`, `PII_ENCRYPTION_KEY`, `OIDC_CLIENT_SECRET` if the client has one.
+* Worker schedules (env): `REPORT_SWEEP_INTERVAL_MS` (60 s), `DP_RETENTION_INTERVAL_MS` (24 h).
+* Appoint at least two people with an all-companies `DATA_PROTECTION_OFFICER` grant, and the first all-company
+  System Administrator and Finance Controller (A-ACC-05).
+* **First administrators.** A new install has no users, so nobody can sign in. Create the first system administrators
+  with `node dist/cli/create-admin.js --email <email> --name "<name>"` in the API image (exit code 2 = refused, for
+  example the email already has an account). Create two: access changes are maker-checker, so one administrator
+  cannot grant access alone. They sign in through SynergyOne ID with that email; FinTrack links the identity at first
+  sign-in, and they give everyone else access from the Access screens.
 FinTrack runs on **one Linux server with Docker Compose** (A-OPS-05), from [`deploy/compose`](../deploy/compose):
 
 | Service | What it is |
@@ -59,6 +82,7 @@ them (CI job `images`).
 | | Worker | `node dist/worker.js` |
 | | Migrations (as `fintrack_migrator`) | `node_modules/.bin/prisma migrate deploy` |
 | | Database integrity check | `node dist/ops/verify-database.js` |
+| | First system administrator (new install) | `node dist/cli/create-admin.js --email <email> --name "<name>"` |
 | `fintrack-web` | Web app | `node apps/web/server.js` |
 
 Both run as user 1000 with a read-only root filesystem. The web image calls the API on its own address
