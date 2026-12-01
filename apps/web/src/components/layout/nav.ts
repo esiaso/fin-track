@@ -4,36 +4,75 @@ import {
   UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList, HardDrive, TrendingDown, Scale3d, Tags,
 } from 'lucide-react';
 
-export interface NavItem { title: string; href: string; icon: LucideIcon; soon?: boolean }
-export interface NavGroup { label: string; items: NavItem[] }
+import { Permission, permissionsFor } from '@fintrack/shared';
+
+const P = Permission;
+
+/**
+ * Sidebar menu, grouped by module. Each group is a collapsible section.
+ *
+ * Who sees what: an item is shown when the user holds ANY of the permissions in its `perm` (one permission or a list),
+ * falling back to its group's `perm`. An item with neither is shown to every signed-in user. Groups left with no
+ * visible items are hidden. Mirror the permission the page's main API read needs, so the menu never offers a page
+ * that would only answer "not permitted".
+ *
+ * To add a menu entry, add one line with its title, href and icon to the right group's `items`. It inherits the
+ * group's permission; add `perm: P.SOMETHING` only when the page needs a different one.
+ * Keep each item on one line: e2e/pages.spec.ts reads this file to visit every page.
+ */
+export type NavPerm = Permission | readonly Permission[];
+export interface NavItem { title: string; href: string; icon: LucideIcon; perm?: NavPerm; soon?: boolean }
+export interface NavGroup {
+  /** Stable key, used to remember whether the section is open. */
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  /** Default permission for the group's items. */
+  perm?: NavPerm;
+  /** Always open, with no section header (the dashboard). */
+  pinned?: boolean;
+  items: NavItem[];
+}
 
 export const NAV: NavGroup[] = [
   {
+    id: 'main',
     label: 'Main menu',
+    icon: LayoutDashboard,
+    pinned: true,
     items: [{ title: 'Dashboard', href: '/', icon: LayoutDashboard }],
   },
   {
+    id: 'ledger',
     label: 'General ledger',
+    icon: BookOpenText,
+    perm: P.LEDGER_READ,
     items: [
       { title: 'Journals', href: '/journals', icon: BookOpenText },
-      { title: 'New journal', href: '/journals/new', icon: FilePlus2 },
-      { title: 'Trial balance', href: '/trial-balance', icon: Scale },
+      { title: 'New journal', href: '/journals/new', icon: FilePlus2, perm: P.JOURNAL_CREATE },
+      { title: 'Trial balance', href: '/trial-balance', icon: Scale, perm: P.REPORT_READ },
       { title: 'Periods', href: '/periods', icon: CalendarClock },
       { title: 'Exchange rates', href: '/fx/rates', icon: Coins },
       { title: 'FX revaluation', href: '/fx/revaluation', icon: RefreshCcw },
     ],
   },
   {
+    id: 'close',
     label: 'Month-end close',
+    icon: ListChecks,
+    perm: P.LEDGER_READ,
     items: [
       { title: 'Close checklist', href: '/close', icon: ListChecks },
       { title: 'Received not invoiced', href: '/close/accruals', icon: PackageCheck },
-      { title: 'Income statement', href: '/reports/income-statement', icon: FileText },
-      { title: 'Balance sheet', href: '/reports/balance-sheet', icon: LayoutList },
+      { title: 'Income statement', href: '/reports/income-statement', icon: FileText, perm: P.REPORT_READ },
+      { title: 'Balance sheet', href: '/reports/balance-sheet', icon: LayoutList, perm: P.REPORT_READ },
     ],
   },
   {
+    id: 'assets',
     label: 'Fixed assets',
+    icon: HardDrive,
+    perm: P.ASSET_READ,
     items: [
       { title: 'Asset register', href: '/assets', icon: HardDrive },
       { title: 'Depreciation', href: '/assets/depreciation', icon: TrendingDown },
@@ -42,7 +81,10 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    id: 'ap',
     label: 'Accounts payable',
+    icon: Truck,
+    perm: P.AP_READ,
     items: [
       { title: 'Supplier invoices', href: '/ap/invoices', icon: Truck },
       { title: 'Match exceptions', href: '/ap/exceptions', icon: FileWarning },
@@ -54,7 +96,10 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    id: 'ar',
     label: 'Receivables & claims',
+    icon: Building2,
+    perm: P.AR_READ,
     items: [
       { title: 'Receivables overview', href: '/ar', icon: Building2 },
       { title: 'Debtor invoices', href: '/ar/invoices', icon: Receipt },
@@ -65,7 +110,10 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    id: 'payroll',
     label: 'Payroll liabilities',
+    icon: Users,
+    perm: P.PAYROLL_READ,
     items: [
       { title: 'Payroll overview', href: '/payroll', icon: Users },
       { title: 'Payroll batches', href: '/payroll/batches', icon: CalendarCheck2 },
@@ -74,7 +122,10 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    id: 'doctors',
     label: "Doctors' fees",
+    icon: Stethoscope,
+    perm: P.DOCTORS_READ,
     items: [
       { title: "Doctors' fees overview", href: '/doctors', icon: Stethoscope },
       { title: 'Doctors & contracts', href: '/doctors/register', icon: FileSignature },
@@ -83,7 +134,10 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    id: 'budgets',
     label: 'Budgets & vote heads',
+    icon: PiggyBank,
+    perm: P.BUDGET_READ,
     items: [
       { title: 'Budget vs actual', href: '/budgets', icon: PiggyBank },
       { title: 'Appropriations', href: '/budgets/appropriations', icon: Calculator },
@@ -93,7 +147,10 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    id: 'cash',
     label: 'Cash & bank',
+    icon: Landmark,
+    perm: P.CASH_READ,
     items: [
       { title: 'Cash position', href: '/cash', icon: Landmark },
       { title: 'Cash forecast', href: '/cash/forecast', icon: TrendingUp },
@@ -101,12 +158,15 @@ export const NAV: NavGroup[] = [
       { title: 'Reconcile', href: '/cash/reconcile', icon: ArrowLeftRight },
       { title: 'Reconciliations', href: '/cash/reconciliations', icon: BadgeCheck },
       { title: 'Bank entries & transfers', href: '/cash/entries', icon: Repeat },
-      { title: 'Refunds', href: '/cash/refunds', icon: Undo2 },
+      { title: 'Refunds', href: '/cash/refunds', icon: Undo2, perm: P.AR_READ },
       { title: 'Bank accounts & rules', href: '/cash/accounts', icon: Building },
     ],
   },
   {
+    id: 'kpis',
     label: 'Performance',
+    icon: Target,
+    perm: P.KPI_READ,
     items: [
       { title: 'KPI scorecards', href: '/kpis', icon: Target },
       { title: 'Targets & weights', href: '/kpis/targets', icon: SlidersHorizontal },
@@ -115,15 +175,21 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    id: 'reporting',
     label: 'Reporting',
+    icon: FileBarChart,
+    perm: P.REPORT_READ,
     items: [
       { title: 'Reports & packs', href: '/reports', icon: FileBarChart },
-      { title: 'Claim-to-cash', href: '/reports/claim-to-cash', icon: Filter },
+      { title: 'Claim-to-cash', href: '/reports/claim-to-cash', icon: Filter, perm: P.AR_READ },
       { title: 'Scheduled packs', href: '/reports/schedules', icon: AlarmClock },
     ],
   },
   {
+    id: 'privacy',
     label: 'Data protection',
+    icon: Lock,
+    perm: P.PRIVACY_READ,
     items: [
       { title: 'Retention & holds', href: '/privacy', icon: Lock },
       { title: 'Access log', href: '/privacy/access-log', icon: Eye },
@@ -131,13 +197,33 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    id: 'control',
     label: 'Control',
+    icon: ShieldCheck,
     items: [
-      { title: 'Integration inbox', href: '/integration', icon: Inbox },
-      { title: 'Audit trail', href: '/audit', icon: ShieldCheck },
-      { title: 'Users & access', href: '/access/users', icon: UserCog },
-      { title: 'Access approvals', href: '/access/requests', icon: UserCheck },
+      { title: 'Integration inbox', href: '/integration', icon: Inbox, perm: P.INTEGRATION_ADMIN },
+      { title: 'Audit trail', href: '/audit', icon: ShieldCheck, perm: P.AUDIT_READ },
+      { title: 'Users & access', href: '/access/users', icon: UserCog, perm: P.USER_READ },
+      { title: 'Access approvals', href: '/access/requests', icon: UserCheck, perm: P.USER_READ },
       { title: 'Settings', href: '/settings', icon: Settings },
     ],
   },
 ];
+
+const allows = (held: ReadonlySet<Permission>, perm: NavPerm | undefined) =>
+  perm === undefined || (typeof perm === 'string' ? held.has(perm) : perm.some((p) => held.has(p)));
+
+/** The menu a user with these permissions may see: items they are not allowed are dropped, then empty groups. */
+export function navFor(held: ReadonlySet<Permission>, nav: NavGroup[] = NAV): NavGroup[] {
+  return nav
+    .map((g) => ({ ...g, items: g.items.filter((i) => allows(held, i.perm ?? g.perm)) }))
+    .filter((g) => g.items.length > 0);
+}
+
+/**
+ * Permissions that apply in the selected company: role grants for that company plus group-wide grants (no company).
+ * Before a company is chosen, every grant counts.
+ */
+export function permissionsInCompany(roles: { role: string; companyId?: string | null }[], companyId: string | null): Set<Permission> {
+  return permissionsFor(roles.filter((r) => !companyId || !r.companyId || r.companyId === companyId).map((r) => r.role));
+}
