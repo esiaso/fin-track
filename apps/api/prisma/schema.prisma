@@ -2173,6 +2173,10 @@ model Commitment {
   /// Goods received but not yet invoiced (relieved from commitment, not yet a GL actual).
   receivedNotInvoiced Decimal          @default(0) @map("received_not_invoiced") @db.Decimal(20, 4)
   manualRelease       Decimal          @default(0) @map("manual_release") @db.Decimal(20, 4)
+  /// Booking rate to the base currency (1 for base; the approved rate for commit_date otherwise). Null while no
+  /// approved rate exists: the commitment is then left out of budget figures and flagged FOREIGN_CURRENCY.
+  fxRate              Decimal?         @map("fx_rate") @db.Decimal(20, 10)
+  fxRateDate          DateTime?        @map("fx_rate_date") @db.Date
   status              CommitmentStatus @default(OPEN)
   /// UNMAPPED | NO_BUDGET | OVER_BUDGET | FOREIGN_CURRENCY; flagged, never blocking SupplyTrack.
   exception           String?

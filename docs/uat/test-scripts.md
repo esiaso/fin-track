@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-55 cases in 13 areas. Cases marked **control** check that something is refused.
+56 cases in 13 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -12,7 +12,7 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 |---|---|---|
 | Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05 |
 | Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FX-03, FX-04 |
-| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, CB-05, KP-02, RP-01, RP-02, FX-01, AC-01, AC-02, AC-03, X-04 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FX-01, AC-01, AC-02, AC-03, X-04 |
 | Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03, X-04 |
 | Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
@@ -529,6 +529,24 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 * Amounts follow the rule order (SHA lab 40% to the reagents fund, consultations 35% to doctors’ fees, …).
 * No journal is posted and no bank balance moves.
 
+### BG-04. Foreign-currency orders count against the budget in shillings
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* A US-dollar purchase order uses up budget like a shilling one, at the approved rate for its date.
+
+**Steps**
+
+1. Open Commitments and find PO-3002/1 (CT scanner X-ray tube, USD 6,500).
+2. Note the shilling amount and rate under the open amount.
+3. Open Budget vs actual and look at Medical equipment (capital).
+
+**Expected**
+
+* The commitment shows KES 846,560.00 at the approved 25 November rate (130.24), not a "No exchange rate" exception.
+* Medical equipment (capital) includes that amount in Committed and is now over budget, so the PO line is flagged Over budget for the Chief Accountant, as a shilling order would be.
+* A later rate does not change it: the commitment keeps the rate it was booked at.
+
 ## Cash & bank
 
 ### CB-01. Match the doctors’ bulk payment
@@ -953,7 +971,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Receivables and claims | AR-01 to AR-07 passed; Provision matrix and write-off limits agreed | Debt Manager / Claims Manager |
 | Payroll liabilities | PR-01 to PR-06 passed; Component-to-account mapping agreed with HR | Payroll Accountant / Chief Accountant |
 | Doctors' fees | DR-01 to DR-04 passed; Contract models and advance limits agreed with the medical advisory committee | Finance Controller |
-| Budgets and vote heads | BG-01 to BG-03 passed; Vote-head mapping and allocation rules agreed | Finance Controller |
+| Budgets and vote heads | BG-01 to BG-04 passed; Vote-head mapping and allocation rules agreed | Finance Controller |
 | Cash and bank | CB-01 to CB-05 passed; Bank statement formats confirmed with each bank | Treasury Officer |
 | Foreign exchange | FX-01 to FX-05 passed; Source of daily rates and the maximum rate age agreed (A-FX-*); Revaluation scope agreed with the auditors | Chief Accountant / Treasury Officer |
 | Performance and reports | KP-01, KP-02, RP-01, RP-02 passed; KPI targets and weights signed off (A-KPI-*) | Finance Controller |

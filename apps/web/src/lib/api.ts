@@ -246,12 +246,12 @@ export interface BudgetPosition {
   budget: { id: string; name: string; fiscalYear: number; status: string; startDate: string; endDate: string; currency: string };
   rows: (BudgetFigures & { voteHeadId: string; code: string; name: string; parentId: string | null; active: boolean; overBudget: boolean })[];
   totals: BudgetFigures;
-  outsideBudget: { unmappedActual: string; unassignedCommitments: string; unassignedCount: number };
+  outsideBudget: { unmappedActual: string; unassignedCommitments: string; unassignedCount: number; unconvertedCount: number };
   bankCash: string; openExceptions: number;
 }
 export interface CommitmentRow {
   id: string; voteHeadId: string | null; source: 'REQUISITION' | 'PO_LINE'; documentNo: string; requisitionRef: string | null; poId: string | null; expenseKey: string | null; description: string; currency: string; commitDate: string;
-  amount: string; relieved: string; released: string; receivedNotInvoiced: string; open: string; status: string; exception: string | null; exceptionAckAt: string | null; voteHead: { code: string; name: string } | null;
+  amount: string; relieved: string; released: string; receivedNotInvoiced: string; open: string; baseOpen: string | null; fxRate: string | null; fxRateDate: string | null; status: string; exception: string | null; exceptionAckAt: string | null; voteHead: { code: string; name: string } | null;
 }
 export interface CommitmentDetail extends CommitmentRow { entries: { id: string; kind: string; amount: string; reason: string | null; trigger: string; entryDate: string; createdAt: string }[] }
 export interface VoteHeadDrill {
@@ -274,7 +274,7 @@ export interface AllocationRunDetail extends Omit<AllocationRunRow, '_count'> {
   manualLines: { id: string; voteHeadId: string; amount: string; note: string | null; voteHead?: { code: string; name: string } }[];
   lineCount: number;
 }
-export const EXCEPTION_LABEL: Record<string, string> = { OVER_BUDGET: 'Over budget', UNMAPPED: 'No vote head', NO_BUDGET: 'No approved budget', FOREIGN_CURRENCY: 'Foreign currency' };
+export const EXCEPTION_LABEL: Record<string, string> = { OVER_BUDGET: 'Over budget', UNMAPPED: 'No vote head', NO_BUDGET: 'No approved budget', FOREIGN_CURRENCY: 'No exchange rate' };
 
 // ── cash, bank & reconciliation ──
 export interface BankAccountRow { id: string; accountId: string; code: string; name: string; kind: 'BANK' | 'MPESA' | 'CASH' | 'CARD'; bankName: string | null; branch: string | null; accountNoLast4: string | null; currency: string; facilityId: string | null; staleDays: number; active: boolean; account: { id: string; code: string; name: string } | null }

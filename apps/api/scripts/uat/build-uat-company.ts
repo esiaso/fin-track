@@ -599,6 +599,8 @@ async function fx(A: Record<string, string>) {
   await st('supplytrack.po.approved', 'purchase_order', po, { po_number: po, supplier_id: sup, currency: 'USD', order_date: '2026-10-01', lines: [{ line_ref: '1', description: 'Ultrasound probe', qty: '2', unit_price: '4800', tax_rate: '0', expense_key: 'AP_EXPENSE:EQUIPMENT' }] });
   await st('supplytrack.grn.accepted', 'goods_receipt', `GRN-${po}`, { grn_number: `GRN-${po}`, po_number: po, received_date: '2026-10-19', lines: [{ po_line_ref: '1', qty_accepted: '2' }] });
   await st('supplytrack.invoice.received', 'supplier_invoice', `SI-${n('SHL-90311')}`, { supplier_id: sup, invoice_number: n('SHL-90311'), po_number: po, match_type: 'THREE_WAY', invoice_date: '2026-10-20', currency: 'USD', subtotal: '9600.00', tax_amount: '0.00', total: '9600.00', lines: [{ po_line_ref: '1', description: 'Ultrasound probe', qty: '2', unit_price: '4800', tax_amount: '0.00' }] });
+  // An open US-dollar PO: it counts against the capital vote head in shillings at the 25 November rate (BG-04).
+  await st('supplytrack.po.approved', 'purchase_order', n('PO-3002'), { po_number: n('PO-3002'), supplier_id: sup, currency: 'USD', order_date: '2026-11-25', lines: [{ line_ref: '1', description: 'CT scanner X-ray tube', qty: '1', unit_price: '6500', tax_rate: '0', expense_key: 'AP_EXPENSE:EQUIPMENT' }] });
 
   // A conversion of USD 1,000 into the KES operating account, drafted by treasury for a checker to approve (FX-03).
   const eq = (await call('controller', 'GET', `/cash/bank-accounts?companyId=${C}`) as Json[])?.find((b: Json) => b.code === 'EQ-OPS');

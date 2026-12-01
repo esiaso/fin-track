@@ -6,6 +6,8 @@ import { AuditService } from '../audit/audit.service';
 import { DomainError, NotFound, isUniqueViolation } from '../common/errors';
 import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
+import { lockBudgets } from '../budgets/budgets-common';
+import { convertWaitingCommitments, flagCommitmentExceptions } from '../budgets/commitment-rates';
 
 const iso = (x: Date) => x.toISOString().slice(0, 10);
 
@@ -114,6 +116,13 @@ export class FxRatesService {
         const a = await tx.fxRate.update({ where: { id }, data: { status: 'APPROVED', decidedBy: user.id, decidedAt: new Date() } });
         await this.audit.record(tx, { actorId: user.id, action: 'FX_RATE_APPROVED', entityType: 'fx_rate', entityId: id, companyId, data: { currency: r.currency, rateDate: iso(r.rateDate), rate: r.rate.toString(), supersedes: old ? { id: old.id, rate: old.rate.toString() } : null } });
         out.push(a);
+      }
+      // Budget commitments in these currencies that were waiting for a rate now count in budget figures (A-BUD-12).
+      for (const ccy of [...new Set(out.map((r) => r.currency))]) {
+        const waiting = await tx.commitment.count({ where: { companyId, currency: ccy, fxRate: null, status: 'OPEN' } });
+        if (!waiting) continue;
+        await lockBudgets(tx, companyId);
+        await flagCommitmentExceptions(tx, this.audit, companyId, await convertWaitingCommitments(tx, companyId, ccy));
       }
       return out;
     });

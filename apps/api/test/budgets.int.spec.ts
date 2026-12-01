@@ -286,6 +286,52 @@ describe('Budgets & vote heads', () => {
     expect(await count()).toBe(before);
   });
 
+  it('foreign-currency commitments count at their booking rate; without an approved rate they wait, then convert on approval', async () => {
+    const drugs = async () => row(await position(), 'VH-DRUGS');
+    const before = await drugs();
+    const before0 = (await position()).outsideBudget;
+    const poNo = `PO-${randomUUID().slice(0, 6)}`;
+    await deliver(poEnv(poNo, [{ ref: '1', qty: '10', price: '100' }, { ref: '2', qty: '1', price: '50' }], { currency: 'USD', order_date: '2026-11-12' }));
+    let cs = await commitmentsOf(poNo);
+    expect(cs.map((c) => c.exception)).toEqual(['FOREIGN_CURRENCY', 'FOREIGN_CURRENCY']);
+    expect(cs[0].fxRate).toBeNull();
+    expect((await drugs()).committed).toBe(before.committed); // not counted yet
+    const out = (await position()).outsideBudget;
+    expect(out.unconvertedCount).toBe(before0.unconvertedCount + 2);
+    const listed = (await http.get(`/api/v1/budgets/commitments?companyId=${cid()}&exceptions=true`).set(auth(u().auditor)).expect(200)).body.find((c: { documentNo: string }) => c.documentNo === `${poNo}/1`);
+    expect(listed.baseOpen).toBeNull();
+
+    // a rate older than the maximum age does not count; approving one for 10 November converts both lines
+    const old = await http.post('/api/v1/fx/rates').set(auth(u().maker)).send({ companyId: cid(), currency: 'USD', rateDate: '2026-10-20', rate: '125' }).expect(201);
+    await http.post('/api/v1/fx/rates/approve').set(auth(u().checker)).send({ companyId: cid(), ids: [old.body.id] }).expect(200);
+    expect((await commitmentsOf(poNo))[0].fxRate).toBeNull();
+    const r = await http.post('/api/v1/fx/rates').set(auth(u().maker)).send({ companyId: cid(), currency: 'USD', rateDate: '2026-11-10', rate: '129.5' }).expect(201);
+    await http.post('/api/v1/fx/rates/approve').set(auth(u().checker)).send({ companyId: cid(), ids: [r.body.id] }).expect(200);
+    cs = await commitmentsOf(poNo);
+    expect(cs.map((c) => String(c.fxRate))).toEqual(['129.5', '129.5']);
+    expect(cs.map((c) => c.exception)).toEqual([null, null]);
+    expect(d((await drugs()).committed).minus(before.committed).toFixed(2)).toBe('135975.00'); // (1,000 + 50) x 129.5
+    expect((await position()).outsideBudget.unconvertedCount).toBe(before0.unconvertedCount);
+
+    // a later rate does not move the booking rate; relief and the open balance stay at 129.5
+    const r2 = await http.post('/api/v1/fx/rates').set(auth(u().maker)).send({ companyId: cid(), currency: 'USD', rateDate: '2026-11-13', rate: '131' }).expect(201);
+    await http.post('/api/v1/fx/rates/approve').set(auth(u().checker)).send({ companyId: cid(), ids: [r2.body.id] }).expect(200);
+    await grn(poNo, [{ ref: '1', qty: '4' }]);
+    cs = await commitmentsOf(poNo);
+    expect(String(cs[0].fxRate)).toBe('129.5');
+    expect(d((await drugs()).committed).minus(before.committed).toFixed(2)).toBe('84175.00'); // (600 + 50) x 129.5
+    const one = (await http.get(`/api/v1/budgets/commitments/${cs[0].id}`).set(auth(u().auditor)).expect(200)).body;
+    expect(one.baseOpen).toBe('77700.0000');
+
+    // a PO raised once a rate exists is converted at once
+    const po2 = `PO-${randomUUID().slice(0, 6)}`;
+    await deliver(poEnv(po2, [{ ref: '1', qty: '1', price: '10' }], { currency: 'USD', order_date: '2026-11-14' }));
+    const [c2] = await commitmentsOf(po2);
+    expect(String(c2.fxRate)).toBe('131');
+    expect(c2.fxRateDate?.toISOString().slice(0, 10)).toBe('2026-11-13');
+    expect(c2.exception).toBeNull();
+  });
+
   it('payroll and doctor-fee postings consume their vote heads through the GL (actual = debit - credit, reversals included)', async () => {
     await postJournal([{ account: '5000', debit: '150000' }, { account: '5020', debit: '20000' }, { account: '2100', credit: '170000' }]);
     await postJournal([{ account: '5100', debit: '64000' }, { account: '2200', credit: '64000' }]);

@@ -89,7 +89,7 @@ export default function BudgetOverview() {
                 <CardHeader title="Outside the budget" subtitle="Shown, never hidden" />
                 <CardBody className="space-y-2.5 text-sm">
                   <Line label="GL expense on unmapped accounts" value={formatAmount(p.outsideBudget.unmappedActual, '')} warn={Number(p.outsideBudget.unmappedActual) !== 0} href="/budgets/vote-heads" />
-                  <Line label={`Unassigned / foreign-currency commitments (${p.outsideBudget.unassignedCount})`} value={formatAmount(p.outsideBudget.unassignedCommitments, '')} warn={p.outsideBudget.unassignedCount > 0} href="/budgets/commitments?exceptions=true" />
+                  <Line label={`Unassigned commitments (${p.outsideBudget.unassignedCount}${p.outsideBudget.unconvertedCount ? `, ${p.outsideBudget.unconvertedCount} waiting for an exchange rate` : ''})`} value={formatAmount(p.outsideBudget.unassignedCommitments, '')} warn={p.outsideBudget.unassignedCount > 0} href="/budgets/commitments?exceptions=true" />
                   <Line label="Budget exceptions to acknowledge" value={String(p.openExceptions)} warn={p.openExceptions > 0} href="/budgets/commitments?exceptions=true" />
                 </CardBody>
               </Card>

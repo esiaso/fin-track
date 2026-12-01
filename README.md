@@ -7,6 +7,12 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 16: Foreign-currency budget commitments.**
+
+* US-dollar and other foreign requisitions and purchase orders now use up budget in shillings at the approved rate for their date, fixed when booked, so budget versus actual, funds checks and over-budget flags include them.
+* A commitment with no approved rate yet is flagged *No exchange rate* and left out until a covering rate is approved, when it converts automatically.
+* The commitments screen shows each foreign commitment's shilling amount and rate. UAT case BG-04.
+
 **Increment 15: Production deployment kit.**
 
 * Hardened API and web images: non-root, read-only, no secrets in builds, one web image for every environment (the API on the same address under `/api`). The API image also runs the worker, migrations and a database integrity check.
