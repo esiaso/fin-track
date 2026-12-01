@@ -3,7 +3,7 @@
 Everything the finance team needs to test FinTrack before go-live:
 
 * **The UAT company.** A demo hospital group with months of realistic activity in every module, built with one command.
-* **Test scripts.** 64 step-by-step cases, one tester per case: [test-scripts.md](test-scripts.md).
+* **Test scripts.** 69 step-by-step cases, one tester per case: [test-scripts.md](test-scripts.md).
 * **The workbook.** The same cases in Excel, with result, defect and sign-off sheets: [FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx).
 
 ## 1. Set up the UAT environment
@@ -36,6 +36,7 @@ The demo year is 2026, and most activity falls in October and November. Some ite
 |---|---|---|
 | General ledger | Chart of accounts and mappings; 2026 periods; four posted journals | A validated journal to approve (GL-03) |
 | Month-end close | November with real open items: an unposted journal, a match exception, a dead-lettered duplicate, unreconciled accounts, unrevalued USD balances, and haematology reagents (PO-2003) received on 26 Nov with no invoice | The checklist (CL-01), the received-not-invoiced accrual (CL-02), sign-offs and soft-close (CL-03), the statements (CL-04) |
+| Fixed assets | Categories *Medical equipment* (1600/1610/6600) and *Buildings and improvements* (1700/1710/6600); FA-000001 CT scanner brought in from the old system at 1 Oct 2026 (4,800,000, 1,650,000 depreciated); the USD ultrasound probes (SHL-90311, 1,242,624 on 1600) not yet on the register; 1,000,000 of maternity theatre works in 1650 Capital Work in Progress | Capitalisation (FA-01, FA-02), the November depreciation run (FA-03), transfer and sale (FA-04), register vs ledger and the close checks (FA-05) |
 | Accounts payable | 4 suppliers, 6 POs with goods received, 6 invoices (one 6% over the PO price), a resent duplicate (refused), a payment run; a contractor (Jenga Builders) with a paid mobilisation advance ADV-000001 and a first certificate JBL-IPC-01 holding 100,000 retention; 12 boxes of gloves returned (RTN-0412) with KMS-9015 on hold | The price exception (AP-01), a bank result to record (AP-04), invoices to pay (AP-03), the advance to apply (AP-06), retention to release (AP-07), the return to close (AP-08), a deposit to raise (AP-09) |
 | Receivables & claims | 9 invoices (SHA, insurers with co-pays, corporate, government, patients), 4 claims (approved, queried, submitted), 3 remittances, cashier receipts, a dispute, a promise, a provision run | An unmatched corporate payment (AR-03), a write-off to approve (AR-05) |
 | Payroll | October paid, remitted and locked; November corrected to version 2 and posted, with one bank payment failed; an adjustment | Kisumu batch to approve (PR-01), M-PESA run to release (PR-03), failed payment to re-pay (PR-04), PAYE remittance to approve (PR-05) |

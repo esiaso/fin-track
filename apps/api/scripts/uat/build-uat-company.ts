@@ -744,6 +744,24 @@ async function monthEnd() {
   log(`${po}: 60 kits (87,000 before VAT) received 26 November, no invoice yet; November checklist: ${c ? `${c.passed} passed, ${c.exceptions} need attention` : 'not available'}`);
 }
 
+// ─────────────────────────────────────────── fixed assets ───────────────────────────────────────────
+
+async function fixedAssets(ref: { facilities: { nbo: { id: string } } }) {
+  section('Fixed assets: a buildings category and a CT scanner brought in from the old system');
+  const mk = (code: string, name: string, nb: 'DEBIT' | 'CREDIT') => prisma.account.create({ data: { companyId: C, code, name, type: 'ASSET', normalBalance: nb } });
+  const cost = await mk('1700', 'Buildings and Improvements', 'DEBIT');
+  const acc = await mk('1710', 'Accumulated Depreciation - Buildings', 'CREDIT');
+  const dep = await prisma.account.findFirstOrThrow({ where: { companyId: C, code: '6600' } });
+  await call('controller', 'POST', '/assets/categories', { companyId: C, code: 'BUILDINGS', name: 'Buildings and improvements', costAccountId: cost.id, accumAccountId: acc.id, expenseAccountId: dep.id, usefulLifeMonths: 240 });
+  const cats = (await call('auditor', 'GET', `/assets/categories?companyId=${C}`)) as Json[];
+  const equipment = cats.find((c: Json) => c.code === 'MEDICAL_EQUIPMENT');
+  // Bought January 2024 for 4,800,000 over 8 years; 1,650,000 depreciated in the old system up to 30 September 2026.
+  const ct = await call('maker', 'POST', '/assets', { companyId: C, categoryId: equipment.id, source: 'OPENING', facilityId: ref.facilities.nbo.id, description: 'CT scanner, radiology', tagNo: 'NBO-RAD-001', serialNo: 'CT-64-8812', cost: '4800000', openingAccumulated: '1650000', usefulLifeMonths: 96, inServiceDate: '2024-01-01', postingDate: '2026-10-01' });
+  await call('checker', 'POST', `/assets/${ct.id}/approve`, {});
+  const cand = (await call('auditor', 'GET', `/assets/candidates?companyId=${C}`)) as Json[];
+  log(`categories MEDICAL_EQUIPMENT (1600/1610/6600) and BUILDINGS (1700/1710/6600); ${ct.assetNo} CT scanner on the register; ${cand.length} supplier invoice line(s) on asset accounts waiting to be capitalised`);
+}
+
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
 
 async function main() {
@@ -765,6 +783,7 @@ async function main() {
   await fx(A);
   await access();
   await apAdvances(ref);
+  await fixedAssets(ref);
   await monthEnd();
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {

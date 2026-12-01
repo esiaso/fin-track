@@ -3220,3 +3220,186 @@ model AccrualLine {
   @@unique([runId, poLineId])
   @@map("accrual_lines")
 }
+
+// ───────────────────────────── Fixed assets (Increment 19) ─────────────────────────────
+// Asset register by category, capitalised from posted supplier invoice lines, from work in progress or as opening
+// balances; monthly depreciation runs, disposals and transfers between facilities. Amounts are in base currency.
+
+enum DepreciationMethod {
+  STRAIGHT_LINE
+  REDUCING_BALANCE
+}
+
+enum AssetSource {
+  AP_INVOICE
+  RECLASS
+  OPENING
+}
+
+enum AssetStatus {
+  DRAFT
+  ACTIVE
+  FULLY_DEPRECIATED
+  DISPOSED
+  REJECTED
+  CANCELLED
+}
+
+enum AssetDocStatus {
+  DRAFT
+  POSTED
+  REJECTED
+  CANCELLED
+}
+
+model AssetCategory {
+  id               String             @id @default(uuid()) @db.Uuid
+  companyId        String             @map("company_id") @db.Uuid
+  code             String
+  name             String
+  costAccountId    String             @map("cost_account_id") @db.Uuid
+  accumAccountId   String             @map("accum_account_id") @db.Uuid
+  expenseAccountId String             @map("expense_account_id") @db.Uuid
+  method           DepreciationMethod @default(STRAIGHT_LINE)
+  usefulLifeMonths Int                @map("useful_life_months")
+  /// Reducing balance only: annual rate as a fraction (0.25 = 25% a year).
+  annualRate       Decimal?           @map("annual_rate") @db.Decimal(9, 6)
+  active           Boolean            @default(true)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([companyId, code])
+  @@map("asset_categories")
+}
+
+model FixedAsset {
+  id                      String             @id @default(uuid()) @db.Uuid
+  companyId               String             @map("company_id") @db.Uuid
+  assetNo                 String             @map("asset_no")
+  categoryId              String             @map("category_id") @db.Uuid
+  facilityId              String             @map("facility_id") @db.Uuid
+  description             String
+  tagNo                   String?            @map("tag_no")
+  serialNo                String?            @map("serial_no")
+  source                  AssetSource
+  /// The account the cost comes from (the invoice line's account, work in progress, or opening balances).
+  sourceAccountId         String             @map("source_account_id") @db.Uuid
+  apInvoiceId             String?            @map("ap_invoice_id") @db.Uuid
+  apInvoiceLineNo         Int?               @map("ap_invoice_line_no")
+  inServiceDate           DateTime           @map("in_service_date") @db.Date
+  /// The date the cost is in the ledger on the cost account (capitalisation journal date, or the invoice date when no journal is needed).
+  postingDate             DateTime           @map("posting_date") @db.Date
+  cost                    Decimal            @db.Decimal(20, 4)
+  residualValue           Decimal            @default(0) @map("residual_value") @db.Decimal(20, 4)
+  method                  DepreciationMethod
+  usefulLifeMonths        Int                @map("useful_life_months")
+  annualRate              Decimal?           @map("annual_rate") @db.Decimal(9, 6)
+  openingAccumulated      Decimal            @default(0) @map("opening_accumulated") @db.Decimal(20, 4)
+  /// Running accumulated depreciation (opening plus posted runs, less nothing: disposals close the asset).
+  accumulatedDepreciation Decimal            @default(0) @map("accumulated_depreciation") @db.Decimal(20, 4)
+  /// Last day depreciation has been posted to.
+  depreciatedTo           DateTime?          @map("depreciated_to") @db.Date
+  status                  AssetStatus        @default(DRAFT)
+  journalId               String?            @unique @map("journal_id") @db.Uuid
+  note                    String?
+  createdBy               String             @map("created_by") @db.Uuid
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy               String?            @map("decided_by") @db.Uuid
+  decidedAt               DateTime?          @map("decided_at") @db.Timestamptz(6)
+  rejectReason            String?            @map("reject_reason")
+  disposedOn              DateTime?          @map("disposed_on") @db.Date
+
+  @@unique([companyId, assetNo])
+  @@index([companyId, status])
+  @@index([apInvoiceId, apInvoiceLineNo])
+  @@map("fixed_assets")
+}
+
+model DepreciationRun {
+  id           String         @id @default(uuid()) @db.Uuid
+  companyId    String         @map("company_id") @db.Uuid
+  periodId     String         @map("period_id") @db.Uuid
+  runNo        String         @map("run_no")
+  asOfDate     DateTime       @map("as_of_date") @db.Date
+  status       AssetDocStatus @default(DRAFT)
+  totalBase    Decimal        @map("total_base") @db.Decimal(20, 4)
+  journalId    String?        @unique @map("journal_id") @db.Uuid
+  note         String?
+  createdBy    String         @map("created_by") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy    String?        @map("decided_by") @db.Uuid
+  decidedAt    DateTime?      @map("decided_at") @db.Timestamptz(6)
+  rejectReason String?        @map("reject_reason")
+
+  lines DepreciationLine[]
+
+  @@unique([companyId, runNo])
+  @@index([companyId, periodId])
+  @@map("depreciation_runs")
+}
+
+model DepreciationLine {
+  id                String   @id @default(uuid()) @db.Uuid
+  runId             String   @map("run_id") @db.Uuid
+  assetId           String   @map("asset_id") @db.Uuid
+  assetNo           String   @map("asset_no")
+  facilityId        String   @map("facility_id") @db.Uuid
+  categoryId        String   @map("category_id") @db.Uuid
+  expenseAccountId  String   @map("expense_account_id") @db.Uuid
+  accumAccountId    String   @map("accum_account_id") @db.Uuid
+  fromDate          DateTime @map("from_date") @db.Date
+  toDate            DateTime @map("to_date") @db.Date
+  accumulatedBefore Decimal  @map("accumulated_before") @db.Decimal(20, 4)
+  amount            Decimal  @db.Decimal(20, 4)
+
+  run DepreciationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, assetId])
+  @@index([assetId])
+  @@map("depreciation_lines")
+}
+
+model AssetDisposal {
+  id                    String         @id @default(uuid()) @db.Uuid
+  companyId             String         @map("company_id") @db.Uuid
+  assetId               String         @map("asset_id") @db.Uuid
+  disposalNo            String         @map("disposal_no")
+  disposalDate          DateTime       @map("disposal_date") @db.Date
+  /// Proceeds in base currency (0 for a scrapping or write-off).
+  proceeds              Decimal        @default(0) @db.Decimal(20, 4)
+  /// Where the proceeds were received (a BANK:* mapping), required when proceeds > 0.
+  bankMappingKey        String?        @map("bank_mapping_key")
+  reason                String
+  status                AssetDocStatus @default(DRAFT)
+  costAtDisposal        Decimal?       @map("cost_at_disposal") @db.Decimal(20, 4)
+  accumulatedAtDisposal Decimal?       @map("accumulated_at_disposal") @db.Decimal(20, 4)
+  /// Proceeds less net book value: positive is a gain.
+  gainLoss              Decimal?       @map("gain_loss") @db.Decimal(20, 4)
+  journalId             String?        @unique @map("journal_id") @db.Uuid
+  createdBy             String         @map("created_by") @db.Uuid
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy             String?        @map("decided_by") @db.Uuid
+  decidedAt             DateTime?      @map("decided_at") @db.Timestamptz(6)
+  rejectReason          String?        @map("reject_reason")
+
+  @@unique([companyId, disposalNo])
+  @@index([assetId])
+  @@map("asset_disposals")
+}
+
+model AssetTransfer {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  assetId        String   @map("asset_id") @db.Uuid
+  fromFacilityId String   @map("from_facility_id") @db.Uuid
+  toFacilityId   String   @map("to_facility_id") @db.Uuid
+  transferDate   DateTime @map("transfer_date") @db.Date
+  reason         String
+  cost           Decimal  @db.Decimal(20, 4)
+  accumulated    Decimal  @db.Decimal(20, 4)
+  journalId      String   @unique @map("journal_id") @db.Uuid
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([assetId])
+  @@map("asset_transfers")
+}

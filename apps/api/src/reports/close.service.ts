@@ -11,6 +11,8 @@ import { ApService } from '../ap/ap.service';
 import { AccrualsService } from '../ap/accruals.service';
 import { PayrollRemittancesService } from '../payroll/remittances.service';
 import { DoctorReportsService } from '../doctors/reports.service';
+import { AssetsService } from '../assets/assets.service';
+import { DepreciationService } from '../assets/depreciation.service';
 import { DomainError, NotFound, isUniqueViolation } from '../common/errors';
 import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
@@ -26,6 +28,8 @@ export const CLOSE_ITEMS = [
   { code: 'BANK_RECONCILIATIONS', title: 'Bank reconciliations approved', description: 'Every active bank and cash account with activity has an approved reconciliation to the period end or later.', link: '/cash/reconciliations' },
   { code: 'FX_REVALUATION', title: 'Foreign currency revaluation', description: 'Foreign-currency balances at the period end are revalued at the closing rate (posted).', link: '/fx/revaluation' },
   { code: 'GRNI_ACCRUAL', title: 'Received-not-invoiced accrual', description: 'Goods and services received by the period end but not yet invoiced are accrued (posted).', link: '/close/accruals' },
+  { code: 'DEPRECIATION', title: 'Depreciation posted', description: 'Every asset in use is depreciated to the period end by a posted depreciation run.', link: '/assets/depreciation' },
+  { code: 'ASSET_RECONCILIATION', title: 'Asset register vs ledger', description: 'Each asset category\'s cost and accumulated depreciation accounts agree with the register at the period end, and no capitalisation is waiting for approval.', link: '/assets/reconciliation' },
 ] as const;
 export type CloseItemCode = (typeof CLOSE_ITEMS)[number]['code'];
 
@@ -58,6 +62,8 @@ export class CloseService implements OnModuleInit {
     private readonly accruals: AccrualsService,
     private readonly payroll: PayrollRemittancesService,
     private readonly doctors: DoctorReportsService,
+    private readonly assets: AssetsService,
+    private readonly depreciation: DepreciationService,
   ) {}
 
   onModuleInit() {
@@ -240,6 +246,35 @@ export class CloseService implements OnModuleInit {
           summary: draft ? `${draft.runNo} is waiting for approval` : `${lines.length} PO line(s) received and not invoiced, ${total.toFixed(2)} not accrued`,
           rows: lines.slice(0, MAX_ROWS).map((l) => ({ ref: `${l.poNumber}/${l.lineRef}`, label: `${l.supplierName}: ${l.description}`, amount: l.amount, currency: l.currency, note: `received ${d(l.qtyReceived).toFixed()} · invoiced ${d(l.qtyInvoiced).toFixed()}` })),
           fingerprintData: { draft: draft?.id ?? null, lines: lines.map((l) => `${l.poLineId}:${l.qtyAccrued}:${l.amount}`) },
+        };
+      }
+      case 'DEPRECIATION': {
+        const due = await this.depreciation.due(this.prisma, companyId, end);
+        const posted = await this.prisma.depreciationRun.findFirst({ where: { periodId: p.id, status: 'POSTED' } });
+        if (!due.length) return { code, ok: true, count: 0, summary: posted ? `Depreciated by ${posted.runNo} (${d(posted.totalBase.toString()).toFixed(2)})` : 'No asset has depreciation due', rows: [], fingerprintData: [] };
+        const draft = await this.prisma.depreciationRun.findFirst({ where: { periodId: p.id, status: 'DRAFT' } });
+        const total = due.reduce((a, l) => a.plus(d(l.amount)), d(0));
+        return {
+          code, ok: false, count: due.length,
+          summary: draft ? `${draft.runNo} is waiting for approval` : `${due.length} asset(s) not depreciated to ${end}: ${total.toFixed(2)} due`,
+          rows: due.slice(0, MAX_ROWS).map((l) => ({ ref: l.assetNo, label: l.description, amount: l.amount, note: `${l.fromDate} to ${l.toDate}` })),
+          fingerprintData: { draft: draft?.id ?? null, lines: due.map((l) => `${l.assetId}:${l.toDate}:${l.amount}`) },
+        };
+      }
+      case 'ASSET_RECONCILIATION': {
+        const rows = await this.assets.reconcile(this.prisma, companyId, end);
+        const off = rows.filter((r) => !d(r.difference).isZero());
+        const waiting = await this.prisma.fixedAsset.findMany({ where: { companyId, status: 'DRAFT', postingDate: { lte: p.endDate } }, orderBy: { assetNo: 'asc' }, select: { id: true, assetNo: true, description: true, cost: true } });
+        const out: CloseRow[] = [
+          ...off.map((r) => ({ ref: r.code, label: `${r.name} (${r.kind === 'COST' ? 'cost' : 'accumulated depreciation'})`, amount: r.difference, note: `GL ${d(r.glBalance).toFixed(2)} · register ${d(r.registerBalance).toFixed(2)}` })),
+          ...waiting.slice(0, MAX_ROWS).map((a) => ({ ref: a.assetNo, label: a.description, amount: a.cost.toString(), note: 'capitalisation waiting for approval' })),
+        ];
+        const parts = [off.length ? `${off.length} account(s) differ: ${off.map((r) => `${r.code} ${d(r.difference).toFixed(2)}`).join(', ')}` : '', waiting.length ? `${waiting.length} capitalisation(s) waiting for approval` : ''].filter(Boolean);
+        return {
+          code, ok: !out.length, count: out.length,
+          summary: parts.length ? parts.join('; ') : rows.length ? `${rows.length} account(s) agree with the register` : 'No asset categories set up',
+          rows: out,
+          fingerprintData: { off: off.map((r) => `${r.accountId}:${r.difference}`), waiting: waiting.map((a) => `${a.id}:${a.cost}`) },
         };
       }
     }

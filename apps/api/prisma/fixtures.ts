@@ -41,6 +41,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['1500', 'Prepayments', 'ASSET'],
     ['1510', 'Supplier Advances', 'ASSET'],
     ['1600', 'Medical Equipment (capital)', 'ASSET'],
+    ['1610', 'Accumulated Depreciation - Medical Equipment', 'ASSET'],
     ['1990', 'Foreign Exchange Clearing', 'ASSET', 'FX_CLEARING'],
     ['1999', 'Suspense', 'ASSET', 'SUSPENSE'],
     ['2000', 'Trade Creditors', 'LIABILITY', 'AP_CONTROL'],
@@ -62,6 +63,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['4900', 'Interest Income', 'REVENUE'],
     ['4950', 'Realised Exchange Gains and Losses', 'REVENUE'],
     ['4960', 'Unrealised Exchange Gains and Losses', 'REVENUE'],
+    ['4970', 'Gain or Loss on Disposal of Assets', 'REVENUE'],
     ['5000', 'Salaries and Wages', 'EXPENSE'],
     ['5010', 'Staff Allowances', 'EXPENSE'],
     ['5020', 'Employer Statutory Contributions', 'EXPENSE'],
@@ -70,12 +72,13 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['6000', 'Medical Supplies', 'EXPENSE'],
     ['6100', 'Utilities', 'EXPENSE'],
     ['6500', 'Bad and Doubtful Debts', 'EXPENSE'],
+    ['6600', 'Depreciation', 'EXPENSE'],
     ['6900', 'Bank Charges', 'EXPENSE'],
   ];
   const accounts: Record<string, string> = {};
   for (const [code, name, type, controlType] of defs) {
     const a = await prisma.account.create({
-      data: { companyId: company.id, code, name, type, controlType: controlType ?? 'NONE', currency: code === '1020' ? 'USD' : null, normalBalance: (type === 'ASSET' && controlType !== 'AR_ALLOWANCE') || type === 'EXPENSE' ? 'DEBIT' : 'CREDIT' },
+      data: { companyId: company.id, code, name, type, controlType: controlType ?? 'NONE', currency: code === '1020' ? 'USD' : null, normalBalance: (type === 'ASSET' && controlType !== 'AR_ALLOWANCE' && code !== '1610') || type === 'EXPENSE' ? 'DEBIT' : 'CREDIT' },
     });
     accounts[code] = a.id;
   }
@@ -124,8 +127,13 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     ['DOCTOR_FUND', '2200'],
     ['DOCTOR_ADVANCES', '1310'],
     ['DOCTOR_FEE_EXPENSE', '5100'],
+    ['ASSET_DISPOSAL_GAIN_LOSS', '4970'],
+    ['ASSET_OPENING', '3000'],
   ];
   await prisma.accountMapping.createMany({ data: maps.map(([mappingKey, code]) => ({ companyId: company.id, mappingKey, accountId: accounts[code] })) });
+  const equipment = await prisma.assetCategory.create({
+    data: { companyId: company.id, code: 'MEDICAL_EQUIPMENT', name: 'Medical equipment', costAccountId: accounts['1600'], accumAccountId: accounts['1610'], expenseAccountId: accounts['6600'], method: 'STRAIGHT_LINE', usefulLifeMonths: 60 },
+  });
 
   // Third-party payers. Codes are what CliniTrack sends as payer_code.
   const payerDefs: [string, string, 'SHA' | 'PRIVATE_INSURER' | 'CORPORATE' | 'GOVERNMENT' | 'DONOR' | 'STAFF', number][] = [
@@ -192,7 +200,7 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
     admin: await mk('admin@demo.fintrack.local', 'Sam System Administrator', 'SYSTEM_ADMIN'),
   };
 
-  return { company, facilities: { nbo, ksm }, accounts, payers, creditors, periods, users };
+  return { company, facilities: { nbo, ksm }, accounts, payers, creditors, periods, users, assetCategories: { equipment } };
 }
 
 export type Reference = Awaited<ReturnType<typeof seedReference>>;

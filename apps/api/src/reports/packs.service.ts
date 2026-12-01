@@ -22,6 +22,7 @@ import { BudgetReportsService } from '../budgets/budget-reports.service';
 import { PayrollRemittancesService } from '../payroll/remittances.service';
 import { DoctorReportsService } from '../doctors/reports.service';
 import { KpisService } from '../kpis/kpis.service';
+import { AssetsService } from '../assets/assets.service';
 import { SYSTEM_ACTOR_ID } from '../common/system-actor';
 import { logAccess, PERSONAL_SECTIONS } from '../privacy/access-log';
 
@@ -83,6 +84,7 @@ export class PacksService {
     private readonly doctors: DoctorReportsService,
     private readonly kpis: KpisService,
     private readonly statements: StatementsService,
+    private readonly assets: AssetsService,
   ) {}
 
   sections() {
@@ -153,6 +155,19 @@ export class PacksService {
             { title: 'Check', columns: cols, rows: [{ code: '', name: 'Total assets', ...s.totalAssets }, { code: '', name: 'Total liabilities and equity', ...s.totalLiabilitiesAndEquity }] },
           ],
           notes: [s.balanced ? 'Assets equal liabilities plus equity.' : `NOT BALANCED: difference ${d(s.difference).toFixed(2)}.`, ...(c.facilityId ? ['The balance sheet is company-wide; the facility filter does not apply to it.'] : [])],
+        };
+      }
+      case 'ASSET_REGISTER': {
+        const reg = await this.assets.register(user, { companyId: c.companyId, asOf: c.asOf, facilityId: c.facilityId });
+        const recon = await this.assets.reconciliation(user, c.companyId, c.asOf);
+        const rows = reg.rows.map((r) => ({ ...r }));
+        return {
+          subtitle: `Assets on the register at ${c.asOf}${c.facilityId ? ' for the facility' : ''}, in ${c.currency}`,
+          tables: [
+            { columns: [{ key: 'assetNo', label: 'Asset', width: 1.1 }, { key: 'description', label: 'Description', width: 3 }, { key: 'categoryCode', label: 'Category', width: 1.6 }, { key: 'facility', label: 'Facility', width: 0.9 }, { key: 'inServiceDate', label: 'In service', width: 1.1 }, { key: 'cost', label: 'Cost', kind: 'amount' }, { key: 'accumulated', label: 'Accumulated depreciation', kind: 'amount' }, { key: 'netBookValue', label: 'Net book value', kind: 'amount' }], rows, totals: { assetNo: 'Total', ...reg.totals } },
+            { title: 'Register against the ledger', columns: [{ key: 'code', label: 'Account', width: 0.8 }, { key: 'name', label: 'Name', width: 3 }, { key: 'glBalance', label: 'Ledger', kind: 'amount' }, { key: 'registerBalance', label: 'Register', kind: 'amount' }, { key: 'difference', label: 'Difference', kind: 'amount' }], rows: recon.map((r) => ({ ...r })) },
+          ],
+          notes: ['Accumulated depreciation counts posted depreciation runs dated on or before the as-of date. The ledger comparison is company-wide.'],
         };
       }
       case 'AR_AGEING': {
