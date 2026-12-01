@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { use, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApInvoiceDetail } from '@/lib/api';
+import { api, ApInvoiceDetail, PrepaymentRow } from '@/lib/api';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
@@ -18,6 +18,8 @@ export default function ApInvoicePage({ params }: { params: Promise<{ id: string
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
   const q = useQuery({ queryKey: ['ap-invoice', id], queryFn: () => api<ApInvoiceDetail>(`/ap/invoices/${id}`) });
+  const open = q.data?.kind === 'INVOICE' && ['POSTED', 'PARTIALLY_SETTLED'].includes(q.data.status);
+  const avail = useQuery({ queryKey: ['ap-invoice', id, 'prepayments'], enabled: open, queryFn: () => api<PrepaymentRow[]>(`/ap/invoices/${id}/available-prepayments`) });
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['ap-invoice', id] });
     qc.invalidateQueries({ queryKey: ['ap-invoices'] });
@@ -31,7 +33,7 @@ export default function ApInvoicePage({ params }: { params: Promise<{ id: string
 
   return (
     <>
-      <PageTitle title={inv ? `${inv.kind === 'CREDIT_NOTE' ? 'Credit note' : 'Invoice'} ${inv.invoiceNumber}` : 'Supplier invoice'} crumbs={[{ label: 'Supplier invoices', href: '/ap/invoices' }, { label: inv?.invoiceNumber ?? '…' }]}
+      <PageTitle title={inv ? `${inv.kind === 'CREDIT_NOTE' ? 'Credit note' : inv.kind === 'PREPAYMENT' ? 'Prepayment' : 'Invoice'} ${inv.invoiceNumber}` : 'Supplier invoice'} crumbs={[{ label: 'Supplier invoices', href: '/ap/invoices' }, { label: inv?.invoiceNumber ?? '…' }]}
         action={inv ? <div className="flex gap-2"><StatusBadge status={inv.matchStatus} /><StatusBadge status={inv.status} />{inv.controlState !== 'NONE' && <StatusBadge status={inv.controlState} />}</div> : null} />
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
       {inv && (
@@ -81,7 +83,7 @@ export default function ApInvoicePage({ params }: { params: Promise<{ id: string
                   <THead><tr><TH>Date</TH><TH>Source</TH><TH className="text-right">Amount</TH><TH>State</TH></tr></THead>
                   <tbody>
                     {inv.allocations.map((a) => (
-                      <TR key={a.id}><TD>{formatDate(a.createdAt)}</TD><TD>{a.sourceType.replace('_', ' ').toLowerCase()}</TD><TD className="text-right">{formatAmount(a.amount, inv.currency)}</TD><TD>{a.reversedAt ? <StatusBadge status="REVERSED" /> : <StatusBadge status="POSTED" label="Applied" />}</TD></TR>
+                      <TR key={a.id}><TD>{formatDate(a.createdAt)}</TD><TD>{a.sourceType === 'PREPAYMENT' ? 'prepayment applied' : a.sourceType.replace('_', ' ').toLowerCase()}</TD><TD className="text-right">{formatAmount(a.amount, inv.currency)}</TD><TD>{a.reversedAt ? <StatusBadge status="REVERSED" /> : <StatusBadge status="POSTED" label="Applied" />}</TD></TR>
                     ))}
                     {!inv.allocations.length && <EmptyRow cols={4}>Nothing settled yet.</EmptyRow>}
                   </tbody>
@@ -95,7 +97,7 @@ export default function ApInvoicePage({ params }: { params: Promise<{ id: string
               <CardHeader title="Amounts" />
               <CardBody>
                 <dl className="space-y-3 text-sm">
-                  {[['Subtotal', inv.subtotal], ['VAT', inv.taxAmount], ['Total', inv.total], ['Withholding at payment', inv.withholdingAmount], ['Retention', inv.retentionAmount], ['Settled', inv.amountSettled], ['Open', inv.amountOpen]].map(([k, v]) => (
+                  {[['Subtotal', inv.subtotal], ['VAT', inv.taxAmount], ['Total', inv.total], ['Withholding at payment', inv.withholdingAmount], ['Retention', inv.retentionAmount], ...(Number(inv.retentionReleased) > 0 ? [['Retention released', inv.retentionReleased]] : []), ['Settled', inv.amountSettled], ['Open', inv.amountOpen]].map(([k, v]) => (
                     <div key={k} className="flex justify-between"><dt>{k}</dt><dd className="font-medium text-dark dark:text-white">{formatAmount(v, inv.currency)}</dd></div>
                   ))}
                   <div className="flex justify-between border-t border-stroke pt-3 dark:border-stroke-dark"><dt>Invoice date</dt><dd className="text-dark dark:text-white">{formatDate(inv.invoiceDate)}</dd></div>
@@ -110,6 +112,8 @@ export default function ApInvoicePage({ params }: { params: Promise<{ id: string
                 {inv.status === 'VALIDATED' && (inv.matchStatus === 'OVERRIDDEN' || inv.matchStatus === 'MATCHED') && (
                   <Button className="w-full" disabled={approve.isPending} onClick={() => approve.mutate()}>Approve and post</Button>
                 )}
+                {inv.kind === 'INVOICE' && Number(inv.retentionAmount) > Number(inv.retentionReleased) && <Link className="block text-sm text-primary" href="/ap/retention">Ask for retention to be released</Link>}
+                {inv.kind === 'INVOICE' && avail.data && avail.data.length > 0 && <p className="text-sm">This supplier has {avail.data.length} paid prepayment{avail.data.length > 1 ? 's' : ''} to apply. <Link className="text-primary" href="/ap/prepayments">Apply one</Link></p>}
                 <input className="input" placeholder="Reason" value={reason} onChange={(x) => setReason(x.target.value)} />
                 <div className="grid grid-cols-3 gap-2">
                   <Button variant="outline" size="sm" disabled={reason.length < 3} onClick={() => control.mutate('ON_HOLD')}>Hold</Button>

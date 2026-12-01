@@ -697,6 +697,40 @@ async function access() {
   log('1 new starter and 1 conflicting grant waiting for approval; Peter Leaver holds AR Officer');
 }
 
+// ─────────────────────────────────────────── prepayments, retention, returns ───────────────────────────────────────────
+
+async function apAdvances(ref: { facilities: { nbo: { id: string } } }) {
+  section('Accounts payable: a contractor advance, retention, and a purchase return');
+  const st = (type: string, entity: string, id: string, payload: Json) => send('SUPPLYTRACK', type, entity, id, payload);
+  // Capital works in progress: not on any vote head, so the budget cases are unaffected.
+  const wip = await prisma.account.create({ data: { companyId: C, code: '1650', name: 'Capital Work in Progress', type: 'ASSET', normalBalance: 'DEBIT' } });
+  await prisma.accountMapping.create({ data: { companyId: C, mappingKey: 'AP_EXPENSE:CAPITAL_WORKS', accountId: wip.id } });
+
+  const sup = n('S-BUILD');
+  await st('supplytrack.supplier.approved', 'supplier', sup, { supplier_id: sup, code: sup, name: 'Jenga Builders Ltd', currency: 'KES', payment_terms_days: 14, withholding_rate: '0.03', payee_ref: `vault:${sup}` });
+  const po = n('PO-3101');
+  await st('supplytrack.po.approved', 'purchase_order', po, { po_number: po, supplier_id: sup, currency: 'KES', order_date: '2026-11-02', lines: [{ line_ref: '1', description: 'Maternity theatre renovation (lump sum)', qty: '1', unit_price: '2500000', tax_rate: '0.16', expense_key: 'AP_EXPENSE:CAPITAL_WORKS' }] });
+  const supplier = (await call('apOfficer', 'GET', `/ap/suppliers?companyId=${C}`) as Json[]).find((x: Json) => x.code === sup);
+  const adv = await call('apOfficer', 'POST', '/ap/prepayments', { companyId: C, facilityId: ref.facilities.nbo.id, supplierId: supplier?.id, poNumber: po, currency: 'KES', subtotal: '500000.00', taxAmount: '80000.00', purpose: 'Mobilisation advance, 20% per contract clause 7', requestDate: '2026-11-03', dueDate: '2026-11-06' });
+  await call('checker', 'POST', `/ap/prepayments/${adv.id}/approve`, {});
+  const run = await call('apOfficer', 'POST', '/ap/payment-runs', { companyId: C, paymentDate: '2026-11-06', currency: 'KES', items: [{ invoiceId: adv.id, amount: '580000.00' }] });
+  await call('checker', 'POST', `/ap/payment-runs/${run.id}/approve`, {});
+  const ex = await call('treasury', 'POST', `/ap/payment-runs/${run.id}/execute`, {});
+  if (ex?.instructions?.[0]) await call('treasury', 'POST', `/ap/payment-items/${ex.instructions[0].itemId}/result`, { status: 'PAID', bankReference: 'FT26310MOB' });
+  // Interim certificate 1: 40% of the works accepted, 10% retention held.
+  await st('supplytrack.grn.accepted', 'goods_receipt', n('IPC-3101-01'), { grn_number: n('IPC-3101-01'), po_number: po, kind: 'SERVICE', received_date: '2026-11-23', lines: [{ po_line_ref: '1', qty_accepted: '0.4' }] });
+  await st('supplytrack.invoice.received', 'supplier_invoice', `SI-${n('JBL-IPC-01')}`, { supplier_id: sup, invoice_number: n('JBL-IPC-01'), po_number: po, match_type: 'THREE_WAY', invoice_date: '2026-11-24', currency: 'KES', subtotal: '1000000.00', tax_amount: '160000.00', total: '1160000.00', retention_amount: '100000.00', lines: [{ po_line_ref: '1', description: 'Interim payment certificate 1 (40%)', qty: '0.4', unit_price: '2500000', tax_amount: '160000.00' }] });
+  log(`advance ${adv.invoiceNumber} paid (580,000 less 15,000 withholding); ${n('JBL-IPC-01')} posted with 100,000 retention, advance not yet applied`);
+
+  // Gloves invoiced, then 12 boxes sent back: the invoice is held until Kenya Medical Supplies sends a credit note.
+  const gp = n('PO-1003');
+  await st('supplytrack.po.approved', 'purchase_order', gp, { po_number: gp, supplier_id: n('S-MEDS'), currency: 'KES', order_date: '2026-11-05', lines: [{ line_ref: '1', description: 'Examination gloves, nitrile M (box of 100)', qty: '120', unit_price: '850', tax_rate: '0.16', expense_key: 'AP_EXPENSE:MEDICAL_SUPPLIES' }] });
+  await st('supplytrack.grn.accepted', 'goods_receipt', `GRN-${gp}`, { grn_number: `GRN-${gp}`, po_number: gp, received_date: '2026-11-10', lines: [{ po_line_ref: '1', qty_accepted: '120' }] });
+  await st('supplytrack.invoice.received', 'supplier_invoice', `SI-${n('KMS-9015')}`, { supplier_id: n('S-MEDS'), invoice_number: n('KMS-9015'), po_number: gp, match_type: 'THREE_WAY', invoice_date: '2026-11-12', currency: 'KES', subtotal: '102000.00', tax_amount: '16320.00', total: '118320.00', lines: [{ po_line_ref: '1', description: 'Examination gloves', qty: '120', unit_price: '850', tax_amount: '16320.00' }] });
+  await st('supplytrack.return.dispatched', 'purchase_return', n('RTN-0412'), { return_number: n('RTN-0412'), po_number: gp, return_date: '2026-11-18', reason: 'Punctured boxes', lines: [{ po_line_ref: '1', qty_returned: '12' }] });
+  log(`${n('RTN-0412')}: 12 boxes returned; ${n('KMS-9015')} on hold awaiting an 11,832 credit note`);
+}
+
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
 
 async function main() {
@@ -717,6 +751,7 @@ async function main() {
   await privacy();
   await fx(A);
   await access();
+  await apAdvances(ref);
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {
     console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);

@@ -539,3 +539,20 @@ Checks in the database: the requester is never the user, the decider is neither,
 ## Foreign-currency budget commitments (Increment 16)
 
 `bg_commitments.fx_rate` (with `fx_rate_date`) is the booking rate to the base currency: 1 for base-currency commitments, the approved rate for the commit date otherwise, null while there is none. Budget figures use `ROUND((amount - relieved - released) * fx_rate, 4)` and leave out rows whose rate is null.
+
+## Supplier prepayments, retention release and purchase returns (Increment 17)
+
+A prepayment is an `ap_invoices` row with `kind = PREPAYMENT` (source system FINTRACK, number `ADV-nnnnnn`, `purpose`, `prepared_by`), so payment runs, ageing and statements treat it like an invoice. `prepayment_applied` (never above `amount_settled`) is what has been applied to invoices; each application is an `ap_allocations` row with `source_type = PREPAYMENT` and `source_id` = the prepayment, and its own journal (DR 2000 / CR 1510, mapping `SUPPLIER_ADVANCES`).
+
+`ap_invoices.retention_released` (never above `retention_amount`) is raised by approved `ap_retention_releases` (REQUESTED → APPROVED | REJECTED, requester ≠ decider). Payable now = total − settled − (retention − released) − scheduled.
+
+`goods_returns` (NOT_INVOICED | AWAITING_CREDIT | CREDITED | CLOSED) with `goods_return_lines` (`qty_returned`, and `qty_invoiced`, the part that had been invoiced) reduce `purchase_order_lines.qty_received`. `held_invoice_ids` are the invoices the return put on hold; `credit_note_id` the credit note that cleared it. Budget goods-received figures net returned quantities.
+
+```mermaid
+erDiagram
+  purchase_orders ||--o{ goods_returns : "returned against"
+  goods_returns ||--|{ goods_return_lines : has
+  purchase_order_lines ||--o{ goods_return_lines : "returned from"
+  ap_invoices ||--o{ ap_retention_releases : "retention released by"
+  ap_invoices ||--o{ ap_allocations : "settled by (payment, credit note, prepayment)"
+```

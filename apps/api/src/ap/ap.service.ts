@@ -11,6 +11,7 @@ import { SYSTEM_ACTOR_ID } from '../common/system-actor';
 import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
 import { matchInvoice, Tolerances } from './matching';
+import { ReturnsService } from './returns.service';
 import { assertApprovalLimit, dec, iso, lockInvoices, resolveAccounts, s4 } from './ap-common';
 
 type InvoiceFull = ApInvoice & { lines: ApInvoiceLine[]; exceptions: MatchException[] };
@@ -29,6 +30,7 @@ export class ApService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly commitments: CommitmentsService,
+    private readonly returns: ReturnsService,
   ) {}
 
   async tolerances(tx: Tx, companyId: string): Promise<Tolerances & { autoPostMatched: boolean }> {
@@ -153,7 +155,11 @@ export class ApService {
     const poIds = new Set<string>(inv.poId ? [inv.poId] : []);
     if (inv.creditForId) {
       const orig = await tx.apInvoice.findUnique({ where: { id: inv.creditForId } });
-      if (orig?.poId) poIds.add(orig.poId);
+      if (orig?.poId) {
+        poIds.add(orig.poId);
+        // A credit note on a PO with goods returned clears those returns and lifts their payment holds (A-AP-13).
+        await this.returns.onCreditNotePosted(tx, orig.poId, invoiceId, dec(inv.total), actorId);
+      }
     }
     for (const poId of poIds) await this.commitments.refreshPo(tx, poId, `AP ${inv.kind === 'CREDIT_NOTE' ? 'credit note' : 'invoice'} ${inv.invoiceNumber}`, actorId);
     return this.load(tx, invoiceId);
@@ -295,7 +301,7 @@ export class ApService {
   async due(user: AuthUser, companyId: string, asOf: string) {
     assertScope(user, Permission.AP_READ, companyId);
     const rows = await this.prisma.apInvoice.findMany({
-      where: { companyId, kind: 'INVOICE', status: { in: ['POSTED', 'PARTIALLY_SETTLED'] }, controlState: 'NONE', dueDate: { lte: new Date(asOf) } },
+      where: { companyId, kind: { in: ['INVOICE', 'PREPAYMENT'] }, status: { in: ['POSTED', 'PARTIALLY_SETTLED'] }, controlState: 'NONE', dueDate: { lte: new Date(asOf) } },
       include: { supplier: { select: { code: true, name: true, status: true } }, runItems: { where: { status: 'PENDING' }, include: { run: { select: { status: true } } } } },
       orderBy: { dueDate: 'asc' },
     });
@@ -303,8 +309,9 @@ export class ApService {
       .filter((r) => r.supplier.status === 'ACTIVE')
       .map((r) => {
         const scheduled = r.runItems.filter((i) => ['DRAFT', 'APPROVED', 'EXECUTING'].includes(i.run.status)).reduce((a, i) => a.plus(dec(i.amount)), d(0));
-        const payable = dec(r.total).minus(dec(r.amountSettled)).minus(dec(r.retentionAmount)).minus(scheduled);
-        return { id: r.id, invoiceNumber: r.invoiceNumber, supplier: r.supplier, dueDate: r.dueDate, currency: r.currency, total: r.total, amountSettled: r.amountSettled, retention: r.retentionAmount, scheduled: s4(scheduled), payable: s4(Decimal.max(payable, 0)) };
+        const heldBack = dec(r.retentionAmount).minus(dec(r.retentionReleased));
+        const payable = dec(r.total).minus(dec(r.amountSettled)).minus(heldBack).minus(scheduled);
+        return { id: r.id, kind: r.kind, invoiceNumber: r.invoiceNumber, supplier: r.supplier, dueDate: r.dueDate, currency: r.currency, total: r.total, amountSettled: r.amountSettled, retention: s4(heldBack), scheduled: s4(scheduled), payable: s4(Decimal.max(payable, 0)) };
       })
       .filter((r) => d(r.payable).gt(0));
   }
@@ -342,9 +349,13 @@ export class ApService {
     assertScope(user, Permission.AP_READ, supplier.companyId);
     const docs = await this.prisma.apInvoice.findMany({ where: { supplierId, status: { notIn: ['DRAFT', 'VALIDATED', 'APPROVED', 'REVERSED'] } } });
     const payments = await this.prisma.paymentRunItem.findMany({ where: { status: 'PAID', invoice: { supplierId } }, include: { run: true, invoice: true } });
+    const applied = await this.prisma.apAllocation.findMany({ where: { sourceType: 'PREPAYMENT', reversedAt: null, invoice: { supplierId } }, include: { invoice: { select: { invoiceNumber: true } } } });
+    const prepNo = new Map(docs.filter((x) => x.kind === 'PREPAYMENT').map((x) => [x.id, x.invoiceNumber]));
     type Entry = { date: string; type: string; reference: string; debit: string; credit: string };
     const entries: Entry[] = [
-      ...docs.map((x) => ({ date: iso(x.invoiceDate), type: x.kind, reference: x.invoiceNumber, debit: x.kind === 'CREDIT_NOTE' ? s4(dec(x.total)) : '0.0000', credit: x.kind === 'INVOICE' ? s4(dec(x.total)) : '0.0000' })),
+      ...docs.map((x) => ({ date: iso(x.invoiceDate), type: x.kind, reference: x.invoiceNumber, debit: x.kind === 'CREDIT_NOTE' ? s4(dec(x.total)) : '0.0000', credit: x.kind !== 'CREDIT_NOTE' ? s4(dec(x.total)) : '0.0000' })),
+      // A prepayment is owed when approved and cleared when paid; applying it then reduces the invoice it covers.
+      ...applied.map((a) => ({ date: iso(a.createdAt), type: 'PREPAYMENT_APPLIED', reference: `${prepNo.get(a.sourceId) ?? 'Prepayment'} / ${a.invoice.invoiceNumber}`, debit: s4(dec(a.amount)), credit: '0.0000' })),
       ...payments.map((p) => ({ date: iso(p.run.paymentDate), type: 'PAYMENT', reference: `${p.run.runNo} / ${p.invoice.invoiceNumber}${p.bankReference ? ` / ${p.bankReference}` : ''}`, debit: s4(dec(p.amount)), credit: '0.0000' })),
     ]
       .filter((e) => (!from || e.date >= from) && (!to || e.date <= to))

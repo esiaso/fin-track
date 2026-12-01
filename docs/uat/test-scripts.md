@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-56 cases in 13 areas. Cases marked **control** check that something is refused.
+60 cases in 13 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -11,10 +11,10 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 | Sign in as | Role | Tests |
 |---|---|---|
 | Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05 |
-| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FX-03, FX-04 |
+| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FX-03, FX-04 |
 | Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FX-01, AC-01, AC-02, AC-03, X-04 |
 | Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03, X-04 |
-| Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, X-01 |
+| Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
 | Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, CB-04, FX-02 |
 | Irene Claims Officer | Claims Officer | AR-04 |
@@ -210,6 +210,78 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 **Expected**
 
 * The ageing total equals the 2000 balance (the reconciliation check shows no difference).
+
+### AP-06. Apply a contractor’s mobilisation advance to their first certificate
+
+**Tester:** Faith AP Officer (AP Officer)
+
+*Why:* An advance already paid must reduce what we pay on the invoice, never be paid twice.
+
+**Steps**
+
+1. Open Accounts payable → Prepayments and open ADV-000001 (Jenga Builders, 580,000, Paid).
+2. Under Apply to an invoice, choose JBL-IPC-01 and try 580,000.01, then 580,000.
+3. Open JBL-IPC-01, then Payment runs → New with invoices due by 31 Dec 2026.
+
+**Expected**
+
+* 580,000.01 is refused: only 580,000 is paid and unapplied.
+* After applying 580,000, ADV-000001 shows 0 available and JBL-IPC-01 shows 580,000 settled as “prepayment applied”; its posting is DR 2000 Trade Creditors / CR 1510 Supplier Advances.
+* The new payment run offers JBL-IPC-01 with 480,000 payable (1,160,000 less 580,000 applied, less 100,000 retention).
+
+### AP-07. Release retention only with a second person’s approval (control)
+
+**Tester:** Faith AP Officer (AP Officer), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Retention protects the hospital until the works are accepted; releasing it is a decision for someone other than the requester.
+
+**Steps**
+
+1. Open Accounts payable → Retention. JBL-IPC-01 holds 100,000.
+2. Ask for a release of 50,000 with the reason “Practical completion of phase 1”, then try to Approve it yourself.
+3. As the Chief Accountant, Approve it.
+
+**Expected**
+
+* Asking for more than 100,000 is refused.
+* The AP Officer cannot approve their own request.
+* After approval 50,000 is still held, and the amount payable on JBL-IPC-01 in a new payment run rises by 50,000.
+
+### AP-08. Returned goods stop the invoice being paid in full (control)
+
+**Tester:** Faith AP Officer (AP Officer), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* We must not pay for goods we sent back before the supplier credits us.
+
+**Steps**
+
+1. Open Accounts payable → Purchase returns. RTN-0412 (12 boxes of gloves, PO-1003) is Awaiting credit note.
+2. Open KMS-9015 and try to put it in a new payment run.
+3. As the Chief Accountant, close RTN-0412 without a credit note with the reason “Supplier replaced the boxes”.
+
+**Expected**
+
+* RTN-0412 expects an 11,832 credit (12 × 850 plus VAT) and holds KMS-9015.
+* KMS-9015 is On hold and is not offered for payment.
+* Once the return is closed, KMS-9015 is released and offered for payment again. When a supplier credit note arrives instead, the return becomes Credited and the hold lifts by itself.
+
+### AP-09. Raise a supplier deposit with maker-checker (control)
+
+**Tester:** Faith AP Officer (AP Officer), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* A deposit is money out before goods arrive, so it needs the same approval as an invoice.
+
+**Steps**
+
+1. Open Prepayments → Raise a prepayment: Jenga Builders, Nairobi, PO-3101, 100,000 + 16,000 VAT, purpose “Advance for theatre doors”. Submit.
+2. Try to Approve it yourself.
+3. As the Chief Accountant, Approve it, then open Payment runs → New.
+
+**Expected**
+
+* The AP Officer cannot approve their own prepayment.
+* After approval it posts DR 1510 Supplier Advances / CR 2000 Trade Creditors, 116,000.
+* It is offered in the new payment run with 3,000 withholding tax to deduct at payment.
 
 ## Receivables & claims
 
@@ -967,7 +1039,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Area | Checks | Signed off by |
 |---|---|---|
 | General ledger and close | GL-01 to GL-06 passed; Chart of accounts and mappings reviewed; Period-close procedure agreed | Chief Accountant |
-| Accounts payable | AP-01 to AP-05 passed; Match tolerances agreed (assumptions A-AP-*); Payment authority matrix agreed | Finance Controller |
+| Accounts payable | AP-01 to AP-09 passed; Match tolerances agreed (assumptions A-AP-*); Payment authority matrix agreed | Finance Controller |
 | Receivables and claims | AR-01 to AR-07 passed; Provision matrix and write-off limits agreed | Debt Manager / Claims Manager |
 | Payroll liabilities | PR-01 to PR-06 passed; Component-to-account mapping agreed with HR | Payroll Accountant / Chief Accountant |
 | Doctors' fees | DR-01 to DR-04 passed; Contract models and advance limits agreed with the medical advisory committee | Finance Controller |

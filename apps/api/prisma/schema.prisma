@@ -549,6 +549,7 @@ model PurchaseOrder {
   lines    PurchaseOrderLine[]
   receipts GoodsReceipt[]
   invoices ApInvoice[]
+  returns  GoodsReturn[]
 
   @@unique([companyId, sourceId])
   @@unique([companyId, poNumber])
@@ -572,6 +573,7 @@ model PurchaseOrderLine {
   po           PurchaseOrder      @relation(fields: [poId], references: [id])
   receiptLines GoodsReceiptLine[]
   invoiceLines ApInvoiceLine[]
+  returnLines  GoodsReturnLine[]
 
   @@unique([poId, lineRef])
   @@map("purchase_order_lines")
@@ -628,6 +630,8 @@ model ApTolerance {
 enum ApDocKind {
   INVOICE
   CREDIT_NOTE
+  /// Supplier deposit raised in FinTrack (Increment 17): payable like an invoice, then applied to invoices.
+  PREPAYMENT
 }
 
 enum MatchType {
@@ -680,15 +684,23 @@ model ApInvoice {
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   /// Rate to base currency at the invoice date (1 for base-currency invoices).
   fxRate            Decimal      @default(1) @map("fx_rate") @db.Decimal(20, 10)
+  /// Retention released for payment so far (approved releases). Payable now = open - (retention - released) - scheduled.
+  retentionReleased Decimal      @default(0) @map("retention_released") @db.Decimal(20, 4)
+  /// PREPAYMENT only: amount applied to invoices so far (never more than what has been paid).
+  prepaymentApplied Decimal      @default(0) @map("prepayment_applied") @db.Decimal(20, 4)
+  /// PREPAYMENT only: why the deposit is needed, and who raised it (maker).
+  purpose           String?
+  preparedBy        String?      @map("prepared_by") @db.Uuid
 
-  supplier    Supplier         @relation(fields: [supplierId], references: [id])
-  po          PurchaseOrder?   @relation(fields: [poId], references: [id])
-  creditFor   ApInvoice?       @relation("CreditNote", fields: [creditForId], references: [id])
-  creditNotes ApInvoice[]      @relation("CreditNote")
-  lines       ApInvoiceLine[]
-  exceptions  MatchException[]
-  allocations ApAllocation[]   @relation("AllocTarget")
-  runItems    PaymentRunItem[]
+  supplier          Supplier             @relation(fields: [supplierId], references: [id])
+  po                PurchaseOrder?       @relation(fields: [poId], references: [id])
+  creditFor         ApInvoice?           @relation("CreditNote", fields: [creditForId], references: [id])
+  creditNotes       ApInvoice[]          @relation("CreditNote")
+  lines             ApInvoiceLine[]
+  exceptions        MatchException[]
+  allocations       ApAllocation[]       @relation("AllocTarget")
+  runItems          PaymentRunItem[]
+  retentionReleases ApRetentionRelease[]
 
   @@unique([companyId, supplierId, normalizedNumber, kind])
   @@unique([companyId, sourceSystem, sourceEntityId])
@@ -824,6 +836,8 @@ model PaymentRunItem {
 enum AllocationSource {
   PAYMENT
   CREDIT_NOTE
+  /// A paid supplier prepayment applied to an invoice (sourceId = the PREPAYMENT document).
+  PREPAYMENT
 }
 
 /// Settlement of a payable: by a payment item or a credit note. Reversal sets reversedAt (never deleted).
@@ -842,6 +856,85 @@ model ApAllocation {
 
   @@index([invoiceId])
   @@map("ap_allocations")
+}
+
+enum RetentionReleaseStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+}
+
+/// Release of retention withheld on an invoice (A-AP-09): requested by AP, approved by a different person.
+model ApRetentionRelease {
+  id           String                 @id @default(uuid()) @db.Uuid
+  companyId    String                 @map("company_id") @db.Uuid
+  invoiceId    String                 @map("invoice_id") @db.Uuid
+  amount       Decimal                @db.Decimal(20, 4)
+  reason       String
+  status       RetentionReleaseStatus @default(REQUESTED)
+  requestedBy  String                 @map("requested_by") @db.Uuid
+  requestedAt  DateTime               @default(now()) @map("requested_at") @db.Timestamptz(6)
+  decidedBy    String?                @map("decided_by") @db.Uuid
+  decidedAt    DateTime?              @map("decided_at") @db.Timestamptz(6)
+  decisionNote String?                @map("decision_note")
+
+  invoice ApInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([companyId, status])
+  @@index([invoiceId])
+  @@map("ap_retention_releases")
+}
+
+enum GoodsReturnStatus {
+  /// Returned goods were not yet invoiced: only the received quantity changes.
+  NOT_INVOICED
+  /// Returned goods were invoiced: the affected invoices are held until the supplier's credit note posts.
+  AWAITING_CREDIT
+  CREDITED
+  /// Closed by an approver without a credit note (for example, the supplier replaced the goods).
+  CLOSED
+}
+
+/// SupplyTrack purchase return (goods sent back to the supplier).
+model GoodsReturn {
+  id             String            @id @default(uuid()) @db.Uuid
+  companyId      String            @map("company_id") @db.Uuid
+  poId           String            @map("po_id") @db.Uuid
+  returnNumber   String            @map("return_number")
+  sourceId       String            @map("source_id")
+  returnDate     DateTime          @map("return_date") @db.Date
+  reason         String?
+  status         GoodsReturnStatus
+  /// Value of the returned goods that had already been invoiced (incl. VAT): the credit the supplier owes.
+  creditExpected Decimal           @default(0) @map("credit_expected") @db.Decimal(20, 4)
+  /// Invoices placed on hold because of this return.
+  heldInvoiceIds String[]          @default([]) @map("held_invoice_ids") @db.Uuid
+  creditNoteId   String?           @map("credit_note_id") @db.Uuid
+  closedBy       String?           @map("closed_by") @db.Uuid
+  closedAt       DateTime?         @map("closed_at") @db.Timestamptz(6)
+  closeNote      String?           @map("close_note")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  po    PurchaseOrder     @relation(fields: [poId], references: [id])
+  lines GoodsReturnLine[]
+
+  @@unique([companyId, sourceId])
+  @@index([companyId, status])
+  @@map("goods_returns")
+}
+
+model GoodsReturnLine {
+  id          String  @id @default(uuid()) @db.Uuid
+  returnId    String  @map("return_id") @db.Uuid
+  poLineId    String  @map("po_line_id") @db.Uuid
+  qtyReturned Decimal @map("qty_returned") @db.Decimal(20, 4)
+  /// Part of the returned quantity that had already been invoiced.
+  qtyInvoiced Decimal @default(0) @map("qty_invoiced") @db.Decimal(20, 4)
+
+  goodsReturn GoodsReturn       @relation(fields: [returnId], references: [id])
+  poLine      PurchaseOrderLine @relation(fields: [poLineId], references: [id])
+
+  @@map("goods_return_lines")
 }
 
 // ═════════════════════════════ Increment 3: Receivables, claims & collections ═════════════════════════════

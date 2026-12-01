@@ -49,8 +49,14 @@ export class CommitmentsService {
     const goods = new Map(
       (
         await tx.$queryRaw<{ po_line_id: string; qty: string }[]>`
-        SELECT gl.po_line_id, SUM(gl.qty_accepted)::text AS qty FROM goods_receipt_lines gl JOIN goods_receipts g ON g.id = gl.receipt_id
-         WHERE g.po_id = ${poId}::uuid AND g.kind = 'GOODS' GROUP BY gl.po_line_id`
+        SELECT po_line_id, SUM(qty)::text AS qty FROM (
+          SELECT gl.po_line_id, gl.qty_accepted AS qty FROM goods_receipt_lines gl JOIN goods_receipts g ON g.id = gl.receipt_id
+           WHERE g.po_id = ${poId}::uuid AND g.kind = 'GOODS'
+          UNION ALL
+          -- Goods sent back to the supplier are no longer received (A-AP-13).
+          SELECT rl.po_line_id, -rl.qty_returned FROM goods_return_lines rl JOIN goods_returns r ON r.id = rl.return_id
+           WHERE r.po_id = ${poId}::uuid) x
+         GROUP BY po_line_id`
       ).map((r) => [r.po_line_id, d(r.qty)]),
     );
     const invoiced = new Map(

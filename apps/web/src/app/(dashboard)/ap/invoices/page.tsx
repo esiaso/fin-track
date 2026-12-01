@@ -40,7 +40,7 @@ export default function ApInvoicesPage() {
           <tbody>
             {q.data?.items.map((i) => (
               <TR key={i.id}>
-                <TD><Link className="font-medium text-primary" href={`/ap/invoices/${i.id}`}>{i.invoiceNumber}</Link>{i.kind === 'CREDIT_NOTE' && <span className="ml-2 text-xs text-dark-5">credit note</span>}</TD>
+                <TD><Link className="font-medium text-primary" href={`/ap/invoices/${i.id}`}>{i.invoiceNumber}</Link>{i.kind !== 'INVOICE' && <span className="ml-2 text-xs text-dark-5">{i.kind === 'CREDIT_NOTE' ? 'credit note' : 'prepayment'}</span>}</TD>
                 <TD>{i.supplier.name}</TD>
                 <TD>{formatDate(i.invoiceDate)}</TD>
                 <TD>{formatDate(i.dueDate)}</TD>

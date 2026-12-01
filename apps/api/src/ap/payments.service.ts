@@ -9,6 +9,7 @@ import { DomainError, NotFound } from '../common/errors';
 import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
 import { ApService } from './ap.service';
+import { payableNow } from './prepayments.service';
 import { assertApprovalLimit, dec, iso, lockInvoices, resolveAccounts, s4 } from './ap-common';
 
 export interface RunItemInput {
@@ -52,13 +53,13 @@ export class PaymentsService {
         if (amount.lte(0)) throw new DomainError('INVALID_AMOUNT', 'Payment amounts must be positive');
         const inv = await tx.apInvoice.findUnique({ where: { id: invoiceId }, include: { supplier: true } });
         if (!inv || inv.companyId !== input.companyId) throw NotFound('AP invoice', invoiceId);
-        if (inv.kind !== 'INVOICE') throw new DomainError('NOT_PAYABLE', `${inv.invoiceNumber} is a credit note`);
+        if (inv.kind === 'CREDIT_NOTE') throw new DomainError('NOT_PAYABLE', `${inv.invoiceNumber} is a credit note`);
         if (!['POSTED', 'PARTIALLY_SETTLED'].includes(inv.status)) throw new DomainError('NOT_PAYABLE', `${inv.invoiceNumber} is ${inv.status}`, 409);
         if (inv.controlState !== 'NONE') throw new DomainError('NOT_PAYABLE', `${inv.invoiceNumber} is ${inv.controlState}`, 409);
         if (inv.supplier.status !== 'ACTIVE') throw new DomainError('SUPPLIER_BLOCKED', `Supplier ${inv.supplier.code} is blocked`, 409);
         if (inv.currency !== currency) throw new DomainError('CURRENCY_MISMATCH', `${inv.invoiceNumber} is in ${inv.currency}`);
         const scheduled = await this.ap.scheduledAmount(tx, invoiceId);
-        const payable = dec(inv.total).minus(dec(inv.amountSettled)).minus(dec(inv.retentionAmount)).minus(scheduled);
+        const payable = payableNow(inv, scheduled);
         if (amount.gt(payable)) {
           throw new DomainError('OVER_ALLOCATION', `${inv.invoiceNumber}: ${amount.toFixed(2)} exceeds payable ${payable.toFixed(2)} (open, less retention and amounts already scheduled)`, 409, { payable: s4(payable) });
         }
@@ -186,6 +187,11 @@ export class PaymentsService {
   }
 
   private async unsettle(tx: Tx, item: PaymentRunItem & { run: { companyId: string } }, actorId: string, reason: string) {
+    // A returned prepayment payment must not leave more applied to invoices than was actually paid (A-AP-12).
+    const doc = await tx.apInvoice.findUniqueOrThrow({ where: { id: item.invoiceId } });
+    if (doc.kind === 'PREPAYMENT' && dec(doc.amountSettled).minus(dec(item.amount)).lt(dec(doc.prepaymentApplied))) {
+      throw new DomainError('PREPAYMENT_APPLIED', `${doc.invoiceNumber} has already been applied to invoices; undo those applications before recording the returned payment`, 409);
+    }
     const j = await tx.journal.findUniqueOrThrow({ where: { id: item.journalId! }, include: { lines: true } });
     await this.journals.reverseInTx(tx, j, actorId, `Payment returned: ${reason}`);
     await tx.apAllocation.update({ where: { id: item.allocationId! }, data: { reversedAt: new Date() } });
