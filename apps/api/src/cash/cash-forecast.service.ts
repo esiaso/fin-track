@@ -59,8 +59,8 @@ export class CashForecastService {
          WHERE i.company_id = ${companyId}::uuid AND i.currency = ${ccy} AND i.status IN ('POSTED', 'PARTIALLY_SETTLED')
            AND (i.amount - i.amount_settled - i.amount_credited - i.amount_written_off - i.amount_transferred) > 0`,
       this.prisma.apInvoice.findMany({
-        where: { companyId, currency: ccy, kind: 'INVOICE', status: { in: ['POSTED', 'PARTIALLY_SETTLED'] } },
-        select: { id: true, invoiceNumber: true, dueDate: true, total: true, withholdingAmount: true, retentionAmount: true, amountSettled: true, controlState: true },
+        where: { companyId, currency: ccy, kind: { in: ['INVOICE', 'PREPAYMENT'] }, status: { in: ['POSTED', 'PARTIALLY_SETTLED'] } },
+        select: { id: true, invoiceNumber: true, dueDate: true, total: true, withholdingAmount: true, retentionAmount: true, retentionReleased: true, amountSettled: true, controlState: true },
       }),
       this.prisma.$queryRaw<{ pay_date: Date; batch_ref: string; open: Prisma.Decimal }[]>`
         SELECT b.pay_date, b.batch_ref, SUM(l.net_pay - l.paid_amount) AS open
@@ -104,7 +104,7 @@ export class CashForecastService {
       flows.push({ date: addDays(due, st.delayDays), amount: s4(exp), direction: 'IN', category: 'AR_PAYERS', ref: it.ref });
     }
     for (const inv of ap) {
-      const open = dec(inv.total).minus(dec(inv.withholdingAmount)).minus(dec(inv.retentionAmount)).minus(dec(inv.amountSettled));
+      const open = dec(inv.total).minus(dec(inv.withholdingAmount)).minus(dec(inv.retentionAmount).minus(dec(inv.retentionReleased))).minus(dec(inv.amountSettled));
       if (open.lte(0)) continue;
       if (inv.controlState !== 'NONE') { atRisk.onHoldPayables = atRisk.onHoldPayables.plus(open); continue; }
       flows.push({ date: iso(inv.dueDate), amount: s4(open), direction: 'OUT', category: 'AP_SUPPLIERS', ref: inv.invoiceNumber });

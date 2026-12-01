@@ -7260,6 +7260,494 @@
         ]
       }
     },
+    "/api/v1/ap/prepayments": {
+      "get": {
+        "operationId": "ApController_prepaymentList",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "accounts-payable"
+        ]
+      },
+      "post": {
+        "operationId": "ApController_createPrepayment",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePrepaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Raise a supplier prepayment (deposit); a different person approves it",
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
+    "/api/v1/ap/prepayments/{id}": {
+      "get": {
+        "operationId": "ApController_prepayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
+    "/api/v1/ap/prepayments/{id}/approve": {
+      "post": {
+        "operationId": "ApController_approvePrepayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve and post a prepayment (DR Supplier advances / CR AP control); it can then be paid in a payment run",
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
+    "/api/v1/ap/prepayments/{id}/reject": {
+      "post": {
+        "operationId": "ApController_rejectPrepayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
+    "/api/v1/ap/prepayments/{id}/apply": {
+      "post": {
+        "operationId": "ApController_applyPrepayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyPrepaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Apply a paid prepayment to an invoice of the same supplier and currency",
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
+    "/api/v1/ap/prepayment-applications/{id}/undo": {
+      "post": {
+        "operationId": "ApController_undoApplication",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
+    "/api/v1/ap/invoices/{id}/available-prepayments": {
+      "get": {
+        "operationId": "ApController_availablePrepayments",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
+    "/api/v1/ap/retention": {
+      "get": {
+        "operationId": "ApController_retentionHeld",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
+    "/api/v1/ap/retention-releases": {
+      "get": {
+        "operationId": "ApController_retentionReleases",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
+    "/api/v1/ap/invoices/{id}/retention-releases": {
+      "post": {
+        "operationId": "ApController_requestRelease",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetentionReleaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ask to release retention held on an invoice; a different person decides",
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
+    "/api/v1/ap/retention-releases/{id}/decide": {
+      "post": {
+        "operationId": "ApController_decideRelease",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
+    "/api/v1/ap/returns": {
+      "get": {
+        "operationId": "ApController_returnList",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
+    "/api/v1/ap/returns/{id}/close": {
+      "post": {
+        "operationId": "ApController_closeReturn",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Close a return without a supplier credit note (reason required); lifts its payment holds",
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
     "/api/v1/ar/summary": {
       "get": {
         "operationId": "ArController_summary",
@@ -11606,6 +12094,94 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "CreatePrepaymentDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplierId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "poNumber": {
+            "type": "string",
+            "description": "PO the deposit is for (same supplier and currency)"
+          },
+          "currency": {
+            "type": "string",
+            "example": "KES"
+          },
+          "subtotal": {
+            "type": "string",
+            "example": "500000.00",
+            "description": "Amount before VAT"
+          },
+          "taxAmount": {
+            "type": "string",
+            "example": "80000.00"
+          },
+          "purpose": {
+            "type": "string",
+            "example": "30% deposit on PO-26-0311 per contract clause 4"
+          },
+          "requestDate": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "dueDate": {
+            "type": "string",
+            "example": "2026-12-05"
+          }
+        },
+        "required": [
+          "companyId",
+          "facilityId",
+          "supplierId",
+          "currency",
+          "subtotal",
+          "purpose"
+        ]
+      },
+      "ApplyPrepaymentDto": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string",
+            "example": "150000.00"
+          }
+        },
+        "required": [
+          "invoiceId",
+          "amount"
+        ]
+      },
+      "RetentionReleaseDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "example": "25000.00"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Defects liability period ended 30 Nov 2026"
+          }
+        },
+        "required": [
+          "amount",
+          "reason"
         ]
       },
       "PayerDto": {

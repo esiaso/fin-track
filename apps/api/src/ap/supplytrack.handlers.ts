@@ -10,6 +10,7 @@ import { ApService } from './ap.service';
 import { addDays, dec, s4 } from './ap-common';
 import { normalizeInvoiceNumber } from './matching';
 import { CommitmentsService } from '../budgets/commitments.service';
+import { PurchaseReturnHandler } from './returns.service';
 
 function parse<T extends z.ZodTypeAny>(schema: T, ev: InboxEvent): z.infer<T> {
   const r = schema.safeParse(ev.payload);
@@ -254,4 +255,4 @@ export class SupplierInvoiceHandler implements EventHandler {
   }
 }
 
-export const SUPPLYTRACK_HANDLERS = [SupplierApprovedHandler, PurchaseOrderApprovedHandler, GoodsReceivedHandler, SupplierInvoiceHandler];
+export const SUPPLYTRACK_HANDLERS = [SupplierApprovedHandler, PurchaseOrderApprovedHandler, GoodsReceivedHandler, SupplierInvoiceHandler, PurchaseReturnHandler];

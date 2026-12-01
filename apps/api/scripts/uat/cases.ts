@@ -111,6 +111,30 @@ export const CASES: UatCase[] = [
     steps: ['Open Supplier ageing as at 30 Nov 2026.', 'Compare the total with account 2000 Trade Creditors in the Trial balance.'],
     expected: ['The ageing total equals the 2000 balance (the reconciliation check shows no difference).'],
   },
+  {
+    id: 'AP-06', area: 'Accounts payable', tester: 'apOfficer', title: 'Apply a contractor’s mobilisation advance to their first certificate',
+    why: 'An advance already paid must reduce what we pay on the invoice, never be paid twice.',
+    steps: ['Open Accounts payable → Prepayments and open ADV-000001 (Jenga Builders, 580,000, Paid).', 'Under Apply to an invoice, choose JBL-IPC-01 and try 580,000.01, then 580,000.', 'Open JBL-IPC-01, then Payment runs → New with invoices due by 31 Dec 2026.'],
+    expected: ['580,000.01 is refused: only 580,000 is paid and unapplied.', 'After applying 580,000, ADV-000001 shows 0 available and JBL-IPC-01 shows 580,000 settled as “prepayment applied”; its posting is DR 2000 Trade Creditors / CR 1510 Supplier Advances.', 'The new payment run offers JBL-IPC-01 with 480,000 payable (1,160,000 less 580,000 applied, less 100,000 retention).'],
+  },
+  {
+    id: 'AP-07', area: 'Accounts payable', tester: 'apOfficer', with: 'checker', control: true, title: 'Release retention only with a second person’s approval',
+    why: 'Retention protects the hospital until the works are accepted; releasing it is a decision for someone other than the requester.',
+    steps: ['Open Accounts payable → Retention. JBL-IPC-01 holds 100,000.', 'Ask for a release of 50,000 with the reason “Practical completion of phase 1”, then try to Approve it yourself.', 'As the Chief Accountant, Approve it.'],
+    expected: ['Asking for more than 100,000 is refused.', 'The AP Officer cannot approve their own request.', 'After approval 50,000 is still held, and the amount payable on JBL-IPC-01 in a new payment run rises by 50,000.'],
+  },
+  {
+    id: 'AP-08', area: 'Accounts payable', tester: 'apOfficer', with: 'checker', control: true, title: 'Returned goods stop the invoice being paid in full',
+    why: 'We must not pay for goods we sent back before the supplier credits us.',
+    steps: ['Open Accounts payable → Purchase returns. RTN-0412 (12 boxes of gloves, PO-1003) is Awaiting credit note.', 'Open KMS-9015 and try to put it in a new payment run.', 'As the Chief Accountant, close RTN-0412 without a credit note with the reason “Supplier replaced the boxes”.'],
+    expected: ['RTN-0412 expects an 11,832 credit (12 × 850 plus VAT) and holds KMS-9015.', 'KMS-9015 is On hold and is not offered for payment.', 'Once the return is closed, KMS-9015 is released and offered for payment again. When a supplier credit note arrives instead, the return becomes Credited and the hold lifts by itself.'],
+  },
+  {
+    id: 'AP-09', area: 'Accounts payable', tester: 'apOfficer', with: 'checker', control: true, title: 'Raise a supplier deposit with maker-checker',
+    why: 'A deposit is money out before goods arrive, so it needs the same approval as an invoice.',
+    steps: ['Open Prepayments → Raise a prepayment: Jenga Builders, Nairobi, PO-3101, 100,000 + 16,000 VAT, purpose “Advance for theatre doors”. Submit.', 'Try to Approve it yourself.', 'As the Chief Accountant, Approve it, then open Payment runs → New.'],
+    expected: ['The AP Officer cannot approve their own prepayment.', 'After approval it posts DR 1510 Supplier Advances / CR 2000 Trade Creditors, 116,000.', 'It is offered in the new payment run with 3,000 withholding tax to deduct at payment.'],
+  },
   // ── Receivables & claims ──
   {
     id: 'AR-01', area: 'Receivables & claims', tester: 'arOfficer', title: 'Payer and patient shares are tracked separately, revenue once',
@@ -396,7 +420,7 @@ export const CASES: UatCase[] = [
 
 export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'General ledger and close', checks: ['GL-01 to GL-06 passed', 'Chart of accounts and mappings reviewed', 'Period-close procedure agreed'], signer: 'Chief Accountant' },
-  { area: 'Accounts payable', checks: ['AP-01 to AP-05 passed', 'Match tolerances agreed (assumptions A-AP-*)', 'Payment authority matrix agreed'], signer: 'Finance Controller' },
+  { area: 'Accounts payable', checks: ['AP-01 to AP-09 passed', 'Match tolerances agreed (assumptions A-AP-*)', 'Payment authority matrix agreed'], signer: 'Finance Controller' },
   { area: 'Receivables and claims', checks: ['AR-01 to AR-07 passed', 'Provision matrix and write-off limits agreed'], signer: 'Debt Manager / Claims Manager' },
   { area: 'Payroll liabilities', checks: ['PR-01 to PR-06 passed', 'Component-to-account mapping agreed with HR'], signer: 'Payroll Accountant / Chief Accountant' },
   { area: "Doctors' fees", checks: ['DR-01 to DR-04 passed', 'Contract models and advance limits agreed with the medical advisory committee'], signer: 'Finance Controller' },

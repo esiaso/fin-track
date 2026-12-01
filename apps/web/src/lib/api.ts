@@ -50,8 +50,8 @@ export interface MatchExceptionRow {
   invoice?: { id: string; invoiceNumber: string; total: string; currency: string; supplier: SupplierRef };
 }
 export interface ApInvoiceRow {
-  id: string; invoiceNumber: string; kind: 'INVOICE' | 'CREDIT_NOTE'; invoiceDate: string; dueDate: string; currency: string;
-  subtotal: string; taxAmount: string; total: string; withholdingAmount: string; retentionAmount: string; amountSettled: string; amountOpen: string;
+  id: string; invoiceNumber: string; kind: 'INVOICE' | 'CREDIT_NOTE' | 'PREPAYMENT'; invoiceDate: string; dueDate: string; currency: string;
+  subtotal: string; taxAmount: string; total: string; withholdingAmount: string; retentionAmount: string; retentionReleased: string; amountSettled: string; amountOpen: string;
   status: string; controlState: string; matchType: string; matchStatus: string; journalId: string | null; supplier: SupplierRef; supplierId: string;
 }
 export interface ApInvoiceDetail extends ApInvoiceRow {
@@ -61,10 +61,28 @@ export interface ApInvoiceDetail extends ApInvoiceRow {
   po: { poNumber: string } | null;
   sourceEntityId: string; sourceVersion: number;
 }
-export interface DueInvoice { id: string; invoiceNumber: string; supplier: SupplierRef; dueDate: string; currency: string; total: string; amountSettled: string; payable: string; scheduled: string }
+export interface DueInvoice { id: string; kind?: string; retention?: string; invoiceNumber: string; supplier: SupplierRef; dueDate: string; currency: string; total: string; amountSettled: string; payable: string; scheduled: string }
 export interface PaymentRunRow {
   id: string; runNo: string; paymentDate: string; currency: string; method: string; status: string; createdBy: string; approvedBy: string | null;
   items: { id?: string; amount: string; status: string; withholding?: string; netPaid?: string; bankReference?: string | null; failureReason?: string | null; invoice?: { invoiceNumber: string; supplier: SupplierRef } }[];
+}
+export interface PrepaymentRow {
+  id: string; invoiceNumber: string; invoiceDate: string; dueDate: string; currency: string; subtotal: string; taxAmount: string; total: string; withholdingAmount: string;
+  amountSettled: string; prepaymentApplied: string; unpaid: string; available: string; status: string; purpose: string | null; preparedBy: string | null; approvedBy: string | null;
+  journalId: string | null; supplierId: string; supplier: SupplierRef; po: { poNumber: string } | null;
+  applications?: { id: string; amount: string; createdAt: string; reversedAt: string | null; journalId: string | null; invoice: { id: string; invoiceNumber: string } }[];
+}
+export interface RetentionHeldRow { id: string; invoiceNumber: string; currency: string; supplier: SupplierRef; invoiceDate: string; retention: string; released: string; requested: string; held: string }
+export interface RetentionReleaseRow {
+  id: string; invoiceId: string; amount: string; reason: string; status: 'REQUESTED' | 'APPROVED' | 'REJECTED'; requestedAt: string; decidedAt: string | null; decisionNote: string | null;
+  invoice: { id: string; invoiceNumber: string; currency: string; supplier: SupplierRef };
+}
+export interface GoodsReturnRow {
+  id: string; returnNumber: string; returnDate: string; reason: string | null; status: 'NOT_INVOICED' | 'AWAITING_CREDIT' | 'CREDITED' | 'CLOSED'; creditExpected: string; closeNote: string | null;
+  po: { poNumber: string; currency: string; supplier: SupplierRef };
+  lines: { id: string; qtyReturned: string; qtyInvoiced: string; poLine: { lineRef: string; description: string; unitPrice: string } }[];
+  heldInvoices: { id: string; invoiceNumber: string; controlState: string }[];
+  creditNote: { id: string; invoiceNumber: string; total: string } | null;
 }
 export interface AgeingRow { supplier: { id: string; code: string; name: string }; currency: string; current: string; d1_30: string; d31_60: string; d61_90: string; d90_plus: string; total: string }
 

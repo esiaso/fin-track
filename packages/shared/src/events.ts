@@ -129,6 +129,17 @@ export const GoodsReceivedPayload = z.object({
 });
 export type GoodsReceivedPayload = z.infer<typeof GoodsReceivedPayload>;
 
+/** supplytrack.return.dispatched: goods sent back to the supplier against a PO (a purchase return). */
+export const PurchaseReturnPayload = z.object({
+  company_code: z.string().min(1),
+  return_number: z.string().min(1),
+  po_number: z.string().min(1),
+  return_date: z.string().date(),
+  reason: z.string().max(500).optional(),
+  lines: z.array(z.object({ po_line_ref: z.string().min(1), qty_returned: qty })).min(1),
+});
+export type PurchaseReturnPayload = z.infer<typeof PurchaseReturnPayload>;
+
 export const SupplierInvoicePayload = z.object({
   company_code: z.string().min(1),
   supplier_id: z.string().min(1),

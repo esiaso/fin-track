@@ -7,6 +7,13 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 17: Supplier prepayments, retention release and purchase returns.**
+
+* *Prepayments*: AP raises a supplier deposit or mobilisation advance, optionally against a PO; a second person approves it (DR Supplier Advances / CR Trade Creditors) and it is paid through a normal payment run with withholding. Once paid it is applied to the supplier's invoices, so the advance is never paid twice; an approver can undo a wrong application.
+* *Retention*: retention held on an invoice is released through a request and a different approver; the released amount becomes payable.
+* *Purchase returns* from SupplyTrack lower the received quantity. If the goods were already invoiced, the invoice is held from payment until the supplier's credit note posts, or an approver closes the return.
+* New screens: *Prepayments*, *Retention* and *Purchase returns*; supplier statements show applied advances. UAT cases AP-06 to AP-09.
+
 **Increment 16: Foreign-currency budget commitments.**
 
 * US-dollar and other foreign requisitions and purchase orders now use up budget in shillings at the approved rate for their date, fixed when booked, so budget versus actual, funds checks and over-budget flags include them.

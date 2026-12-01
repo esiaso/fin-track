@@ -34,3 +34,31 @@ export class ItemResultDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 500) reason?: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString({ strict: true }) valueDate?: string;
 }
+
+export class CreatePrepaymentDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() companyId!: string;
+  @ApiProperty({ format: 'uuid' }) @IsUUID() facilityId!: string;
+  @ApiProperty({ format: 'uuid' }) @IsUUID() supplierId!: string;
+  @ApiPropertyOptional({ description: 'PO the deposit is for (same supplier and currency)' }) @IsOptional() @IsString() @Length(1, 60) poNumber?: string;
+  @ApiProperty({ example: 'KES' }) @Length(3, 3) currency!: string;
+  @ApiProperty({ example: '500000.00', description: 'Amount before VAT' }) @Matches(AMOUNT) subtotal!: string;
+  @ApiPropertyOptional({ example: '80000.00' }) @IsOptional() @Matches(AMOUNT) taxAmount?: string;
+  @ApiProperty({ example: '30% deposit on PO-26-0311 per contract clause 4' }) @IsString() @Length(3, 500) purpose!: string;
+  @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @IsDateString({ strict: true }) requestDate?: string;
+  @ApiPropertyOptional({ example: '2026-12-05' }) @IsOptional() @IsDateString({ strict: true }) dueDate?: string;
+}
+
+export class ApplyPrepaymentDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() invoiceId!: string;
+  @ApiProperty({ example: '150000.00' }) @Matches(AMOUNT) amount!: string;
+}
+
+export class RetentionReleaseDto {
+  @ApiProperty({ example: '25000.00' }) @Matches(AMOUNT) amount!: string;
+  @ApiProperty({ example: 'Defects liability period ended 30 Nov 2026' }) @IsString() @Length(3, 500) reason!: string;
+}
+
+export class DecisionDto {
+  @ApiProperty({ enum: ['APPROVED', 'REJECTED'] }) @IsIn(['APPROVED', 'REJECTED']) decision!: 'APPROVED' | 'REJECTED';
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(3, 500) note?: string;
+}

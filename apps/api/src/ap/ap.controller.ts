@@ -5,7 +5,9 @@ import { CurrentUser, RequirePermissions } from '../auth/decorators';
 import { AuthUser } from '../auth/auth.types';
 import { ApService } from './ap.service';
 import { PaymentsService } from './payments.service';
-import { ControlDto, CreateRunDto, ItemResultDto, NoteDto } from './dto/ap.dto';
+import { ApplyPrepaymentDto, ControlDto, CreatePrepaymentDto, CreateRunDto, DecisionDto, ItemResultDto, NoteDto, RetentionReleaseDto } from './dto/ap.dto';
+import { PrepaymentsService } from './prepayments.service';
+import { ReturnsService } from './returns.service';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -16,6 +18,8 @@ export class ApController {
   constructor(
     private readonly ap: ApService,
     private readonly payments: PaymentsService,
+    private readonly prepayments: PrepaymentsService,
+    private readonly returns: ReturnsService,
   ) {}
 
   @Get('suppliers')
@@ -142,5 +146,114 @@ export class ApController {
   @ApiOperation({ summary: 'Record bank / M-PESA result for a payment item (idempotent)' })
   result(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ItemResultDto) {
     return this.payments.recordResult(u, id, dto);
+  }
+
+  // ───────────── prepayments (Increment 17) ─────────────
+
+  @Get('prepayments')
+  @RequirePermissions(Permission.AP_READ)
+  @ApiQuery({ name: 'companyId' })
+  @ApiQuery({ name: 'supplierId', required: false })
+  @ApiQuery({ name: 'status', required: false })
+  prepaymentList(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('supplierId') supplierId?: string, @Query('status') status?: string) {
+    return this.prepayments.list(u, companyId, { supplierId, status });
+  }
+
+  @Get('prepayments/:id')
+  @RequirePermissions(Permission.AP_READ)
+  prepayment(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.prepayments.get(u, id);
+  }
+
+  @Post('prepayments')
+  @RequirePermissions(Permission.AP_MANAGE)
+  @ApiOperation({ summary: 'Raise a supplier prepayment (deposit); a different person approves it' })
+  createPrepayment(@CurrentUser() u: AuthUser, @Body() dto: CreatePrepaymentDto) {
+    return this.prepayments.create(u, dto);
+  }
+
+  @Post('prepayments/:id/approve')
+  @HttpCode(200)
+  @RequirePermissions(Permission.AP_APPROVE)
+  @ApiOperation({ summary: 'Approve and post a prepayment (DR Supplier advances / CR AP control); it can then be paid in a payment run' })
+  approvePrepayment(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.prepayments.approve(u, id);
+  }
+
+  @Post('prepayments/:id/reject')
+  @HttpCode(200)
+  @RequirePermissions(Permission.AP_APPROVE)
+  rejectPrepayment(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) {
+    return this.prepayments.reject(u, id, dto.note);
+  }
+
+  @Post('prepayments/:id/apply')
+  @HttpCode(200)
+  @RequirePermissions(Permission.AP_MANAGE)
+  @ApiOperation({ summary: 'Apply a paid prepayment to an invoice of the same supplier and currency' })
+  applyPrepayment(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ApplyPrepaymentDto) {
+    return this.prepayments.apply(u, id, dto);
+  }
+
+  @Post('prepayment-applications/:id/undo')
+  @HttpCode(200)
+  @RequirePermissions(Permission.AP_APPROVE)
+  undoApplication(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) {
+    return this.prepayments.unapply(u, id, dto.note);
+  }
+
+  @Get('invoices/:id/available-prepayments')
+  @RequirePermissions(Permission.AP_READ)
+  availablePrepayments(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.prepayments.availableFor(u, id);
+  }
+
+  // ───────────── retention release ─────────────
+
+  @Get('retention')
+  @RequirePermissions(Permission.AP_READ)
+  @ApiQuery({ name: 'companyId' })
+  retentionHeld(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string) {
+    return this.prepayments.retentionHeld(u, companyId);
+  }
+
+  @Get('retention-releases')
+  @RequirePermissions(Permission.AP_READ)
+  @ApiQuery({ name: 'companyId' })
+  @ApiQuery({ name: 'status', required: false })
+  retentionReleases(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('status') status?: string) {
+    return this.prepayments.retentionReleases(u, companyId, status);
+  }
+
+  @Post('invoices/:id/retention-releases')
+  @RequirePermissions(Permission.AP_MANAGE)
+  @ApiOperation({ summary: 'Ask to release retention held on an invoice; a different person decides' })
+  requestRelease(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RetentionReleaseDto) {
+    return this.prepayments.requestRetentionRelease(u, id, dto);
+  }
+
+  @Post('retention-releases/:id/decide')
+  @HttpCode(200)
+  @RequirePermissions(Permission.AP_APPROVE)
+  decideRelease(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: DecisionDto) {
+    return this.prepayments.decideRetentionRelease(u, id, dto.decision, dto.note);
+  }
+
+  // ───────────── purchase returns ─────────────
+
+  @Get('returns')
+  @RequirePermissions(Permission.AP_READ)
+  @ApiQuery({ name: 'companyId' })
+  @ApiQuery({ name: 'status', required: false })
+  returnList(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('status') status?: string) {
+    return this.returns.list(u, companyId, status);
+  }
+
+  @Post('returns/:id/close')
+  @HttpCode(200)
+  @RequirePermissions(Permission.AP_APPROVE)
+  @ApiOperation({ summary: 'Close a return without a supplier credit note (reason required); lifts its payment holds' })
+  closeReturn(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) {
+    return this.returns.close(u, id, dto.note);
   }
 }
