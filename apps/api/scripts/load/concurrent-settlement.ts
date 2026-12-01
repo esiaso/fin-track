@@ -6,6 +6,8 @@
  * It fires many identical settlement requests at once and checks that money is never applied twice:
  *   1. AP: N people schedule the same supplier invoice in full, at the same moment. Exactly one run may get it.
  *   2. AR: N allocations of the same unapplied cash to the same open item. Exactly one may succeed.
+ *   2b. Fixed assets: N capitalisations of what is left on one supplier invoice line, and N depreciation runs for
+ *       one period. Exactly one of each may succeed, and the line is never capitalised beyond its amount.
  *   3. Read load: the busiest screens' API calls from several users in parallel, with latency percentiles.
  * Changes data: run it on a throwaway UAT build, never on the one the finance team is testing.
  * Exits non-zero if an invariant breaks or p95 latency exceeds LOAD_P95_MS (default 1500 ms).
@@ -73,8 +75,33 @@ async function arRace() {
   failures.push('AR: no remittance with unapplied cash and an open item to race on');
 }
 
+async function assetRace() {
+  const cand = ((await call('maker', 'GET', `/assets/candidates?companyId=${C}`)).json as Json[])?.find((c) => c.accountCode === '1600');
+  const cats = (await call('maker', 'GET', `/assets/categories?companyId=${C}`)).json as Json[];
+  const cat = cats?.find((c) => c.code === 'MEDICAL_EQUIPMENT');
+  if (!cand || !cat) return void failures.push('Assets: no supplier invoice line on 1600 to race on');
+  const rs = await Promise.all(Array.from({ length: N }, (_, i) => call('maker', 'POST', '/assets', { companyId: C, categoryId: cat.id, source: 'AP_INVOICE', apInvoiceId: cand.apInvoiceId, apInvoiceLineNo: cand.lineNo, description: `Load test ${i}`, cost: cand.remaining, inServiceDate: '2026-11-01' })));
+  const ok = rs.filter((r) => r.status === 201);
+  const after = ((await call('maker', 'GET', `/assets/candidates?companyId=${C}`)).json as Json[]).find((c) => c.apInvoiceId === cand.apInvoiceId && c.lineNo === cand.lineNo);
+  console.log(`FA  ${N} concurrent capitalisations of ${cand.invoiceNumber} line ${cand.lineNo} (${cand.remaining}): ${JSON.stringify(tally(rs))}; left afterwards ${after?.remaining ?? '0'}; p95 ${pct(rs.map((r) => r.ms), 95).toFixed(0)} ms`);
+  if (ok.length !== 1) failures.push(`Assets: ${ok.length} capitalisations of the same line (expected exactly 1)`);
+  if (rs.some((r) => r.status >= 500)) failures.push('Assets: server errors under contention');
+  for (const r of ok) await call('maker', 'POST', `/assets/${r.json.id}/reject`, { reason: 'Load test, cancelled' });
+
+  const periods = (await call('maker', 'GET', `/periods?companyId=${C}`)).json as Json[];
+  const dec = periods?.find((p) => p.code === '2026-12');
+  const runs = (await call('maker', 'GET', `/assets/depreciation?companyId=${C}`)).json as Json[];
+  if (!dec || runs?.some((r) => r.periodId === dec.id && ['DRAFT', 'POSTED'].includes(r.status))) return;
+  const ds = await Promise.all(Array.from({ length: N }, () => call('maker', 'POST', '/assets/depreciation', { companyId: C, periodId: dec.id })));
+  const dok = ds.filter((r) => r.status === 201);
+  console.log(`FA  ${N} concurrent depreciation runs for 2026-12: ${JSON.stringify(tally(ds))}`);
+  if (dok.length !== 1) failures.push(`Assets: ${dok.length} depreciation runs for one period (expected exactly 1)`);
+  if (ds.some((r) => r.status >= 500)) failures.push('Assets: server errors preparing depreciation under contention');
+  for (const r of dok) await call('maker', 'POST', `/assets/depreciation/${r.json.id}/reject`, { reason: 'Load test, cancelled' });
+}
+
 async function readLoad() {
-  const paths = [`/ar/invoices?companyId=${C}`, `/ap/invoices?companyId=${C}`, `/journals?companyId=${C}`, `/payroll/batches?companyId=${C}`, `/cash/position?companyId=${C}`, `/doctors?companyId=${C}`, `/kpis/scorecards?companyId=${C}`];
+  const paths = [`/ar/invoices?companyId=${C}`, `/ap/invoices?companyId=${C}`, `/journals?companyId=${C}`, `/payroll/batches?companyId=${C}`, `/cash/position?companyId=${C}`, `/doctors?companyId=${C}`, `/kpis/scorecards?companyId=${C}`, `/assets?companyId=${C}`];
   const who = ['controller', 'auditor', 'checker']; // roles that can read every screen below
   const total = Number(process.env.LOAD_READS ?? 280);
   const lat: number[] = [];
@@ -99,6 +126,7 @@ async function readLoad() {
   console.log(`Load test against ${API}, company ${C}, ${N} concurrent requests per race\n`);
   await apRace();
   await arRace();
+  await assetRace();
   await readLoad();
   if (failures.length) {
     console.error(`\nFAILED:\n${failures.map((f) => `  - ${f}`).join('\n')}`);

@@ -490,3 +490,38 @@ export interface StatementRow extends StatementFigures { accountId: string; code
 export interface StatementSection { type: string; title: string; rows: StatementRow[]; total: StatementFigures }
 export interface IncomeStatement { companyName: string; currency: string; facility: { id: string; name: string } | null; periodCode: string | null; from: string; to: string; compareFrom: string; compareTo: string; sections: StatementSection[]; surplus: StatementFigures }
 export interface BalanceSheet { companyName: string; currency: string; asOf: string; compareAsOf: string; sections: StatementSection[]; totalAssets: StatementFigures; totalLiabilitiesAndEquity: StatementFigures; balanced: boolean; difference: string }
+
+// ── fixed assets ──
+export type AssetStatus = 'DRAFT' | 'ACTIVE' | 'FULLY_DEPRECIATED' | 'DISPOSED' | 'REJECTED' | 'CANCELLED';
+export interface AssetCategoryRow {
+  id: string; code: string; name: string; method: 'STRAIGHT_LINE' | 'REDUCING_BALANCE'; usefulLifeMonths: number; annualRate: string | null; active: boolean; assets: number;
+  costAccountId: string; accumAccountId: string; expenseAccountId: string;
+  costAccount: { code: string; name: string } | null; accumAccount: { code: string; name: string } | null; expenseAccount: { code: string; name: string } | null;
+}
+export interface AssetRow {
+  id: string; assetNo: string; description: string; tagNo: string | null; serialNo: string | null; source: 'AP_INVOICE' | 'RECLASS' | 'OPENING'; status: AssetStatus;
+  categoryId: string; facilityId: string; category: { code: string; name: string } | null; facility: { code: string; name: string } | null;
+  inServiceDate: string; postingDate: string; cost: string; residualValue: string; method: string; usefulLifeMonths: number; annualRate: string | null;
+  openingAccumulated: string; accumulatedDepreciation: string; netBookValue: string; depreciatedTo: string | null; disposedOn: string | null;
+  createdBy: string; decidedBy: string | null; rejectReason: string | null; journalId: string | null; apInvoiceId: string | null; apInvoiceLineNo: number | null; note: string | null;
+}
+export interface AssetDisposalRow { id: string; assetId: string; disposalNo: string; disposalDate: string; proceeds: string; bankMappingKey: string | null; reason: string; status: 'DRAFT' | 'POSTED' | 'REJECTED' | 'CANCELLED'; gainLoss: string | null; costAtDisposal: string | null; accumulatedAtDisposal: string | null; journalId: string | null; journalNo?: string | null; createdBy: string; rejectReason: string | null; asset?: { assetNo: string; description: string } | null }
+export interface AssetDetail extends AssetRow {
+  sourceAccount: { code: string; name: string } | null;
+  invoice: { id: string; invoiceNumber: string; invoiceDate: string } | null;
+  journalNo: string | null;
+  depreciation: { id: string; runId: string; runNo: string; fromDate: string; toDate: string; amount: string; facility: string | null }[];
+  disposals: AssetDisposalRow[];
+  transfers: { id: string; transferDate: string; reason: string; cost: string; accumulated: string; journalId: string; journalNo: string | null; from: { code: string } | null; to: { code: string } | null }[];
+  schedule: { month: string; from: string; to: string; amount: string; accumulatedAfter: string }[];
+}
+export interface AssetCandidate { apInvoiceId: string; invoiceNumber: string; invoiceDate: string; supplierName: string; facilityId: string; lineNo: number; description: string; accountId: string; accountCode: string; accountName: string; amount: string; capitalised: string; remaining: string }
+export interface DepreciationDueLine { assetId: string; assetNo: string; description: string; facilityId: string; facility: string; category: string; fromDate: string; toDate: string; months: number; accumulatedBefore: string; amount: string }
+export interface DepreciationPreview { period: { id: string; code: string; status: string }; asOf: string; lines: DepreciationDueLine[]; totalBase: string }
+export interface DepreciationRunRow { id: string; runNo: string; periodId: string; periodCode: string | null; asOfDate: string; status: 'DRAFT' | 'POSTED' | 'REJECTED' | 'CANCELLED'; totalBase: string; assets: number; createdBy: string; rejectReason: string | null; journalId: string | null }
+export interface DepreciationRunDetail extends DepreciationRunRow {
+  journal: { id: string; journalNo: string | null; journalDate: string } | null;
+  lines: { id: string; assetId: string; assetNo: string; description: string; category: string; facility: string; fromDate: string; toDate: string; amount: string }[];
+}
+export interface AssetRegister { asOf: string; rows: { id: string; assetNo: string; description: string; tagNo: string | null; categoryCode: string; category: string; facility: string; inServiceDate: string; cost: string; accumulated: string; netBookValue: string; status: string }[]; totals: { cost: string; accumulated: string; netBookValue: string } }
+export interface AssetReconRow { accountId: string; code: string; name: string; kind: 'COST' | 'ACCUMULATED'; glBalance: string; registerBalance: string; difference: string }

@@ -378,7 +378,7 @@ export const CASES: UatCase[] = [
     why: 'A month is closed only when the ledgers agree and every open item has been dealt with or knowingly accepted.',
     steps: ['Open Month-end close → Close checklist and choose 2026-11.', 'Open each item that needs attention.', 'Choose Soft close 2026-11 (it is disabled), then open Periods and choose Soft close on 2026-11.'],
     expected: [
-      'Needing attention: the unposted journal “Reclass prepaid insurance”; AFD-1177 waiting with a match exception; the resent KMS 8902 invoice that was dead-lettered; bank and cash accounts not reconciled to 30 Nov; USD balances not revalued at 30 Nov; three PO lines (290,500) received and not invoiced. Cases already run (AP-01, CB-03, FX-04) may have cleared some of these.',
+      'Needing attention: the unposted journal “Reclass prepaid insurance”; AFD-1177 waiting with a match exception; the resent KMS 8902 invoice that was dead-lettered; bank and cash accounts not reconciled to 30 Nov; USD balances not revalued at 30 Nov; three PO lines (290,500) received and not invoiced; depreciation not posted (FA-000001 CT scanner, 100,000 for October and November); the asset register short of the ledger on 1600 by 1,242,624 (the ultrasound probes not yet capitalised). Cases already run (AP-01, CB-03, FX-04, FA-01 to FA-03) may have cleared some of these.',
       'Receivables, payables, payroll and doctors’ fund reconciliations pass: each control account agrees with its sub-ledger.',
       'Periods → Soft close is refused with a message naming the items that need attention.',
     ],
@@ -419,6 +419,74 @@ export const CASES: UatCase[] = [
       'The income statement shows November next to October with the change; Nairobi and Kisumu add up to all facilities. November expenses include the ACR-000001 accrual.',
       'The balance sheet shows Balanced. At 30 Nov, 2310 Goods and Services Received Not Invoiced holds the accrual; at 1 Dec it is gone (reversed). Revenue less expenses shows as Accumulated surplus not yet closed to retained earnings.',
       'The files and the pack show the same figures as the screens.',
+    ],
+  },
+  // ── Fixed assets ──
+  {
+    id: 'FA-01', area: 'Fixed assets', tester: 'maker', with: 'checker', control: true, title: 'Capitalise equipment from a supplier invoice, with maker-checker',
+    why: 'Every asset in the ledger is on the register, once, at what was paid, and a second person agrees before it counts.',
+    steps: [
+      'Open Fixed assets → Asset register. Under Capitalise an asset choose Supplier invoice line and pick SHL-90311 line 1 (Ultrasound probe, 1600, 1,242,624 left).',
+      'Category Medical equipment, description “Ultrasound probe 1”, cost 621,312, in service from 25 Oct 2026. Capitalise for approval, then try Approve yourself.',
+      'Capitalise the second probe from the same line with cost 621,312.01, then with no cost (it defaults to what is left), in service from 25 Oct 2026.',
+      'As the AP Officer, try to capitalise anything. As the Chief Accountant, approve both probes, then open Register vs ledger at 30 Nov 2026.',
+    ],
+    expected: [
+      'The line is offered because the USD invoice posted 1,242,624 (9,600 at 129.44) to 1600 Medical Equipment.',
+      'The Accountant cannot approve their own asset. 621,312.01 is refused: only 621,312 is left on the line.',
+      'The AP Officer can see the register but cannot capitalise. After approval both probes are In use and no journal is posted: the cost is already on 1600 from the invoice date (20 Oct).',
+      '1600 now agrees with the register (6,042,624 = CT scanner 4,800,000 + two probes).',
+    ],
+  },
+  {
+    id: 'FA-02', area: 'Fixed assets', tester: 'maker', with: 'checker', control: true, title: 'Move finished works from work in progress into buildings',
+    why: 'Capital works build up in work in progress and become a building only when certified complete; the cost cannot be moved twice.',
+    steps: [
+      'Under Capitalise an asset choose Work in progress, facility NBO, from account 1650 Capital Work in Progress, category Buildings and improvements, description “Maternity theatre renovation phase 1”, cost 1,000,000.01, in service from 30 Nov 2026.',
+      'Change the cost to 1,000,000 and capitalise. As the Chief Accountant approve it, then open the asset and its journal.',
+      'Try to capitalise JBL-IPC-01 line 1 into Buildings as well, and approve it.',
+    ],
+    expected: [
+      '1,000,000.01 is refused: 1650 holds 1,000,000 for Nairobi.',
+      'The capitalisation journal is dated 30 Nov 2026: DR 1700 Buildings and Improvements 1,000,000 / CR 1650 Capital Work in Progress 1,000,000. 1650 is now nil for Nairobi.',
+      'The second capitalisation is refused at approval: 1650 no longer holds the cost. Reject it with a reason.',
+    ],
+  },
+  {
+    id: 'FA-03', area: 'Fixed assets', tester: 'maker', with: 'checker', control: true, title: 'Run November depreciation, with maker-checker',
+    why: 'Depreciation is charged every month on every asset in use, pro rata in the first month, and nobody posts their own run.',
+    steps: [
+      'Open Fixed assets → Depreciation, period 2026-11, and check the lines. Choose Prepare depreciation, then try Approve & post yourself.',
+      'As the Chief Accountant, Approve & post DEP-000001 and open the journal. Open FA-000001 and look at the rest of its useful life.',
+    ],
+    expected: [
+      'FA-000001 CT scanner 100,000 (1 Oct to 30 Nov, 2 months, catching up from the old system at 50,000 a month); each ultrasound probe 12,693.47 (2,338.27 for 25 to 31 Oct, 7/31 of a month, plus 10,355.20 for November); maternity theatre 138.89 (1 day of 240 months). Total 125,525.83.',
+      'The Accountant cannot approve. The journal is dated 30 Nov: DR 6600 Depreciation / CR 1610 and 1710 accumulated depreciation, by facility and category.',
+      'The CT scanner schedule continues at 50,000 a month to December 2031. The checklist item Depreciation posted passes for November.',
+    ],
+  },
+  {
+    id: 'FA-04', area: 'Fixed assets', tester: 'checker', with: 'maker', control: true, title: 'Transfer an asset to Kisumu and sell another',
+    why: 'Assets follow the facility that uses them, and a sale shows its gain or loss after depreciation to the month before.',
+    steps: [
+      'Open Ultrasound probe 2 and transfer it to KSM on 1 Dec 2026 with a reason. Open the transfer journal.',
+      'As the Accountant, open Ultrasound probe 1 and ask to dispose of it on 15 Dec 2026 for 500,000 received into the bank (default). Try to approve it yourself.',
+      'As the Chief Accountant, Approve & post the disposal and open its journal.',
+    ],
+    expected: [
+      'The transfer journal moves 621,312 of cost (1600) and 12,693.47 of depreciation (1610) from NBO to KSM, dated 1 Dec.',
+      'The Accountant cannot approve their own disposal. Nothing is charged for December on the sold probe.',
+      'The disposal journal dated 15 Dec: DR 1610 12,693.47, DR 1000 Bank 500,000, CR 1600 621,312 and DR 4970 Gain or Loss on Disposal of Assets 108,618.53 (a loss). The probe shows Disposed.',
+    ],
+  },
+  {
+    id: 'FA-05', area: 'Fixed assets', tester: 'controller', title: 'Register vs ledger, the close checklist and the register report',
+    why: 'The register and the ledger tell the same story at every month end, and the auditors get it as a file.',
+    steps: ['Open Fixed assets → Register vs ledger at 30 Nov 2026, then at 31 Dec 2026. Export PDF and Excel.', 'Open Month-end close → Close checklist for 2026-11 and 2026-12.', 'As the Accountant, post a journal of 1,500 straight to 1600 dated 20 Dec 2026 and re-check.'],
+    expected: [
+      'At 30 Nov every account agrees: 1600 6,042,624, 1610 1,775,386.94, 1700 1,000,000, 1710 138.89 (after FA-01 to FA-03). At 31 Dec the sold probe is gone from the register and the ledger alike.',
+      'November: Depreciation posted and Asset register vs ledger pass. December: Depreciation needs attention until a December run is posted.',
+      'After the stray journal, Asset register vs ledger needs attention with 1600 differing by 1,500. Reverse the journal to clear it.',
     ],
   },
   // ── Users and access ──
@@ -477,6 +545,7 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Cash and bank', checks: ['CB-01 to CB-05 passed', 'Bank statement formats confirmed with each bank'], signer: 'Treasury Officer' },
   { area: 'Foreign exchange', checks: ['FX-01 to FX-05 passed', 'Source of daily rates and the maximum rate age agreed (A-FX-*)', 'Revaluation scope agreed with the auditors'], signer: 'Chief Accountant / Treasury Officer' },
   { area: 'Month-end close', checks: ['CL-01 to CL-04 passed', 'Close checklist items and who may sign them off agreed (A-CLOSE-01 to A-CLOSE-03)', 'Received-not-invoiced accrual basis agreed with the auditors (A-CLOSE-04)'], signer: 'Finance Controller' },
+  { area: 'Fixed assets', checks: ['FA-01 to FA-05 passed', 'Asset categories, useful lives and the capitalisation threshold agreed (A-FA-01, A-FA-02)', 'Depreciation, disposal and transfer rules agreed with the auditors (A-FA-03 to A-FA-06)'], signer: 'Chief Accountant / Finance Controller' },
   { area: 'Performance and reports', checks: ['KP-01, KP-02, RP-01, RP-02 passed', 'KPI targets and weights signed off (A-KPI-*)'], signer: 'Finance Controller' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
   { area: 'Users and access', checks: ['AC-01 to AC-03 passed', 'Role conflicts list and who approves access agreed (A-ACC-*)', 'Joiner, mover and leaver procedure agreed with HR (docs/runbook.md)'], signer: 'Finance Controller' },

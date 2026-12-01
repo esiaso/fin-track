@@ -571,3 +571,25 @@ erDiagram
   purchase_order_lines ||--o{ accrual_lines : "accrued from"
   journals ||--o| accrual_runs : "posts / reverses"
 ```
+
+## Fixed assets (Increment 19)
+
+`asset_categories` name the three accounts of a category (`cost_account_id`, `accum_account_id`, `expense_account_id`, all different) with the default `method`, `useful_life_months` and, for reducing balance, `annual_rate`. `fixed_assets` (number `FA-nnnnnn`, DRAFT → ACTIVE → FULLY_DEPRECIATED | DISPOSED, or REJECTED | CANCELLED) hold the cost in base currency, residual value, life and method (copied from the category), where the cost came from (`source` AP_INVOICE with `ap_invoice_id` and `ap_invoice_line_no`, RECLASS or OPENING, and `source_account_id`), the in-service and capitalisation (`posting_date`) dates, opening and running accumulated depreciation and `depreciated_to`. The capitalisation journal (source entity `fixed_asset`) is `journal_id`, null when the cost was already on the cost account.
+
+`depreciation_runs` (number `DEP-nnnnnn`, DRAFT → POSTED | REJECTED | CANCELLED, at most one DRAFT or POSTED per period) post at the period end (source entity `depreciation_run`); `depreciation_lines` keep, per asset, the dates covered, the amount, the accumulated depreciation before, and the facility and accounts used. `asset_disposals` (number `DSP-nnnnnn`, one DRAFT or POSTED per asset) record date, proceeds and bank mapping, and on posting the cost, accumulated depreciation and gain or loss. `asset_transfers` record each move between facilities with its journal. Makers and checkers must differ (database checks).
+
+```mermaid
+erDiagram
+  asset_categories ||--o{ fixed_assets : classifies
+  accounts ||--o{ asset_categories : "cost / accumulated / charge"
+  ap_invoices ||--o{ fixed_assets : "capitalised from"
+  fixed_assets ||--o{ depreciation_lines : "depreciated by"
+  depreciation_runs ||--|{ depreciation_lines : has
+  fiscal_periods ||--o{ depreciation_runs : "for"
+  fixed_assets ||--o{ asset_disposals : "disposed by"
+  fixed_assets ||--o{ asset_transfers : "moved by"
+  journals ||--o| fixed_assets : "capitalises"
+  journals ||--o| depreciation_runs : posts
+  journals ||--o| asset_disposals : posts
+  journals ||--|| asset_transfers : posts
+```

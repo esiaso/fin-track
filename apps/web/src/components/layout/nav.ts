@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, BookOpenText, FileWarning, Wallet, Clock3, FilePlus2, Scale, CalendarClock, Inbox, ShieldCheck, Settings,
   Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, FileSpreadsheet, ArrowLeftRight, BadgeCheck, Repeat, Undo2, Building, TrendingUp, SlidersHorizontal, Gavel, Briefcase, FileBarChart, Filter, AlarmClock, Lock, Eye, UserSearch, Coins, RefreshCcw, type LucideIcon,
-  UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList,
+  UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList, HardDrive, TrendingDown, Scale3d, Tags,
 } from 'lucide-react';
 
 export interface NavItem { title: string; href: string; icon: LucideIcon; soon?: boolean }
@@ -30,6 +30,15 @@ export const NAV: NavGroup[] = [
       { title: 'Received not invoiced', href: '/close/accruals', icon: PackageCheck },
       { title: 'Income statement', href: '/reports/income-statement', icon: FileText },
       { title: 'Balance sheet', href: '/reports/balance-sheet', icon: LayoutList },
+    ],
+  },
+  {
+    label: 'Fixed assets',
+    items: [
+      { title: 'Asset register', href: '/assets', icon: HardDrive },
+      { title: 'Depreciation', href: '/assets/depreciation', icon: TrendingDown },
+      { title: 'Register vs ledger', href: '/assets/reconciliation', icon: Scale3d },
+      { title: 'Asset categories', href: '/assets/categories', icon: Tags },
     ],
   },
   {

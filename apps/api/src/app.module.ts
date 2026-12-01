@@ -16,6 +16,7 @@ import { CashModule } from './cash/cash.module';
 import { KpisModule } from './kpis/kpis.module';
 import { PrivacyModule } from './privacy/privacy.module';
 import { AccessModule } from './access/access.module';
+import { AssetsModule } from './assets/assets.module';
 import { DomainExceptionFilter } from './common/domain-exception.filter';
 
 @Module({})
@@ -46,6 +47,7 @@ export class AppModule {
         KpisModule,
         PrivacyModule,
         AccessModule,
+        AssetsModule,
         HealthModule,
       ],
       providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],

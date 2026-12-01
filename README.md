@@ -7,6 +7,14 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 19: Fixed assets and depreciation.**
+
+* *Asset register* by category (medical equipment, buildings, …), each with its own cost, accumulated depreciation and depreciation accounts, useful life and method (straight line, or reducing balance).
+* *Capitalisation* from posted supplier invoice lines on asset accounts (never more than the line), from capital work in progress (never more than the account holds), or as opening balances from a previous system; one person capitalises, another approves and the capitalisation journal posts.
+* *Monthly depreciation runs*: pro rata by days in the first month, catch-up of missed months, stops at the residual value; maker-checker with a stale check, posted at the period end by facility and category.
+* *Transfers* between facilities move cost and depreciation in the ledger; *disposals* (sale or scrapping) are maker-checker and post the gain or loss, with nothing charged in the disposal month.
+* *Register vs ledger* at any date, the register as a PDF/Excel report and pack section, and two new close checklist items: depreciation posted and register agrees with the ledger. UAT cases FA-01 to FA-05.
+
 **Increment 18: Month-end close.**
 
 * *Close checklist* per period: unposted journals, supplier invoices waiting, failed integration events, the four control accounts against their sub-ledgers, bank reconciliations, FX revaluation and the received-not-invoiced accrual, all measured live. A period can only be soft-closed or locked when every item passes or the Finance Controller has signed it off with a reason; a sign-off lapses if the figures change.

@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-64 cases in 14 areas. Cases marked **control** check that something is refused.
+69 cases in 15 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -10,9 +10,9 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 | Sign in as | Role | Tests |
 |---|---|---|
-| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03 |
-| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FX-03, FX-04, CL-02 |
-| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FX-01, CL-01, CL-03, CL-04, AC-01, AC-02, AC-03, X-04 |
+| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03, FA-01, FA-02, FA-03, FA-04 |
+| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FX-01, CL-01, CL-03, CL-04, FA-05, AC-01, AC-02, AC-03, X-04 |
 | Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03, X-04 |
 | Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
@@ -922,7 +922,7 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 **Expected**
 
-* Needing attention: the unposted journal “Reclass prepaid insurance”; AFD-1177 waiting with a match exception; the resent KMS 8902 invoice that was dead-lettered; bank and cash accounts not reconciled to 30 Nov; USD balances not revalued at 30 Nov; three PO lines (290,500) received and not invoiced. Cases already run (AP-01, CB-03, FX-04) may have cleared some of these.
+* Needing attention: the unposted journal “Reclass prepaid insurance”; AFD-1177 waiting with a match exception; the resent KMS 8902 invoice that was dead-lettered; bank and cash accounts not reconciled to 30 Nov; USD balances not revalued at 30 Nov; three PO lines (290,500) received and not invoiced; depreciation not posted (FA-000001 CT scanner, 100,000 for October and November); the asset register short of the ledger on 1600 by 1,242,624 (the ultrasound probes not yet capitalised). Cases already run (AP-01, CB-03, FX-04, FA-01 to FA-03) may have cleared some of these.
 * Receivables, payables, payroll and doctors’ fund reconciliations pass: each control account agrees with its sub-ledger.
 * Periods → Soft close is refused with a message naming the items that need attention.
 
@@ -979,6 +979,99 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 * The income statement shows November next to October with the change; Nairobi and Kisumu add up to all facilities. November expenses include the ACR-000001 accrual.
 * The balance sheet shows Balanced. At 30 Nov, 2310 Goods and Services Received Not Invoiced holds the accrual; at 1 Dec it is gone (reversed). Revenue less expenses shows as Accumulated surplus not yet closed to retained earnings.
 * The files and the pack show the same figures as the screens.
+
+## Fixed assets
+
+### FA-01. Capitalise equipment from a supplier invoice, with maker-checker (control)
+
+**Tester:** Amina Accountant (Accountant), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Every asset in the ledger is on the register, once, at what was paid, and a second person agrees before it counts.
+
+**Steps**
+
+1. Open Fixed assets → Asset register. Under Capitalise an asset choose Supplier invoice line and pick SHL-90311 line 1 (Ultrasound probe, 1600, 1,242,624 left).
+2. Category Medical equipment, description “Ultrasound probe 1”, cost 621,312, in service from 25 Oct 2026. Capitalise for approval, then try Approve yourself.
+3. Capitalise the second probe from the same line with cost 621,312.01, then with no cost (it defaults to what is left), in service from 25 Oct 2026.
+4. As the AP Officer, try to capitalise anything. As the Chief Accountant, approve both probes, then open Register vs ledger at 30 Nov 2026.
+
+**Expected**
+
+* The line is offered because the USD invoice posted 1,242,624 (9,600 at 129.44) to 1600 Medical Equipment.
+* The Accountant cannot approve their own asset. 621,312.01 is refused: only 621,312 is left on the line.
+* The AP Officer can see the register but cannot capitalise. After approval both probes are In use and no journal is posted: the cost is already on 1600 from the invoice date (20 Oct).
+* 1600 now agrees with the register (6,042,624 = CT scanner 4,800,000 + two probes).
+
+### FA-02. Move finished works from work in progress into buildings (control)
+
+**Tester:** Amina Accountant (Accountant), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Capital works build up in work in progress and become a building only when certified complete; the cost cannot be moved twice.
+
+**Steps**
+
+1. Under Capitalise an asset choose Work in progress, facility NBO, from account 1650 Capital Work in Progress, category Buildings and improvements, description “Maternity theatre renovation phase 1”, cost 1,000,000.01, in service from 30 Nov 2026.
+2. Change the cost to 1,000,000 and capitalise. As the Chief Accountant approve it, then open the asset and its journal.
+3. Try to capitalise JBL-IPC-01 line 1 into Buildings as well, and approve it.
+
+**Expected**
+
+* 1,000,000.01 is refused: 1650 holds 1,000,000 for Nairobi.
+* The capitalisation journal is dated 30 Nov 2026: DR 1700 Buildings and Improvements 1,000,000 / CR 1650 Capital Work in Progress 1,000,000. 1650 is now nil for Nairobi.
+* The second capitalisation is refused at approval: 1650 no longer holds the cost. Reject it with a reason.
+
+### FA-03. Run November depreciation, with maker-checker (control)
+
+**Tester:** Amina Accountant (Accountant), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Depreciation is charged every month on every asset in use, pro rata in the first month, and nobody posts their own run.
+
+**Steps**
+
+1. Open Fixed assets → Depreciation, period 2026-11, and check the lines. Choose Prepare depreciation, then try Approve & post yourself.
+2. As the Chief Accountant, Approve & post DEP-000001 and open the journal. Open FA-000001 and look at the rest of its useful life.
+
+**Expected**
+
+* FA-000001 CT scanner 100,000 (1 Oct to 30 Nov, 2 months, catching up from the old system at 50,000 a month); each ultrasound probe 12,693.47 (2,338.27 for 25 to 31 Oct, 7/31 of a month, plus 10,355.20 for November); maternity theatre 138.89 (1 day of 240 months). Total 125,525.83.
+* The Accountant cannot approve. The journal is dated 30 Nov: DR 6600 Depreciation / CR 1610 and 1710 accumulated depreciation, by facility and category.
+* The CT scanner schedule continues at 50,000 a month to December 2031. The checklist item Depreciation posted passes for November.
+
+### FA-04. Transfer an asset to Kisumu and sell another (control)
+
+**Tester:** Brian Chief Accountant (Chief Accountant), with Amina Accountant (Accountant)
+
+*Why:* Assets follow the facility that uses them, and a sale shows its gain or loss after depreciation to the month before.
+
+**Steps**
+
+1. Open Ultrasound probe 2 and transfer it to KSM on 1 Dec 2026 with a reason. Open the transfer journal.
+2. As the Accountant, open Ultrasound probe 1 and ask to dispose of it on 15 Dec 2026 for 500,000 received into the bank (default). Try to approve it yourself.
+3. As the Chief Accountant, Approve & post the disposal and open its journal.
+
+**Expected**
+
+* The transfer journal moves 621,312 of cost (1600) and 12,693.47 of depreciation (1610) from NBO to KSM, dated 1 Dec.
+* The Accountant cannot approve their own disposal. Nothing is charged for December on the sold probe.
+* The disposal journal dated 15 Dec: DR 1610 12,693.47, DR 1000 Bank 500,000, CR 1600 621,312 and DR 4970 Gain or Loss on Disposal of Assets 108,618.53 (a loss). The probe shows Disposed.
+
+### FA-05. Register vs ledger, the close checklist and the register report
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* The register and the ledger tell the same story at every month end, and the auditors get it as a file.
+
+**Steps**
+
+1. Open Fixed assets → Register vs ledger at 30 Nov 2026, then at 31 Dec 2026. Export PDF and Excel.
+2. Open Month-end close → Close checklist for 2026-11 and 2026-12.
+3. As the Accountant, post a journal of 1,500 straight to 1600 dated 20 Dec 2026 and re-check.
+
+**Expected**
+
+* At 30 Nov every account agrees: 1600 6,042,624, 1610 1,775,386.94, 1700 1,000,000, 1710 138.89 (after FA-01 to FA-03). At 31 Dec the sold probe is gone from the register and the ledger alike.
+* November: Depreciation posted and Asset register vs ledger pass. December: Depreciation needs attention until a December run is posted.
+* After the stray journal, Asset register vs ledger needs attention with 1600 differing by 1,500. Reverse the journal to clear it.
 
 ## Users and access
 
@@ -1121,6 +1214,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Cash and bank | CB-01 to CB-05 passed; Bank statement formats confirmed with each bank | Treasury Officer |
 | Foreign exchange | FX-01 to FX-05 passed; Source of daily rates and the maximum rate age agreed (A-FX-*); Revaluation scope agreed with the auditors | Chief Accountant / Treasury Officer |
 | Month-end close | CL-01 to CL-04 passed; Close checklist items and who may sign them off agreed (A-CLOSE-01 to A-CLOSE-03); Received-not-invoiced accrual basis agreed with the auditors (A-CLOSE-04) | Finance Controller |
+| Fixed assets | FA-01 to FA-05 passed; Asset categories, useful lives and the capitalisation threshold agreed (A-FA-01, A-FA-02); Depreciation, disposal and transfer rules agreed with the auditors (A-FA-03 to A-FA-06) | Chief Accountant / Finance Controller |
 | Performance and reports | KP-01, KP-02, RP-01, RP-02 passed; KPI targets and weights signed off (A-KPI-*) | Finance Controller |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
 | Users and access | AC-01 to AC-03 passed; Role conflicts list and who approves access agreed (A-ACC-*); Joiner, mover and leaver procedure agreed with HR (docs/runbook.md) | Finance Controller |
