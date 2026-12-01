@@ -1,0 +1,192 @@
+# FinTrack in production on one Linux server (docs/deployment.md, "Single server").
+# Run from /srv/fintrack/app/deploy/compose with the settings in ./.env (see .env.example):
+#   docker compose up -d                      # start or upgrade; migrations run first
+#   docker compose --profile ops run --rm backup        # nightly logical dump (cron)
+#   docker compose exec -T -u postgres postgres bash /fintrack/scripts/basebackup.sh   # weekly base backup (cron)
+name: fintrack
+
+x-app: &app
+  image: ${FINTRACK_REGISTRY:-ghcr.io/esiaso}/fintrack-api:${FINTRACK_VERSION:?set FINTRACK_VERSION in .env}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging: &logging
+    driver: json-file
+    options: { max-size: 20m, max-file: "10" }
+  networks: [backend]
+  depends_on:
+    grants: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+  environment: &appenv
+    NODE_ENV: production
+    DATABASE_URL: postgresql://fintrack_app:${APP_DB_PASSWORD:?}@postgres:5432/fintrack?schema=public
+    REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
+    CORS_ORIGINS: https://${FINTRACK_HOST:?}
+    TRUST_PROXY: "1"
+    JWT_SECRET: ${JWT_SECRET:?}
+    PII_ENCRYPTION_KEY: ${PII_ENCRYPTION_KEY:?}
+    INTEGRATION_SECRET_CLINITRACK: ${INTEGRATION_SECRET_CLINITRACK:?}
+    INTEGRATION_SECRET_SUPPLYTRACK: ${INTEGRATION_SECRET_SUPPLYTRACK:?}
+    INTEGRATION_SECRET_PEOPLETRACK: ${INTEGRATION_SECRET_PEOPLETRACK:?}
+    OIDC_ISSUER: ${OIDC_ISSUER:-}
+    OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-fintrack-web}
+    OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+    SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-28800}
+    FX_RATE_MAX_AGE_DAYS: ${FX_RATE_MAX_AGE_DAYS:-7}
+    API_DOCS_ENABLED: "false"
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    shm_size: 256m
+    networks: [backend]
+    logging: *logging
+    environment:
+      POSTGRES_DB: fintrack
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+    # Every completed write-ahead log segment (at least every 5 minutes) is copied to /wal: with the weekly base
+    # backup this allows recovery to any point in time. /wal must be copied off the server (docs).
+    entrypoint: ["sh", "-c", "install -d -o postgres -g postgres -m 700 /wal /backups/base /backups/dumps && exec docker-entrypoint.sh \"$$@\"", "--"]
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=test ! -f /wal/%f && cp %p /wal/%f
+      - -c
+      - archive_timeout=300
+      - -c
+      - max_connections=200
+      - -c
+      - log_min_duration_statement=2000
+    volumes:
+      - ${DATA_DIR:-/srv/fintrack}/postgres:/var/lib/postgresql/data
+      - ${DATA_DIR:-/srv/fintrack}/wal:/wal
+      - ${BACKUP_DIR:-/srv/fintrack/backups}:/backups
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+      - ../postgres/roles.sql:/fintrack/roles.sql:ro
+      - ../scripts:/fintrack/scripts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fintrack"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks: [backend]
+    logging: *logging
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?}"]
+    volumes:
+      - ${DATA_DIR:-/srv/fintrack}/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+
+  # Release step: forward-only migrations as fintrack_migrator. If this fails, nothing new starts.
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://fintrack_migrator:${MIGRATOR_DB_PASSWORD:?}@postgres:5432/fintrack?schema=public
+      HOME: /tmp
+
+  # Re-applies deploy/postgres/roles.sql after migrating, so new tables get the app role's grants.
+  grants:
+    image: postgres:16-alpine
+    restart: "no"
+    networks: [backend]
+    logging: *logging
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      ROLES_OVER_NETWORK: "1"
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+    volumes:
+      - ../postgres/roles.sql:/fintrack/roles.sql:ro
+      - ./postgres-init/10-roles.sh:/fintrack/10-roles.sh:ro
+    command: ["sh", "/fintrack/10-roles.sh"]
+
+  api:
+    <<: *app
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      start_period: 30s
+
+  worker:
+    <<: *app
+    command: ["node", "dist/worker.js"]
+    stop_grace_period: 60s
+
+  web:
+    image: ${FINTRACK_REGISTRY:-ghcr.io/esiaso}/fintrack-web:${FINTRACK_VERSION:?}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp, "/app/apps/web/.next/cache:uid=1000,gid=1000"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [backend]
+    logging: *logging
+    depends_on:
+      api: { condition: service_healthy }
+
+  # HTTPS for https://FINTRACK_HOST (/api to the API, everything else to the web app), and the integration endpoint
+  # on a private port for CliniTrack, SupplyTrack and PeopleTrack.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    networks: [backend]
+    logging: *logging
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "${INTEGRATION_BIND:-127.0.0.1}:8443:8443"
+    environment:
+      FINTRACK_HOST: ${FINTRACK_HOST:?}
+      TLS_ISSUER: ${TLS_ISSUER:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${DATA_DIR:-/srv/fintrack}/caddy/data:/data
+      - ${DATA_DIR:-/srv/fintrack}/caddy/config:/config
+      - ${DATA_DIR:-/srv/fintrack}/tls:/tls:ro
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_started }
+
+  # ── operations (profile "ops", run from cron) ──
+  backup:
+    profiles: [ops]
+    image: postgres:16-alpine
+    restart: "no"
+    networks: [backend]
+    user: "70:70"
+    environment:
+      DATABASE_URL: postgresql://fintrack_migrator:${MIGRATOR_DB_PASSWORD:?}@postgres:5432/fintrack
+      BACKUP_DIR: /backups/dumps
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-35}
+    volumes:
+      - ../scripts/backup.sh:/scripts/backup.sh:ro
+      - ${BACKUP_DIR:-/srv/fintrack/backups}:/backups
+    command: ["/bin/bash", "/scripts/backup.sh"]
+
+networks:
+  backend: {}

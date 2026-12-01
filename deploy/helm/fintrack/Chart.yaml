@@ -1,7 +1,0 @@
-apiVersion: v2
-name: fintrack
-description: FinTrack hospital finance system (API, worker, web app, release-time migrations and backups)
-type: application
-version: 0.1.0
-appVersion: "0.15.0"
-kubeVersion: ">=1.30.0-0"

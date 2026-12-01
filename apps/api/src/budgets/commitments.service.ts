@@ -7,7 +7,8 @@ import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
 import { DomainError, NotFound } from '../common/errors';
 import { SYSTEM_ACTOR_ID } from '../common/system-actor';
-import { approvedBudgetFor, dec, lockBudgets, resolveExpenseKey, s4, voteHeadFigures } from './budgets-common';
+import { dec, lockBudgets, resolveExpenseKey, s4 } from './budgets-common';
+import { commitmentRate, convertWaitingCommitments, flagCommitmentExceptions } from './commitment-rates';
 
 interface Target {
   amount: Decimal;
@@ -18,6 +19,11 @@ interface Target {
 }
 
 const POSTED_AP = Prisma.sql`('POSTED', 'PARTIALLY_SETTLED', 'SETTLED')`;
+/** Open balance in the document currency, and in the base currency at the booking rate (null while no rate). */
+function withBase<T extends Commitment>(c: T) {
+  const open = dec(c.amount).minus(dec(c.relieved)).minus(dec(c.released));
+  return { ...c, open: s4(open), baseOpen: c.fxRate === null ? null : s4(open.times(dec(c.fxRate))) };
+}
 const today = () => new Date(new Date().toISOString().slice(0, 10));
 
 /**
@@ -89,6 +95,7 @@ export class CommitmentsService {
             description: l.description,
             currency: po.currency,
             commitDate: po.orderDate,
+            ...(await commitmentRate(tx, po.companyId, po.currency, po.orderDate)),
             amount: 0,
           },
         });
@@ -133,6 +140,7 @@ export class CommitmentsService {
             description: l.description,
             currency: p.currency,
             commitDate: new Date(p.request_date),
+            ...(await commitmentRate(tx, companyId, p.currency, new Date(p.request_date))),
             amount: 0,
           },
         });
@@ -193,30 +201,9 @@ export class CommitmentsService {
     return entries.some((e) => e.kind === 'COMMIT' || (e.kind === 'AMEND' && e.amount.gt(0)));
   }
 
-  /**
-   * Flag commitments that increased the encumbrance: unmapped vote head, foreign currency (not in base-currency
-   * budgets), no approved budget for the date, or the vote head now over its current appropriation.
-   */
+  /** See flagCommitmentExceptions (commitment-rates.ts). */
   async flagExceptions(tx: Tx, companyId: string, ids: string[]) {
-    if (!ids.length) return;
-    const company = await tx.company.findUniqueOrThrow({ where: { id: companyId } });
-    const rows = await tx.commitment.findMany({ where: { id: { in: ids } } });
-    for (const c of rows) {
-      let ex: string | null = null;
-      const budget = await approvedBudgetFor(tx, companyId, c.commitDate);
-      if (c.status !== 'OPEN') ex = null; // nothing left encumbered: nothing to flag
-      else if (!c.voteHeadId) ex = 'UNMAPPED';
-      else if (c.currency !== company.baseCurrency) ex = 'FOREIGN_CURRENCY';
-      else if (!budget) ex = 'NO_BUDGET';
-      else {
-        const [f] = await voteHeadFigures(tx, budget, [c.voteHeadId]);
-        if (f && positionFigures(f).available.lt(0)) ex = 'OVER_BUDGET';
-      }
-      if (ex !== c.exception) {
-        await tx.commitment.update({ where: { id: c.id }, data: { exception: ex, exceptionAckBy: null, exceptionAckAt: null } });
-        if (ex) await this.audit.record(tx, { action: 'BUDGET_EXCEPTION', entityType: 'bg_commitment', entityId: c.id, companyId, data: { exception: ex, documentNo: c.documentNo, amount: c.amount.toString() } });
-      }
-    }
+    await flagCommitmentExceptions(tx, this.audit, companyId, ids);
   }
 
   /** After a vote-head mapping changes: re-resolve unmapped commitments of the company. */
@@ -241,6 +228,8 @@ export class CommitmentsService {
     for (const po of pos) await this.prisma.tx((tx) => this.refreshPo(tx, po.id, 'Rebuild', user.id));
     await this.prisma.tx(async (tx) => {
       await this.reresolve(tx, companyId);
+      await lockBudgets(tx, companyId);
+      await this.flagExceptions(tx, companyId, await convertWaitingCommitments(tx, companyId));
       await this.audit.record(tx, { actorId: user.id, action: 'BUDGET_COMMITMENTS_REBUILT', entityType: 'company', entityId: companyId, companyId, data: { purchaseOrders: pos.length } });
     });
     return { purchaseOrders: pos.length };
@@ -260,14 +249,14 @@ export class CommitmentsService {
       include: { voteHead: { select: { code: true, name: true } } },
       take: 500,
     });
-    return rows.map((c) => ({ ...c, open: s4(dec(c.amount).minus(dec(c.relieved)).minus(dec(c.released))) }));
+    return rows.map((c) => withBase(c));
   }
 
   async get(user: AuthUser, id: string) {
     const c = await this.prisma.commitment.findUnique({ where: { id }, include: { entries: { orderBy: { createdAt: 'asc' } }, voteHead: { select: { code: true, name: true } } } });
     if (!c) throw NotFound('Commitment', id);
     assertScope(user, Permission.BUDGET_READ, c.companyId);
-    return { ...c, open: s4(dec(c.amount).minus(dec(c.relieved)).minus(dec(c.released))) };
+    return withBase(c);
   }
 
   /** Release part or all of an open commitment that will not be spent (e.g. PO short-closed in practice). */

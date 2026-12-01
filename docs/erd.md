@@ -535,3 +535,7 @@ erDiagram
 ```
 
 Checks in the database: the requester is never the user, the decider is neither, a request is decided exactly when it is not pending, and only one request per user, kind, role and scope can be pending (`access_requests_one_pending`).
+
+## Foreign-currency budget commitments (Increment 16)
+
+`bg_commitments.fx_rate` (with `fx_rate_date`) is the booking rate to the base currency: 1 for base-currency commitments, the approved rate for the commit date otherwise, null while there is none. Budget figures use `ROUND((amount - relieved - released) * fx_rate, 4)` and leave out rows whose rate is null.

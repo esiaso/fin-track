@@ -62,9 +62,11 @@ export class BudgetReportsService {
        WHERE j.company_id = ${b.companyId}::uuid AND j.status IN ('POSTED', 'REVERSED') AND a.type = 'EXPENSE'
          AND j.journal_date BETWEEN ${b.startDate}::date AND ${b.endDate}::date
          AND NOT EXISTS (SELECT 1 FROM bg_vote_head_accounts m WHERE m.company_id = j.company_id AND m.account_id = jl.account_id AND (m.facility_id IS NULL OR m.facility_id = jl.facility_id))`;
-    const [unassigned] = await this.prisma.$queryRaw<{ total: string; n: number }[]>`
-      SELECT COALESCE(SUM(amount - relieved - released), 0)::text AS total, COUNT(*)::int AS n FROM bg_commitments
-       WHERE company_id = ${b.companyId}::uuid AND status = 'OPEN' AND (vote_head_id IS NULL OR currency <> ${b.currency})`;
+    const [unassigned] = await this.prisma.$queryRaw<{ total: string; n: number; unconverted: number }[]>`
+      SELECT COALESCE(SUM(ROUND((amount - relieved - released) * fx_rate, 4)), 0)::text AS total, COUNT(*)::int AS n,
+             COUNT(*) FILTER (WHERE fx_rate IS NULL)::int AS unconverted
+        FROM bg_commitments
+       WHERE company_id = ${b.companyId}::uuid AND status = 'OPEN' AND (vote_head_id IS NULL OR fx_rate IS NULL)`;
     const [bank] = await this.prisma.$queryRaw<{ total: string }[]>`
       SELECT COALESCE(SUM(jl.base_debit - jl.base_credit), 0)::text AS total
         FROM journal_lines jl JOIN journals j ON j.id = jl.journal_id JOIN accounts a ON a.id = jl.account_id
@@ -74,7 +76,7 @@ export class BudgetReportsService {
       budget: b,
       rows,
       totals,
-      outsideBudget: { unmappedActual: s4(d(unmapped.total)), unassignedCommitments: s4(d(unassigned.total)), unassignedCount: unassigned.n },
+      outsideBudget: { unmappedActual: s4(d(unmapped.total)), unassignedCommitments: s4(d(unassigned.total)), unassignedCount: unassigned.n, unconvertedCount: unassigned.unconverted },
       bankCash: s4(d(bank.total)),
       openExceptions: exceptions,
     };

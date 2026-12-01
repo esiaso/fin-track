@@ -46,7 +46,8 @@ const num = (v: Prisma.Decimal | string | number | null | undefined) => d(v === 
 
 /**
  * Per-vote-head figures for a budget window. Appropriations from the budget; pre-commitments and commitments are the
- * open balances of requisition / PO-line encumbrances dated within the window (base currency only); actuals are GL
+ * open balances of requisition / PO-line encumbrances dated within the window, converted to the base currency at each commitment's booking rate (A-BUD-12; those still
+ * waiting for a rate are left out); actuals are GL
  * (posted and reversed journals, base amounts) on accounts mapped to the vote head; allocations are approved runs.
  */
 export async function voteHeadFigures(tx: Tx, budget: { id: string; companyId: string; startDate: Date; endDate: Date; currency: string }, voteHeadIds?: string[]) {
@@ -56,11 +57,11 @@ export async function voteHeadFigures(tx: Tx, budget: { id: string; companyId: s
     bl AS (SELECT vote_head_id, original, revised FROM bg_budget_lines WHERE budget_id = ${budget.id}::uuid),
     cm AS (
       SELECT vote_head_id,
-             SUM(CASE WHEN source = 'REQUISITION' THEN amount - relieved - released ELSE 0 END) AS pre,
-             SUM(CASE WHEN source = 'PO_LINE' THEN amount - relieved - released ELSE 0 END) AS com,
-             SUM(CASE WHEN source = 'PO_LINE' THEN received_not_invoiced ELSE 0 END) AS rni
+             SUM(CASE WHEN source = 'REQUISITION' THEN ROUND((amount - relieved - released) * fx_rate, 4) ELSE 0 END) AS pre,
+             SUM(CASE WHEN source = 'PO_LINE' THEN ROUND((amount - relieved - released) * fx_rate, 4) ELSE 0 END) AS com,
+             SUM(CASE WHEN source = 'PO_LINE' THEN ROUND(received_not_invoiced * fx_rate, 4) ELSE 0 END) AS rni
         FROM bg_commitments
-       WHERE company_id = ${budget.companyId}::uuid AND currency = ${budget.currency}
+       WHERE company_id = ${budget.companyId}::uuid AND fx_rate IS NOT NULL
          AND commit_date BETWEEN ${budget.startDate}::date AND ${budget.endDate}::date AND vote_head_id IS NOT NULL
        GROUP BY vote_head_id),
     ac AS (
