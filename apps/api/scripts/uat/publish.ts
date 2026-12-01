@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'fs';
 import path from 'path';
 import ExcelJS from 'exceljs';
 import { CASES, SIGN_OFF, TESTERS, UatCase } from './cases';
+import { payerFiles } from './payer-files';
 
 const OUT = path.resolve(__dirname, '..', '..', '..', '..', 'docs', 'uat');
 const who = (k: string) => TESTERS.find((t) => t.key === k)!;
@@ -163,6 +164,8 @@ async function main() {
   }
   writeFileSync(path.join(OUT, 'test-scripts.md'), markdown());
   await workbook(path.join(OUT, 'FinTrack-UAT-workbook.xlsx'));
+  mkdirSync(path.join(OUT, 'files'), { recursive: true });
+  for (const f of await payerFiles()) writeFileSync(path.join(OUT, 'files', f.name), f.content);
   console.log(`Wrote ${CASES.length} cases to ${OUT}`);
 }
 

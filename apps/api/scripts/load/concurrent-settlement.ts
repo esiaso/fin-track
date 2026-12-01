@@ -8,6 +8,8 @@
  *   2. AR: N allocations of the same unapplied cash to the same open item. Exactly one may succeed.
  *   2b. Fixed assets: N capitalisations of what is left on one supplier invoice line, and N depreciation runs for
  *       one period. Exactly one of each may succeed, and the line is never capitalised beyond its amount.
+ *   2c. Payer files: N uploads of the same remittance file, then N applies of one upload by the checker. Exactly
+ *       one of each may succeed, and the payment is recorded once.
  *   3. Read load: the busiest screens' API calls from several users in parallel, with latency percentiles.
  * Changes data: run it on a throwaway UAT build, never on the one the finance team is testing.
  * Exits non-zero if an invariant breaks or p95 latency exceeds LOAD_P95_MS (default 1500 ms).
@@ -100,8 +102,33 @@ async function assetRace() {
   for (const r of dok) await call('maker', 'POST', `/assets/depreciation/${r.json.id}/reject`, { reason: 'Load test, cancelled' });
 }
 
+async function uploadRace() {
+  const payers = (await call('arOfficer', 'GET', `/ar/payers?companyId=${C}`)).json as Json[];
+  const sha = payers?.find((p) => p.code === 'SHA');
+  const items = sha ? ((await call('arOfficer', 'GET', `/ar/open-items?companyId=${C}&payerId=${sha.id}`)).json as Json[]) : [];
+  const item = items?.find((o) => Number(o.open) >= 100 && o.currency === 'KES');
+  if (!item) return void failures.push('Uploads: no open SHA item to pay');
+  const ref = `LOAD-EFT-${randomUUID().slice(0, 8)}`;
+  const csv = `Payment reference,Payment date,Invoice number,Amount paid\r\n${ref},2026-11-30,${item.invoice.invoiceNumber},100.00\r\n`;
+  const content = Buffer.from(csv).toString('base64');
+  const ups = await Promise.all(Array.from({ length: N }, () => call('arOfficer', 'POST', '/ar/imports', { companyId: C, payerId: sha.id, kind: 'REMITTANCE', fileName: 'load.csv', content })));
+  const uok = ups.filter((r) => r.status === 201);
+  console.log(`UPL ${N} concurrent uploads of one file: ${JSON.stringify(tally(ups))}; p95 ${pct(ups.map((r) => r.ms), 95).toFixed(0)} ms`);
+  if (uok.length !== 1) failures.push(`Uploads: ${uok.length} copies of the same file accepted (expected exactly 1)`);
+  if (ups.some((r) => r.status >= 500)) failures.push('Uploads: server errors under contention');
+  if (!uok.length) return;
+  const id = uok[0].json.id;
+  const aps = await Promise.all(Array.from({ length: N }, () => call('debtManager', 'POST', `/ar/imports/${id}/apply`, {})));
+  const aok = aps.filter((r) => r.status === 200);
+  const rems = ((await call('arOfficer', 'GET', `/ar/remittances?companyId=${C}`)).json as Json[]).filter((r) => r.reference === ref);
+  console.log(`UPL ${N} concurrent applies of ${uok[0].json.importNo}: ${JSON.stringify(tally(aps))}; remittances recorded ${rems.length}; p95 ${pct(aps.map((r) => r.ms), 95).toFixed(0)} ms`);
+  if (aok.length !== 1) failures.push(`Uploads: ${aok.length} applies of one upload succeeded (expected exactly 1)`);
+  if (rems.length !== 1) failures.push(`Uploads: payment ${ref} recorded ${rems.length} times`);
+  if (aps.some((r) => r.status >= 500)) failures.push('Uploads: server errors applying under contention');
+}
+
 async function readLoad() {
-  const paths = [`/ar/invoices?companyId=${C}`, `/ap/invoices?companyId=${C}`, `/journals?companyId=${C}`, `/payroll/batches?companyId=${C}`, `/cash/position?companyId=${C}`, `/doctors?companyId=${C}`, `/kpis/scorecards?companyId=${C}`, `/assets?companyId=${C}`];
+  const paths = [`/ar/invoices?companyId=${C}`, `/ap/invoices?companyId=${C}`, `/journals?companyId=${C}`, `/payroll/batches?companyId=${C}`, `/cash/position?companyId=${C}`, `/doctors?companyId=${C}`, `/kpis/scorecards?companyId=${C}`, `/assets?companyId=${C}`, `/ar/imports?companyId=${C}`];
   const who = ['controller', 'auditor', 'checker']; // roles that can read every screen below
   const total = Number(process.env.LOAD_READS ?? 280);
   const lat: number[] = [];
@@ -127,6 +154,7 @@ async function readLoad() {
   await apRace();
   await arRace();
   await assetRace();
+  await uploadRace();
   await readLoad();
   if (failures.length) {
     console.error(`\nFAILED:\n${failures.map((f) => `  - ${f}`).join('\n')}`);

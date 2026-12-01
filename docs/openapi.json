@@ -10170,6 +10170,256 @@
         ]
       }
     },
+    "/api/v1/ar/imports/template": {
+      "get": {
+        "operationId": "PayerImportsController_template",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "REMITTANCE",
+                "CLAIM_STATUS"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "CSV",
+                "XLSX"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download the upload template (CSV or Excel) for remittances or claim statuses",
+        "tags": [
+          "receivables"
+        ]
+      }
+    },
+    "/api/v1/ar/imports": {
+      "get": {
+        "operationId": "PayerImportsController_list",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "REMITTANCE",
+                "CLAIM_STATUS"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "DRAFT",
+                "APPLIED",
+                "REJECTED",
+                "CANCELLED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "receivables"
+        ]
+      },
+      "post": {
+        "operationId": "PayerImportsController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayerFileUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload a payer file; it is checked and previewed, nothing posts (ar:manage for remittances, claims:manage for claim statuses)",
+        "tags": [
+          "receivables"
+        ]
+      }
+    },
+    "/api/v1/ar/imports/{id}": {
+      "get": {
+        "operationId": "PayerImportsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "receivables"
+        ]
+      }
+    },
+    "/api/v1/ar/imports/{id}/apply": {
+      "post": {
+        "operationId": "PayerImportsController_apply",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Apply an uploaded file (a different person from the uploader): records claim decisions and remittances",
+        "tags": [
+          "receivables"
+        ]
+      }
+    },
+    "/api/v1/ar/imports/{id}/reject": {
+      "post": {
+        "operationId": "PayerImportsController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "receivables"
+        ]
+      }
+    },
+    "/api/v1/ar/imports/{id}/cancel": {
+      "post": {
+        "operationId": "PayerImportsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "receivables"
+        ]
+      }
+    },
     "/api/v1/payroll/summary": {
       "get": {
         "operationId": "PayrollController_summary",
@@ -14016,6 +14266,46 @@
         "required": [
           "companyId",
           "asOf"
+        ]
+      },
+      "PayerFileUploadDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payerId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The payer the file is from (SHA, an insurer...)"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "REMITTANCE",
+              "CLAIM_STATUS"
+            ]
+          },
+          "fileName": {
+            "type": "string",
+            "example": "sha-remittance-nov.xlsx"
+          },
+          "content": {
+            "type": "string",
+            "description": "The file, base64-encoded (CSV or .xlsx, at most 5 MB)"
+          },
+          "bankMappingKey": {
+            "type": "string",
+            "description": "Remittance files: bank account mapping to receive into (default BANK:DEFAULT, or BANK:<currency> for foreign currency)"
+          }
+        },
+        "required": [
+          "companyId",
+          "payerId",
+          "kind",
+          "fileName",
+          "content"
         ]
       },
       "PeriodLockDto": {

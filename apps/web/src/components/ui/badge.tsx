@@ -59,6 +59,14 @@ const tones: Record<string, string> = {
   KEPT: 'bg-green-soft text-green',
   BROKEN: 'bg-red-soft text-red',
   RESOLVED: 'bg-green-soft text-green',
+  // payer file uploads
+  APPLIED: 'bg-green-soft text-green',
+  OK: 'bg-green-soft text-green',
+  WARNING: 'bg-amber-soft text-amber',
+  ERROR: 'bg-red-soft text-red',
+  PARTLY_APPLIED: 'bg-blue-soft text-blue',
+  UNAPPLIED: 'bg-amber-soft text-amber',
+  SKIPPED: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
   // payroll
   SUPERSEDED: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
   UNPAID: 'bg-amber-soft text-amber',

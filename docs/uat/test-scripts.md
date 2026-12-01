@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-69 cases in 15 areas. Cases marked **control** check that something is refused.
+72 cases in 15 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -16,12 +16,12 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 | Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03, X-04 |
 | Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
-| Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, CB-04, FX-02 |
-| Irene Claims Officer | Claims Officer | AR-04 |
-| James Debt Manager | Debt Manager | AR-05, KP-01 |
+| Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, AR-08, AR-10, CB-04, FX-02 |
+| Irene Claims Officer | Claims Officer | AR-04, AR-09 |
+| James Debt Manager | Debt Manager | AR-05, AR-08, AR-10, KP-01 |
 | Kevin Payroll Accountant | Payroll Accountant | PR-04 |
 | Lucy Doctor Fees Accountant | Accountant (doctors’ fees) | DR-01, DR-02, DR-03 |
-| Mary Claims Manager | Claims Manager | KP-02 |
+| Mary Claims Manager | Claims Manager | AR-09, KP-02 |
 | Nelson Debt Officer | Debt Officer | KP-01 |
 | Olive Debt Officer | Debt Officer | AR-06 |
 | Pauline Data Protection Officer | Data Protection Officer (company) | DP-01, DP-02, DP-03 |
@@ -341,7 +341,7 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 **Steps**
 
 1. Open Claims.
-2. Compare SHA-CLM-0901 (adjudicated, paid), SHA-CLM-0944 (queried) and SHA-CLM-1012 (submitted).
+2. Compare SHA-CLM-0901 (adjudicated, paid), SHA-CLM-0944 (queried) and SHA-CLM-1012 (submitted). (Run this before AR-08 and AR-09, which record SHA’s decisions on 0944 and 1012.)
 
 **Expected**
 
@@ -392,6 +392,64 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 **Expected**
 
 * The AR reconciliation shows no difference.
+
+### AR-08. Upload an SHA remittance advice and apply it with a second person (control)
+
+**Tester:** Hassan AR Officer (AR Officer), with James Debt Manager (Debt Manager)
+
+*Why:* Payer advices are loaded from the payer’s own file, checked before anything posts, and applied by someone else. Disallowed amounts become claim decisions and stay open on the invoice; money for unknown invoices stays unapplied.
+
+**Steps**
+
+1. Open Receivables & claims → Payer file uploads. Under Remittance advice choose Excel template and CSV template and open them: the columns and the Notes sheet explain what goes where.
+2. Choose payer Social Health Authority and the file sha-remittance-2026-11-28.csv (in the UAT pack, files folder), then Upload and check.
+3. Read the upload: the columns read, the ignored columns, and each row’s check and notes.
+4. Check that you are offered Cancel upload but not Apply. Then upload the same file again.
+5. Sign in as the Debt Manager, open the upload from Payer file uploads and choose Apply.
+6. Open the remittance SHA-EFT-261128-07 and claim SHA-CLM-1012.
+
+**Expected**
+
+* At step 2 nothing is posted: the upload is a draft. Headings are found on row 3 below SHA’s banner; Patient Name and SHA Member No are listed as ignored and are not kept anywhere.
+* Row 4 (SHA-CLM-1012, NBO-INV-24102) is OK: it records the claim as partially approved and will apply 10,000.00. Row 5 (NBO-INV-23988, not in FinTrack) is a warning: 1,200.00 will stay unapplied. The TOTAL line is not read as a row.
+* At step 4 the second upload is refused: the file was already uploaded.
+* After step 5 the upload is applied: 10,000.00 applied, 1,200.00 unapplied, 1 claim decision. Remittance SHA-EFT-261128-07 is 11,200.00 received on 28 Nov 2026, partially allocated.
+* SHA-CLM-1012 is partially approved: 10,000 approved and 600 rejected (Pharmacy above SHA tariff), spread over the lines with consultation approved first. 600 stays open on NBO-INV-24102 for follow-up or transfer to the patient.
+
+### AR-09. Upload an SHA claim status report
+
+**Tester:** Irene Claims Officer (Claims Officer), with Mary Claims Manager (Claims Manager)
+
+*Why:* Payer decisions arrive in bulk; each claim only moves the way the claim workflow allows, and nothing posts to the ledger.
+
+**Steps**
+
+1. Open Payer file uploads, choose Claim status, payer Social Health Authority and the file sha-claim-status-2026-11-30.xlsx (in the UAT pack, files folder). Upload and check.
+2. Read the three rows.
+3. Sign in as the Claims Manager, open the upload and choose Apply. Open Claims.
+
+**Expected**
+
+* SHA-CLM-0944 (queried) will be recorded as approved: approved 14,900.00, rejected 0.00.
+* SHA-CLM-0901 is a warning: it is already partially approved and cannot become approved, so it is skipped. SHA-CLM-0999 is a warning: not found, skipped.
+* After applying: 1 claim decision, 0 status changes, 2 rows skipped. SHA-CLM-0944 is approved and still unsettled; no journal was posted.
+
+### AR-10. A payer file with mistakes cannot be applied (control)
+
+**Tester:** Hassan AR Officer (AR Officer), with James Debt Manager (Debt Manager)
+
+*Why:* A wrong file is stopped whole rather than half-posted.
+
+**Steps**
+
+1. Open the CSV template for a remittance advice in Excel. Keep the two example rows, change the second row’s Amount paid to abc and the first row’s Payment date to 31/02/2026. Save as CSV.
+2. Upload it for AAR Insurance.
+3. Sign in as the Debt Manager and open the upload. Choose Reject with a reason.
+
+**Expected**
+
+* Both rows are in error with the reason on each row (not a date; not an amount).
+* The Debt Manager cannot Apply it (the button is off; through the API it is refused with FILE_HAS_ERRORS). After Reject it is rejected with the reason and the same file can be uploaded again once fixed.
 
 ## Payroll liabilities
 
@@ -1207,7 +1265,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 |---|---|---|
 | General ledger and close | GL-01 to GL-06 passed; Chart of accounts and mappings reviewed; Period-close procedure agreed | Chief Accountant |
 | Accounts payable | AP-01 to AP-09 passed; Match tolerances agreed (assumptions A-AP-*); Payment authority matrix agreed | Finance Controller |
-| Receivables and claims | AR-01 to AR-07 passed; Provision matrix and write-off limits agreed | Debt Manager / Claims Manager |
+| Receivables and claims | AR-01 to AR-10 passed; Provision matrix and write-off limits agreed; Payer file layouts and upload rules agreed (A-ARU-01 to A-ARU-08) | Debt Manager / Claims Manager |
 | Payroll liabilities | PR-01 to PR-06 passed; Component-to-account mapping agreed with HR | Payroll Accountant / Chief Accountant |
 | Doctors' fees | DR-01 to DR-04 passed; Contract models and advance limits agreed with the medical advisory committee | Finance Controller |
 | Budgets and vote heads | BG-01 to BG-04 passed; Vote-head mapping and allocation rules agreed | Finance Controller |

@@ -132,6 +132,21 @@ flowchart LR
 * Reports: debtor ageing (`/ar/ageing`, 6 buckets), debtor statements (`/ar/statement`), collections worklist, claims pipeline, provision matrix.
 * CliniTrack events consumed: `clinitrack.invoice.finalized` (now with `payer_code`, `patient_ref`, per-line `patient_share`), `clinitrack.invoice.credited`, `clinitrack.claim.submitted` (a higher version is a resubmission), `clinitrack.claim.status_changed`, `clinitrack.claim.adjudicated`, `clinitrack.payment.received`.
 
+### Payer file uploads (Increment 20)
+
+```mermaid
+flowchart LR
+  F[SHA / insurer file: CSV or .xlsx] --> P[parse: headings by name, typed values, other columns dropped]
+  P --> D[(ar_payer_imports DRAFT + rows: OK / WARNING / ERROR, preview)]
+  D -->|apply, another person, re-checked| C[claim decisions and status changes]
+  D -->|apply| R[one remittance per payment reference → auto-match]
+  C --> CL[(claims)]
+  R --> UNAP[DR bank / CR unapplied, then allocations]
+```
+
+* Parsing is pure and shared (`packages/shared/src/payer-files.ts`, unit-tested): column aliases, status wording, value checks, template rows and the claim-level spread. `PayerImportsService` (`src/ar/payer-imports.service.ts`) previews on upload by running the real remittance matcher without locks (`ReceiptsService.planMatch`), and on apply re-plans under an advisory lock per payer and does everything in one transaction through `ClaimsService.decide` / `changeStatus` and `ReceiptsService.createRemittanceInTx`, the same code CliniTrack events and typed remittances use.
+* A file with any row in error cannot be applied; warnings are skipped or left unapplied. A partial unique index keeps one live copy of a file per company and kind.
+
 ## Payroll liabilities (Increment 4)
 
 ```mermaid

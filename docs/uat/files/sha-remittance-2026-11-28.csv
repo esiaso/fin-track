@@ -1,0 +1,6 @@
+SOCIAL HEALTH AUTHORITY
+PROVIDER PAYMENT ADVICE - Demo Hospital Nairobi
+EFT No,Value Date,Patient Name,SHA Member No,Claim ID,Provider Invoice No,Amount Claimed,Amount Disallowed,Net Paid,Rejection Reason
+SHA-EFT-261128-07,28/11/2026,Test Patient A,SHA-M-00000001,SHA-CLM-1012,NBO-INV-24102,"10,600.00",600.00,"10,000.00",Pharmacy above SHA tariff
+SHA-EFT-261128-07,28/11/2026,Test Patient B,SHA-M-00000002,SHA-CLM-0877,NBO-INV-23988,"1,200.00",0.00,"1,200.00",
+,,,,,TOTAL,"11,800.00",600.00,"11,200.00",

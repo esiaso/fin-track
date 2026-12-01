@@ -16,6 +16,9 @@ export const USERS = {
   apOfficer: 'ap.officer',
   treasury: 'treasury',
   arOfficer: 'ar.officer',
+  debtManager: 'debt.manager',
+  claimsOfficer: 'claims',
+  claimsManager: 'claims.manager',
   dpo: 'dpo',
   admin: 'admin',
 } as const;

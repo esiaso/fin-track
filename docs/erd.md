@@ -593,3 +593,16 @@ erDiagram
   journals ||--o| asset_disposals : posts
   journals ||--|| asset_transfers : posts
 ```
+
+## Payer file uploads (Increment 20)
+
+`ar_payer_imports` (number `UPL-nnnnnn`, kind REMITTANCE or CLAIM_STATUS, DRAFT → APPLIED | REJECTED | CANCELLED) record the payer, file name, format and SHA-256 (one DRAFT or APPLIED copy per company and kind), the heading row and the columns read and ignored, row, error and warning counts, total paid, the bank mapping for remittances, and what applying did (`result`). `ar_payer_import_lines` keep each row's FinTrack columns only (payment reference and date, currency, invoice, claim and line numbers, payer status and date, claimed, approved, rejected and paid amounts, reason, payer reference), the preview (`check` OK / WARNING / ERROR, `message`, matched `invoice_id` / `claim_id`, `expected_applied`) and after applying the `outcome` (APPLIED, PARTLY_APPLIED, UNAPPLIED, SKIPPED), the remittance created and the amount applied. Uploader and approver must differ (database check).
+
+```mermaid
+erDiagram
+  ar_payers ||--o{ ar_payer_imports : "file from"
+  ar_payer_imports ||--|{ ar_payer_import_lines : has
+  ar_payer_import_lines }o--o| ar_invoices : "matched to"
+  ar_payer_import_lines }o--o| ar_claims : "decides"
+  ar_payer_import_lines }o--o| ar_remittances : "recorded as"
+```

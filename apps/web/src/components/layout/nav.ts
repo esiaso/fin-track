@@ -2,6 +2,7 @@ import {
   LayoutDashboard, BookOpenText, FileWarning, Wallet, Clock3, FilePlus2, Scale, CalendarClock, Inbox, ShieldCheck, Settings,
   Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, FileSpreadsheet, ArrowLeftRight, BadgeCheck, Repeat, Undo2, Building, TrendingUp, SlidersHorizontal, Gavel, Briefcase, FileBarChart, Filter, AlarmClock, Lock, Eye, UserSearch, Coins, RefreshCcw, type LucideIcon,
   UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList, HardDrive, TrendingDown, Scale3d, Tags,
+  FileUp,
 } from 'lucide-react';
 
 export interface NavItem { title: string; href: string; icon: LucideIcon; soon?: boolean }
@@ -60,6 +61,7 @@ export const NAV: NavGroup[] = [
       { title: 'Debtor invoices', href: '/ar/invoices', icon: Receipt },
       { title: 'Claims', href: '/ar/claims', icon: ClipboardCheck },
       { title: 'Remittances', href: '/ar/remittances', icon: HandCoins },
+      { title: 'Payer file uploads', href: '/ar/uploads', icon: FileUp },
       { title: 'Collections', href: '/ar/collections', icon: PhoneCall },
       { title: 'Write-offs & provisions', href: '/ar/write-offs', icon: FileX2 },
     ],
