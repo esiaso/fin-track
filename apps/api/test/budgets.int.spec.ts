@@ -451,4 +451,30 @@ describe('Budgets & vote heads', () => {
       expect(r2.totalSource).toBe('2500');
     });
   });
+
+  it('a received-not-invoiced accrual and its reversal are not budget actuals (the goods already count as received-not-invoiced)', async () => {
+    const poNo = `PO-${randomUUID().slice(0, 6)}`;
+    await deliver(poEnv(poNo, [{ ref: '1', qty: '10', price: '500' }]));
+    await grn(poNo, [{ ref: '1', qty: '10' }]);
+    const before = row(await position(), 'VH-DRUGS');
+    const pid = ctx.ref.periods['2026-11'];
+    // The USD purchase order from the foreign-currency test is received too: it cannot be valued without a closing rate.
+    const first = (await http.get(`/api/v1/close/accruals/preview?companyId=${cid()}&periodId=${pid}`).set(auth(u().auditor)).expect(200)).body;
+    expect(first.problems).toEqual(['No approved USD closing rate on or shortly before 2026-11-30']);
+    expect(first.totalBase).toBeNull();
+    expect((await http.post('/api/v1/close/accruals').set(auth(u().maker)).send({ companyId: cid(), periodId: pid }).expect(422)).body.code).toBe('FX_RATE_MISSING');
+    await ctx.prisma.fxRate.create({ data: { companyId: cid(), currency: 'USD', rateDate: new Date('2026-11-30'), rate: '129.5', status: 'APPROVED', createdBy: u().maker.id, decidedBy: u().checker.id, decidedAt: new Date() } });
+    const preview = (await http.get(`/api/v1/close/accruals/preview?companyId=${cid()}&periodId=${pid}`).set(auth(u().auditor)).expect(200)).body;
+    expect(preview.problems).toEqual([]);
+    expect(preview.lines.some((l: { poNumber: string; amount: string }) => l.poNumber === poNo && l.amount === '5000.0000')).toBe(true);
+    const run = (await http.post('/api/v1/close/accruals').set(auth(u().maker)).send({ companyId: cid(), periodId: pid }).expect(201)).body;
+    const posted = (await http.post(`/api/v1/close/accruals/${run.id}/approve`).set(auth(u().checker)).expect(200)).body;
+    const after = row(await position(), 'VH-DRUGS');
+    expect(after.actual).toBe(before.actual);
+    expect(after.receivedNotInvoiced).toBe(before.receivedNotInvoiced);
+    const dd = (await http.get(`/api/v1/budgets/${budgetId}/vote-heads/${vh['VH-DRUGS']}`).set(auth(u().auditor)).expect(200)).body;
+    const ids = new Set(dd.actuals.map((a: { journal_id: string }) => a.journal_id));
+    expect(ids.has(posted.journalId)).toBe(false);
+    expect(ids.has(posted.reversalJournalId)).toBe(false);
+  });
 });

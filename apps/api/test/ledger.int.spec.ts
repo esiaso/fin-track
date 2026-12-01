@@ -184,9 +184,21 @@ describe('General ledger (integration, real PostgreSQL)', () => {
   });
 
   describe('period locks', () => {
+    const signOffAll = async (pid: string, reason: string) => {
+      const c = await http.get(`/api/v1/close/periods/${pid}/checklist`).set(auth(ctx.ref.users.controller)).expect(200);
+      for (const i of c.body.items.filter((x: { status: string }) => x.status === 'EXCEPTION')) {
+        await http.post(`/api/v1/close/periods/${pid}/signoffs`).set(auth(ctx.ref.users.controller)).send({ itemCode: i.code, reason }).expect(201);
+      }
+      return c.body.items.filter((x: { status: string }) => x.status === 'EXCEPTION').map((x: { code: string }) => x.code);
+    };
     it('blocks posting into a soft-closed period and allows reopen with a reason', async () => {
       const id = await createApproved(draft({ journalDate: '2026-10-15' }));
       const pid = ctx.ref.periods['2026-10'];
+      // The close checklist stops the soft-close until the controller signs off the unposted journal.
+      const blocked = await http.post(`/api/v1/periods/${pid}/soft-close`).set(auth(ctx.ref.users.controller)).send({}).expect(409);
+      expect(blocked.body.code).toBe('CLOSE_CHECKLIST_INCOMPLETE');
+      expect(blocked.body.details.items).toContain('UNPOSTED_JOURNALS');
+      await signOffAll(pid, 'Late journal will be posted after a reopen');
       await http.post(`/api/v1/periods/${pid}/soft-close`).set(auth(ctx.ref.users.controller)).send({}).expect(200);
       const r = await http.post(`/api/v1/journals/${id}/post`).set(auth(ctx.ref.users.checker)).expect(409);
       expect(r.body.code).toBe('PERIOD_NOT_OPEN');
@@ -198,10 +210,13 @@ describe('General ledger (integration, real PostgreSQL)', () => {
     it('refuses to lock a period with unposted journals, and LOCKED is final', async () => {
       await createApproved(draft({ journalDate: '2026-09-15' }));
       const pid = ctx.ref.periods['2026-09'];
+      // Signing off the checklist does not override the hard rule: a locked period has no unposted journals.
+      await signOffAll(pid, 'Accepted for the test');
       const r = await http.post(`/api/v1/periods/${pid}/lock`).set(auth(ctx.ref.users.controller)).send({}).expect(409);
       expect(r.body.code).toBe('PERIOD_HAS_PENDING');
 
       const p8 = ctx.ref.periods['2026-08'];
+      await signOffAll(p8, 'Accepted for the test');
       await http.post(`/api/v1/periods/${p8}/lock`).set(auth(ctx.ref.users.controller)).send({}).expect(200);
       await http.post(`/api/v1/periods/${p8}/reopen`).set(auth(ctx.ref.users.controller)).send({ reason: 'please' }).expect(409);
       const c = await http.post('/api/v1/journals').set(auth(ctx.ref.users.maker)).set('Idempotency-Key', randomUUID()).send(draft({ journalDate: '2026-08-20' })).expect(201);

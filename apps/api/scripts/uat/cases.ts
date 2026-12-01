@@ -372,6 +372,55 @@ export const CASES: UatCase[] = [
     steps: ['Open New journal, date 15 Oct 2026, currency EUR.', 'Enter 6100 Utilities debit 500 and 2300 Accrued Expenses credit 500, and save.'],
     expected: ['The journal is refused: no approved EUR rate on or in the 7 days before 15 Oct 2026 (EUR rates start on 2 Nov).'],
   },
+  // ── Month-end close ──
+  {
+    id: 'CL-01', area: 'Month-end close', tester: 'controller', control: true, title: 'The close checklist shows what stops November closing',
+    why: 'A month is closed only when the ledgers agree and every open item has been dealt with or knowingly accepted.',
+    steps: ['Open Month-end close → Close checklist and choose 2026-11.', 'Open each item that needs attention.', 'Choose Soft close 2026-11 (it is disabled), then open Periods and choose Soft close on 2026-11.'],
+    expected: [
+      'Needing attention: the unposted journal “Reclass prepaid insurance”; AFD-1177 waiting with a match exception; the resent KMS 8902 invoice that was dead-lettered; bank and cash accounts not reconciled to 30 Nov; USD balances not revalued at 30 Nov; three PO lines (290,500) received and not invoiced. Cases already run (AP-01, CB-03, FX-04) may have cleared some of these.',
+      'Receivables, payables, payroll and doctors’ fund reconciliations pass: each control account agrees with its sub-ledger.',
+      'Periods → Soft close is refused with a message naming the items that need attention.',
+    ],
+  },
+  {
+    id: 'CL-02', area: 'Month-end close', tester: 'maker', with: 'checker', control: true, title: 'Accrue goods received but not invoiced, with maker-checker',
+    why: 'November’s costs must include what was received in November, even if the supplier has not invoiced yet, without counting it twice in the budget.',
+    steps: [
+      'Open Month-end close → Received not invoiced, period 2026-11.',
+      'Check the lines, then choose Prepare accrual. Try Approve & post yourself.',
+      'As the Chief Accountant, Approve & post ACR-000001, open the accrual journal and the reversal journal, then open Budget vs actual.',
+    ],
+    expected: [
+      'Lines: PO-2001/1 Afya Diagnostics 100,000 (unless AFD-1177 has since been overridden and posted), PO-2003/1 haematology reagents 87,000 (60 received 26 Nov), PO-26-0311/1 IV giving sets 103,500; prices before VAT.',
+      'The Accountant cannot approve. After approval: DR 6000 Medical Supplies / CR 2310 Goods and Services Received Not Invoiced, dated 30 Nov, and the mirror reversal dated 1 Dec.',
+      'The checklist item Received-not-invoiced accrual now passes (Accrued by ACR-000001). The Actual column on Budget vs actual does not change: the goods already show as Received not invoiced.',
+    ],
+  },
+  {
+    id: 'CL-03', area: 'Month-end close', tester: 'controller', with: 'maker', control: true, title: 'Sign off what is carried forward, then soft-close November',
+    why: 'Only the Finance Controller can accept an open item, always with a reason, and the acceptance covers the item exactly as it stood. Run this case last of the November cases.',
+    steps: [
+      'On the close checklist, open each item that still needs attention, type a reason (for example “Duplicate correctly refused” for the dead letter) and choose Sign off. Ask the Chief Accountant to try the same.',
+      'As the Accountant, create and validate a new journal dated 20 Nov 2026 (6100 debit 1,000 / 2300 credit 1,000) without posting it. Back on the checklist, choose Re-check.',
+      'Sign off Unposted journals again with a reason, then choose Soft close 2026-11. Look at Sign-off history.',
+    ],
+    expected: [
+      'Signed-off items show who signed, when and why. The Chief Accountant cannot sign off.',
+      'After the new journal, Unposted journals needs attention again and the earlier sign-off is shown as no longer counting, because the figures changed.',
+      'November soft-closes. Sign-off history lists every sign-off, including the one that was superseded.',
+    ],
+  },
+  {
+    id: 'CL-04', area: 'Month-end close', tester: 'controller', title: 'Income statement and balance sheet',
+    why: 'Management accounts come straight from the ledger, by facility and with comparatives, and the balance sheet balances.',
+    steps: ['Open Month-end close → Income statement, period 2026-11, all facilities; then Nairobi only; then Kisumu only. Export PDF and Excel.', 'Open Balance sheet as at 30 Nov 2026 (compared with 31 Oct), then as at 1 Dec 2026. Export Excel.', 'Open Reports & packs and build a pack with Income statement and Balance sheet.'],
+    expected: [
+      'The income statement shows November next to October with the change; Nairobi and Kisumu add up to all facilities. November expenses include the ACR-000001 accrual.',
+      'The balance sheet shows Balanced. At 30 Nov, 2310 Goods and Services Received Not Invoiced holds the accrual; at 1 Dec it is gone (reversed). Revenue less expenses shows as Accumulated surplus not yet closed to retained earnings.',
+      'The files and the pack show the same figures as the screens.',
+    ],
+  },
   // ── Users and access ──
   {
     id: 'AC-01', area: 'Users and access', tester: 'controller', with: 'admin', control: true, title: 'Approve a new starter’s role',
@@ -427,6 +476,7 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Budgets and vote heads', checks: ['BG-01 to BG-04 passed', 'Vote-head mapping and allocation rules agreed'], signer: 'Finance Controller' },
   { area: 'Cash and bank', checks: ['CB-01 to CB-05 passed', 'Bank statement formats confirmed with each bank'], signer: 'Treasury Officer' },
   { area: 'Foreign exchange', checks: ['FX-01 to FX-05 passed', 'Source of daily rates and the maximum rate age agreed (A-FX-*)', 'Revaluation scope agreed with the auditors'], signer: 'Chief Accountant / Treasury Officer' },
+  { area: 'Month-end close', checks: ['CL-01 to CL-04 passed', 'Close checklist items and who may sign them off agreed (A-CLOSE-01 to A-CLOSE-03)', 'Received-not-invoiced accrual basis agreed with the auditors (A-CLOSE-04)'], signer: 'Finance Controller' },
   { area: 'Performance and reports', checks: ['KP-01, KP-02, RP-01, RP-02 passed', 'KPI targets and weights signed off (A-KPI-*)'], signer: 'Finance Controller' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
   { area: 'Users and access', checks: ['AC-01 to AC-03 passed', 'Role conflicts list and who approves access agreed (A-ACC-*)', 'Joiner, mover and leaver procedure agreed with HR (docs/runbook.md)'], signer: 'Finance Controller' },

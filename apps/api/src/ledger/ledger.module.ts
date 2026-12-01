@@ -10,6 +10,6 @@ import { FxController } from './fx.controller';
 @Module({
   controllers: [LedgerController, FxController],
   providers: [JournalsService, PeriodsService, AccountsService, FxRatesService, FxRevaluationService],
-  exports: [JournalsService, PeriodsService, AccountsService, FxRatesService],
+  exports: [JournalsService, PeriodsService, AccountsService, FxRatesService, FxRevaluationService],
 })
 export class LedgerModule {}

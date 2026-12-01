@@ -100,6 +100,14 @@ export class ApController {
     return this.ap.ageing(u, companyId, asOf ?? today());
   }
 
+  @Get('reconciliation')
+  @RequirePermissions(Permission.AP_READ)
+  @ApiOperation({ summary: 'AP control and supplier advances: GL balance vs the sub-ledger, per currency' })
+  @ApiQuery({ name: 'companyId' })
+  reconciliation(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string) {
+    return this.ap.reconciliation(u, companyId);
+  }
+
   @Get('payment-runs')
   @RequirePermissions(Permission.AP_READ)
   @ApiQuery({ name: 'companyId' })

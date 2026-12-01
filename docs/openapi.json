@@ -1330,6 +1330,129 @@
         ]
       }
     },
+    "/api/v1/reports/income-statement": {
+      "get": {
+        "operationId": "ReportsController_incomeStatement",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "periodId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "compareFrom",
+            "required": false,
+            "in": "query",
+            "description": "Defaults to the previous period (or month)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "compareTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Income statement in base currency for a period (or from/to), optionally for one facility, with a comparative period",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/balance-sheet": {
+      "get": {
+        "operationId": "ReportsController_balanceSheet",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "compareAsOf",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Balance sheet in base currency at a date, company-wide, with a comparative date (default: the previous month end)",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/reports/claim-to-cash": {
       "get": {
         "operationId": "ReportsController_claimToCash",
@@ -1725,6 +1848,302 @@
         ],
         "tags": [
           "reports"
+        ]
+      }
+    },
+    "/api/v1/close/periods/{id}/checklist": {
+      "get": {
+        "operationId": "CloseController_checklist",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Month-end close checklist for a period, measured live; soft-close and lock need every item to pass or be signed off",
+        "tags": [
+          "close"
+        ]
+      }
+    },
+    "/api/v1/close/periods/{id}/signoffs": {
+      "post": {
+        "operationId": "CloseController_signOff",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseSignoffDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Finance controller signs off a checklist item's current exception with a reason; lapses if the figures change",
+        "tags": [
+          "close"
+        ]
+      }
+    },
+    "/api/v1/close/signoffs/{id}/revoke": {
+      "post": {
+        "operationId": "CloseController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseRevokeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Withdraw a sign-off",
+        "tags": [
+          "close"
+        ]
+      }
+    },
+    "/api/v1/close/accruals/preview": {
+      "get": {
+        "operationId": "CloseController_preview",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "periodId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "PO lines received (net of returns) but not invoiced at the period end, valued at the PO price net of VAT",
+        "tags": [
+          "close"
+        ]
+      }
+    },
+    "/api/v1/close/accruals": {
+      "get": {
+        "operationId": "CloseController_list",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "close"
+        ]
+      },
+      "post": {
+        "operationId": "CloseController_prepare",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccrualPrepareDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Prepare the received-not-invoiced accrual for a period (one live run per period)",
+        "tags": [
+          "close"
+        ]
+      }
+    },
+    "/api/v1/close/accruals/{id}": {
+      "get": {
+        "operationId": "CloseController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "close"
+        ]
+      }
+    },
+    "/api/v1/close/accruals/{id}/approve": {
+      "post": {
+        "operationId": "CloseController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve (not the preparer): re-checks the figures, posts at the period end and reverses the next day",
+        "tags": [
+          "close"
+        ]
+      }
+    },
+    "/api/v1/close/accruals/{id}/reject": {
+      "post": {
+        "operationId": "CloseController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccrualRejectDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reject (approver) or cancel (preparer) a waiting accrual",
+        "tags": [
+          "close"
         ]
       }
     },
@@ -7054,6 +7473,35 @@
         ]
       }
     },
+    "/api/v1/ap/reconciliation": {
+      "get": {
+        "operationId": "ApController_reconciliation",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "AP control and supplier advances: GL balance vs the sub-ledger, per currency",
+        "tags": [
+          "accounts-payable"
+        ]
+      }
+    },
     "/api/v1/ap/payment-runs": {
       "get": {
         "operationId": "ApController_runs",
@@ -10287,6 +10735,8 @@
               "type": "string",
               "enum": [
                 "TRIAL_BALANCE",
+                "INCOME_STATEMENT",
+                "BALANCE_SHEET",
                 "AR_AGEING",
                 "CLAIM_TO_CASH",
                 "AP_AGEING",
@@ -10355,6 +10805,8 @@
               "type": "string",
               "enum": [
                 "TRIAL_BALANCE",
+                "INCOME_STATEMENT",
+                "BALANCE_SHEET",
                 "AR_AGEING",
                 "CLAIM_TO_CASH",
                 "AP_AGEING",
@@ -10437,6 +10889,8 @@
               "type": "string",
               "enum": [
                 "TRIAL_BALANCE",
+                "INCOME_STATEMENT",
+                "BALANCE_SHEET",
                 "AR_AGEING",
                 "CLAIM_TO_CASH",
                 "AP_AGEING",
@@ -10491,6 +10945,67 @@
             "type": "boolean"
           }
         }
+      },
+      "CloseSignoffDto": {
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": "string",
+            "example": "AP_WAITING",
+            "description": "Checklist item code"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Two disputed invoices; supplier credit notes expected in December"
+          }
+        },
+        "required": [
+          "itemCode",
+          "reason"
+        ]
+      },
+      "CloseRevokeDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Signed off in error"
+          }
+        }
+      },
+      "AccrualPrepareDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The period to accrue at its end date"
+          },
+          "note": {
+            "type": "string",
+            "example": "November GRNI"
+          }
+        },
+        "required": [
+          "companyId",
+          "periodId"
+        ]
+      },
+      "AccrualRejectDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Two GRNs are being corrected in SupplyTrack"
+          }
+        },
+        "required": [
+          "reason"
+        ]
       },
       "SyncDto": {
         "type": "object",

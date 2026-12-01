@@ -6,6 +6,13 @@ export { dec, s4, iso, assertApprovalLimit } from '../ap/ap-common';
 export { nextDocNo } from '../payroll/payroll-common';
 
 /**
+ * Leaves out period-end received-not-invoiced accruals and their reversals (journal alias j): the budget already
+ * carries those goods as received-not-invoiced encumbrances, so counting the accrual as actual would double count.
+ */
+export const NOT_ACCRUAL = Prisma.sql`AND j.source_entity_type IS DISTINCT FROM 'accrual_run'
+         AND NOT EXISTS (SELECT 1 FROM journals ao WHERE ao.id = j.reversal_of_id AND ao.source_entity_type = 'accrual_run')`;
+
+/**
  * Serialise budget-changing writes for one company (budget/revision approval, commitment refresh, allocation runs),
  * so availability checks and allocation sources are always computed on committed figures.
  */
@@ -74,6 +81,7 @@ export async function voteHeadFigures(tx: Tx, budget: { id: string; companyId: s
            ORDER BY x.facility_id NULLS LAST LIMIT 1) m ON TRUE
        WHERE j.company_id = ${budget.companyId}::uuid AND j.status IN ('POSTED', 'REVERSED')
          AND j.journal_date BETWEEN ${budget.startDate}::date AND ${budget.endDate}::date
+         ${NOT_ACCRUAL}
        GROUP BY m.vote_head_id),
     al AS (
       SELECT l.vote_head_id, SUM(l.amount) AS alloc

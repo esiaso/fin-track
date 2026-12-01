@@ -3133,3 +3133,90 @@ model FxRevaluationLine {
   @@unique([revaluationId, accountId, currency])
   @@map("fx_revaluation_lines")
 }
+
+// ═════════════════════════════ Increment 18: Month-end close ═════════════════════════════
+//
+// The close checklist itself is computed live from the ledgers; only the controller's sign-offs are stored. A
+// sign-off covers the exception exactly as it stood (fingerprint): if the figures change it lapses and must be
+// signed again (A-CLOSE-02).
+
+model PeriodCloseSignoff {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  periodId    String    @map("period_id") @db.Uuid
+  itemCode    String    @map("item_code")
+  /// What the check measured when it was signed off; the sign-off only counts while the check still measures this.
+  fingerprint String
+  /// Human summary of the exception that was accepted.
+  summary     String
+  reason      String
+  signedBy    String    @map("signed_by") @db.Uuid
+  signedAt    DateTime  @default(now()) @map("signed_at") @db.Timestamptz(6)
+  revokedBy   String?   @map("revoked_by") @db.Uuid
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  @@index([periodId, itemCode])
+  @@map("period_close_signoffs")
+}
+
+enum AccrualRunStatus {
+  DRAFT
+  POSTED
+  REJECTED
+  CANCELLED
+}
+
+/// Period-end accrual of goods and services received but not yet invoiced (GRNI). Posted at the period end and
+/// reversed on the next day, so the supplier invoice books the cost when it arrives (A-CLOSE-04).
+model AccrualRun {
+  id                String           @id @default(uuid()) @db.Uuid
+  companyId         String           @map("company_id") @db.Uuid
+  periodId          String           @map("period_id") @db.Uuid
+  runNo             String           @map("run_no")
+  asOfDate          DateTime         @map("as_of_date") @db.Date
+  reversalDate      DateTime         @map("reversal_date") @db.Date
+  status            AccrualRunStatus @default(DRAFT)
+  /// Total accrued, in base currency.
+  totalBase         Decimal          @map("total_base") @db.Decimal(20, 4)
+  journalId         String?          @unique @map("journal_id") @db.Uuid
+  reversalJournalId String?          @unique @map("reversal_journal_id") @db.Uuid
+  note              String?
+  createdBy         String           @map("created_by") @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy         String?          @map("decided_by") @db.Uuid
+  decidedAt         DateTime?        @map("decided_at") @db.Timestamptz(6)
+  rejectReason      String?          @map("reject_reason")
+
+  lines AccrualLine[]
+
+  @@unique([companyId, runNo])
+  @@index([companyId, periodId])
+  @@map("accrual_runs")
+}
+
+model AccrualLine {
+  id          String  @id @default(uuid()) @db.Uuid
+  runId       String  @map("run_id") @db.Uuid
+  poId        String  @map("po_id") @db.Uuid
+  poLineId    String  @map("po_line_id") @db.Uuid
+  poNumber    String  @map("po_number")
+  lineRef     String  @map("line_ref")
+  supplierId  String  @map("supplier_id") @db.Uuid
+  facilityId  String  @map("facility_id") @db.Uuid
+  accountId   String  @map("account_id") @db.Uuid
+  expenseKey  String  @map("expense_key")
+  description String
+  currency    String  @db.Char(3)
+  qtyReceived Decimal @map("qty_received") @db.Decimal(20, 4)
+  qtyInvoiced Decimal @map("qty_invoiced") @db.Decimal(20, 4)
+  qtyAccrued  Decimal @map("qty_accrued") @db.Decimal(20, 4)
+  unitPrice   Decimal @map("unit_price") @db.Decimal(20, 4)
+  amount      Decimal @db.Decimal(20, 4)
+  fxRate      Decimal @map("fx_rate") @db.Decimal(20, 10)
+  baseAmount  Decimal @map("base_amount") @db.Decimal(20, 4)
+
+  run AccrualRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, poLineId])
+  @@map("accrual_lines")
+}

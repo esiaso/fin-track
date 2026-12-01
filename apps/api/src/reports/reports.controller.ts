@@ -8,6 +8,7 @@ import { DomainError } from '../common/errors';
 import { ReportsService } from './reports.service';
 import { ClaimToCashService } from './claim-to-cash.service';
 import { PacksService } from './packs.service';
+import { StatementsService } from './statements.service';
 import { PackRunDto, ScheduleDto, ScheduleUpdateDto } from './dto/reports.dto';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -28,7 +29,7 @@ const send = (res: Response, f: { content: Buffer; contentType: string; fileName
 @ApiBearerAuth()
 @Controller('reports')
 export class ReportsController {
-  constructor(private readonly reports: ReportsService, private readonly c2c: ClaimToCashService, private readonly packs: PacksService) {}
+  constructor(private readonly reports: ReportsService, private readonly c2c: ClaimToCashService, private readonly packs: PacksService, private readonly statements: StatementsService) {}
 
   @Get('trial-balance')
   @RequirePermissions(Permission.REPORT_READ)
@@ -42,6 +43,40 @@ export class ReportsController {
     @Query('facilityId') facilityId?: string,
   ) {
     return this.reports.trialBalance(u, { companyId, periodId, facilityId });
+  }
+
+  @Get('income-statement')
+  @RequirePermissions(Permission.REPORT_READ)
+  @ApiOperation({ summary: 'Income statement in base currency for a period (or from/to), optionally for one facility, with a comparative period' })
+  @ApiQuery({ name: 'companyId' })
+  @ApiQuery({ name: 'periodId', required: false })
+  @ApiQuery({ name: 'from', required: false })
+  @ApiQuery({ name: 'to', required: false })
+  @ApiQuery({ name: 'compareFrom', required: false, description: 'Defaults to the previous period (or month)' })
+  @ApiQuery({ name: 'compareTo', required: false })
+  @ApiQuery({ name: 'facilityId', required: false })
+  incomeStatement(
+    @CurrentUser() u: AuthUser,
+    @Query('companyId', ParseUUIDPipe) companyId: string,
+    @Query('periodId') periodId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('compareFrom') compareFrom?: string,
+    @Query('compareTo') compareTo?: string,
+    @Query('facilityId') facilityId?: string,
+  ) {
+    return this.statements.incomeStatement(u, { companyId, periodId: periodId || undefined, from: isoOrThrow(from, 'from'), to: isoOrThrow(to, 'to'), compareFrom: isoOrThrow(compareFrom, 'compareFrom'), compareTo: isoOrThrow(compareTo, 'compareTo'), facilityId: facilityId || undefined });
+  }
+
+  @Get('balance-sheet')
+  @RequirePermissions(Permission.REPORT_READ)
+  @ApiOperation({ summary: 'Balance sheet in base currency at a date, company-wide, with a comparative date (default: the previous month end)' })
+  @ApiQuery({ name: 'companyId' })
+  @ApiQuery({ name: 'asOf' })
+  @ApiQuery({ name: 'compareAsOf', required: false })
+  balanceSheet(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('asOf') asOf: string, @Query('compareAsOf') compareAsOf?: string) {
+    if (!asOf) throw new DomainError('VALIDATION', 'asOf is required', 400);
+    return this.statements.balanceSheet(u, { companyId, asOf: isoOrThrow(asOf, 'asOf')!, compareAsOf: isoOrThrow(compareAsOf, 'compareAsOf') });
   }
 
   @Get('claim-to-cash')

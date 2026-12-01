@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
 import { DomainError, NotFound } from '../common/errors';
-import { approvedBudgetFor, dec, resolveExpenseKey, s4, voteHeadFigures, VoteHeadFigures } from './budgets-common';
+import { approvedBudgetFor, dec, NOT_ACCRUAL, resolveExpenseKey, s4, voteHeadFigures, VoteHeadFigures } from './budgets-common';
 
 const fmt = (f: VoteHeadFigures) => {
   const p = positionFigures(f);
@@ -60,7 +60,7 @@ export class BudgetReportsService {
       SELECT COALESCE(SUM(jl.base_debit - jl.base_credit), 0)::text AS total
         FROM journal_lines jl JOIN journals j ON j.id = jl.journal_id JOIN accounts a ON a.id = jl.account_id
        WHERE j.company_id = ${b.companyId}::uuid AND j.status IN ('POSTED', 'REVERSED') AND a.type = 'EXPENSE'
-         AND j.journal_date BETWEEN ${b.startDate}::date AND ${b.endDate}::date
+         AND j.journal_date BETWEEN ${b.startDate}::date AND ${b.endDate}::date ${NOT_ACCRUAL}
          AND NOT EXISTS (SELECT 1 FROM bg_vote_head_accounts m WHERE m.company_id = j.company_id AND m.account_id = jl.account_id AND (m.facility_id IS NULL OR m.facility_id = jl.facility_id))`;
     const [unassigned] = await this.prisma.$queryRaw<{ total: string; n: number; unconverted: number }[]>`
       SELECT COALESCE(SUM(ROUND((amount - relieved - released) * fx_rate, 4)), 0)::text AS total, COUNT(*)::int AS n,
@@ -99,7 +99,7 @@ export class BudgetReportsService {
           JOIN LATERAL (SELECT vote_head_id FROM bg_vote_head_accounts x WHERE x.company_id = j.company_id AND x.account_id = jl.account_id
                          AND (x.facility_id IS NULL OR x.facility_id = jl.facility_id) ORDER BY x.facility_id NULLS LAST LIMIT 1) m ON TRUE
          WHERE j.company_id = ${b.companyId}::uuid AND j.status IN ('POSTED', 'REVERSED') AND m.vote_head_id = ${voteHeadId}::uuid
-           AND j.journal_date BETWEEN ${b.startDate}::date AND ${b.endDate}::date
+           AND j.journal_date BETWEEN ${b.startDate}::date AND ${b.endDate}::date ${NOT_ACCRUAL}
          ORDER BY j.journal_date DESC, j.journal_no DESC LIMIT 300`,
       this.prisma.bgAllocationLine.findMany({ where: { voteHeadId, run: { status: 'APPROVED' } }, include: { run: { select: { runNo: true, approvedAt: true } } }, orderBy: { run: { approvedAt: 'desc' } }, take: 300 }),
     ]);

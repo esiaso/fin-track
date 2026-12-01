@@ -343,6 +343,47 @@ export class ApService {
   }
 
   /** Supplier statement: invoices (credit), credit notes and payments (debit) with running balance owed. */
+  /**
+   * AP control reconciliation, per currency in transaction currency: AP control (credit balance) vs open posted
+   * documents (credit notes negative), and supplier advances (debit balance) vs posted prepayments not yet applied.
+   */
+  async reconciliation(user: AuthUser, companyId: string) {
+    assertScope(user, Permission.AP_READ, companyId);
+    return this.reconcile(companyId);
+  }
+
+  /** Same as reconciliation(), without the access check: used by the period close checklist. */
+  async reconcile(companyId: string) {
+    const maps = await this.prisma.accountMapping.findMany({ where: { companyId, mappingKey: { in: ['AP_CONTROL', 'SUPPLIER_ADVANCES'] } }, include: { account: true } });
+    const accountIds = [...new Set(maps.map((m) => m.accountId))];
+    const gl = await this.prisma.journalLine.groupBy({ by: ['accountId', 'currency'], where: { accountId: { in: accountIds }, journal: { companyId, status: { in: ['POSTED', 'REVERSED'] } } }, _sum: { debit: true, credit: true } });
+    const docs = await this.prisma.apInvoice.findMany({ where: { companyId, status: { in: ['POSTED', 'PARTIALLY_SETTLED', 'SETTLED'] } }, select: { kind: true, currency: true, total: true, amountSettled: true, prepaymentApplied: true } });
+    const k = (acc: string, ccy: string) => `${acc}|${ccy}`;
+    const control = maps.find((m) => m.mappingKey === 'AP_CONTROL')?.accountId;
+    const advances = maps.find((m) => m.mappingKey === 'SUPPLIER_ADVANCES')?.accountId;
+    const glBal = new Map<string, Decimal>();
+    for (const g of gl) {
+      const net = dec(g._sum.debit).minus(dec(g._sum.credit));
+      glBal.set(k(g.accountId, g.currency), g.accountId === control ? net.neg() : net);
+    }
+    const sub = new Map<string, Decimal>();
+    const add = (key: string, v: Decimal) => sub.set(key, (sub.get(key) ?? d(0)).plus(v));
+    for (const i of docs) {
+      if (control) add(k(control, i.currency), dec(i.total).minus(dec(i.amountSettled)).mul(i.kind === 'CREDIT_NOTE' ? -1 : 1));
+      if (advances && i.kind === 'PREPAYMENT') add(k(advances, i.currency), dec(i.total).minus(dec(i.prepaymentApplied)));
+    }
+    const keys = new Set([...glBal.keys(), ...sub.keys()].filter((key) => !(glBal.get(key) ?? d(0)).isZero() || !(sub.get(key) ?? d(0)).isZero()));
+    return [...keys]
+      .map((key) => {
+        const [id, currency] = key.split('|');
+        const a = maps.find((m) => m.accountId === id)!.account;
+        const g = glBal.get(key) ?? d(0);
+        const s = sub.get(key) ?? d(0);
+        return { accountId: id, code: a.code, name: a.name, currency, glBalance: s4(g), subledgerBalance: s4(s), difference: s4(g.minus(s)), mappingKeys: maps.filter((m) => m.accountId === id).map((m) => m.mappingKey) };
+      })
+      .sort((a, b) => a.code.localeCompare(b.code) || a.currency.localeCompare(b.currency));
+  }
+
   async statement(user: AuthUser, supplierId: string, from?: string, to?: string) {
     const supplier = await this.prisma.supplier.findUnique({ where: { id: supplierId } });
     if (!supplier) throw NotFound('Supplier', supplierId);
