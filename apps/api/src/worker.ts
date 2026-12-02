@@ -16,6 +16,9 @@ import { SYSTEM_ACTOR_ID } from './common/system-actor';
 import { PacksService } from './reports/packs.service';
 import { PrivacyService } from './privacy/privacy.service';
 import { FopService } from './fop/fop.service';
+import { CreditService } from './credit/credit.service';
+import { LettersService } from './credit/letters.service';
+import { PlansService } from './credit/plans.service';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
@@ -24,6 +27,7 @@ class WorkerExtras {}
  * Background worker: consumes the inbox queue, sweeps stuck/retry-due inbox rows, relays the outbox and
  * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page,
  * syncs doctor fee entitlements from matched collections (hourly), produces scheduled management packs (every minute)
+ * evaluates payer credit status and payment plans (hourly), produces dunning letters (daily),
  * applies the data retention policy (daily) and freezes finance operations KPI results for ended periods (at start-up, then every 6 hours).
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
@@ -115,7 +119,21 @@ async function main() {
     fop.freezeAll().catch((err) => log.error(err));
   }, Number(process.env.FOP_FREEZE_INTERVAL_MS ?? 21_600_000));
 
+  // Credit control: account status and payment plans hourly (status changes go to CliniTrack through the outbox);
+  // statements and dunning letters produced daily, waiting for a person to send or print them.
+  const credit = app.get(CreditService);
+  const plans = app.get(PlansService);
+  const creditSweep = setInterval(() => {
+    plans.evaluateAll().then(() => credit.evaluateAll()).catch((err) => log.error(err));
+  }, Number(process.env.CREDIT_SWEEP_INTERVAL_MS ?? 3_600_000));
+  const letters = app.get(LettersService);
+  const dunningSweep = setInterval(() => {
+    letters.runAll().catch((err) => log.error(err));
+  }, Number(process.env.DUNNING_INTERVAL_MS ?? 86_400_000));
+
   const stop = async () => {
+    clearInterval(creditSweep);
+    clearInterval(dunningSweep);
     clearInterval(fopSweep);
     clearInterval(retentionSweep);
     clearInterval(packSweep);

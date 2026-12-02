@@ -1274,24 +1274,29 @@ model ArCreditNoteLine {
 
 enum WriteOffStatus {
   REQUESTED
+  /// Large write-off (C6): approved once, waiting for a second, different approver.
+  FIRST_APPROVED
   POSTED
   REJECTED
 }
 
 /// Write-off of an uncollectable item against the allowance for doubtful debts (A-AR-07). Maker-checker.
 model ArWriteOff {
-  id           String         @id @default(uuid()) @db.Uuid
-  companyId    String         @map("company_id") @db.Uuid
-  itemId       String         @map("item_id") @db.Uuid
-  amount       Decimal        @db.Decimal(20, 4)
-  reason       String
-  status       WriteOffStatus @default(REQUESTED)
-  requestedBy  String         @map("requested_by") @db.Uuid
-  decidedBy    String?        @map("decided_by") @db.Uuid
-  decidedAt    DateTime?      @map("decided_at") @db.Timestamptz(6)
-  decisionNote String?        @map("decision_note")
-  journalId    String?        @unique @map("journal_id") @db.Uuid
-  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                String         @id @default(uuid()) @db.Uuid
+  companyId         String         @map("company_id") @db.Uuid
+  itemId            String         @map("item_id") @db.Uuid
+  amount            Decimal        @db.Decimal(20, 4)
+  reason            String
+  status            WriteOffStatus @default(REQUESTED)
+  requestedBy       String         @map("requested_by") @db.Uuid
+  decidedBy         String?        @map("decided_by") @db.Uuid
+  decidedAt         DateTime?      @map("decided_at") @db.Timestamptz(6)
+  decisionNote      String?        @map("decision_note")
+  firstApprovedBy   String?        @map("first_approved_by") @db.Uuid
+  firstApprovedAt   DateTime?      @map("first_approved_at") @db.Timestamptz(6)
+  firstApprovalNote String?        @map("first_approval_note")
+  journalId         String?        @unique @map("journal_id") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
   item ArItem @relation(fields: [itemId], references: [id])
 
@@ -3559,28 +3564,264 @@ model FopTarget {
 
 /// A frozen result: one KPI, scope (ALL or a facility id), frequency and period. Never changed once written.
 model FopResult {
-  id          String    @id @default(uuid()) @db.Uuid
-  companyId   String    @map("company_id") @db.Uuid
-  scopeKey    String    @map("scope_key")
-  kpiCode     String    @map("kpi_code")
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  scopeKey    String   @map("scope_key")
+  kpiCode     String   @map("kpi_code")
   frequency   String
-  periodKey   String    @map("period_key")
-  periodStart DateTime  @map("period_start") @db.Date
-  periodEnd   DateTime  @map("period_end") @db.Date
+  periodKey   String   @map("period_key")
+  periodStart DateTime @map("period_start") @db.Date
+  periodEnd   DateTime @map("period_end") @db.Date
   status      String
-  numerator   Decimal?  @db.Decimal(20, 4)
-  denominator Decimal?  @db.Decimal(20, 4)
-  value       Decimal?  @db.Decimal(20, 4)
-  target      Decimal?  @db.Decimal(20, 4)
-  amber       Decimal?  @db.Decimal(20, 4)
-  targetId    String?   @map("target_id") @db.Uuid
+  numerator   Decimal? @db.Decimal(20, 4)
+  denominator Decimal? @db.Decimal(20, 4)
+  value       Decimal? @db.Decimal(20, 4)
+  target      Decimal? @db.Decimal(20, 4)
+  amber       Decimal? @db.Decimal(20, 4)
+  targetId    String?  @map("target_id") @db.Uuid
   rag         String
-  ownerUserId String?   @map("owner_user_id") @db.Uuid
-  detail      Json      @default("{}")
-  frozenBy    String    @map("frozen_by") @db.Uuid
-  frozenAt    DateTime  @default(now()) @map("frozen_at") @db.Timestamptz(6)
+  ownerUserId String?  @map("owner_user_id") @db.Uuid
+  detail      Json     @default("{}")
+  frozenBy    String   @map("frozen_by") @db.Uuid
+  frozenAt    DateTime @default(now()) @map("frozen_at") @db.Timestamptz(6)
 
   @@unique([companyId, scopeKey, kpiCode, frequency, periodKey])
   @@index([companyId, kpiCode, frequency, periodStart])
   @@map("fop_results")
+}
+
+// ───────────────────────────── Credit control (Increment 22) ─────────────────────────────
+
+enum CreditStatus {
+  ACTIVE
+  WATCH
+  SUSPENDED
+}
+
+enum CreditReviewStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+}
+
+/// A payer's credit account: the approved limit and review date, contact for letters, and the status last evaluated
+/// (exposure against the limit and ageing). Status changes are published to CliniTrack (fintrack.credit_status.changed).
+model CreditAccount {
+  id                String       @id @default(uuid()) @db.Uuid
+  companyId         String       @map("company_id") @db.Uuid
+  payerId           String       @map("payer_id") @db.Uuid
+  creditLimit       Decimal?     @map("credit_limit") @db.Decimal(20, 4)
+  reviewDate        DateTime?    @map("review_date") @db.Date
+  assessment        String?
+  approvedReviewId  String?      @map("approved_review_id") @db.Uuid
+  contactName       String?      @map("contact_name")
+  contactEmail      String?      @map("contact_email")
+  postalAddress     String?      @map("postal_address")
+  /// Unbilled work in progress reported by CliniTrack (base currency); counts towards exposure.
+  unbilledWip       Decimal      @default(0) @map("unbilled_wip") @db.Decimal(20, 4)
+  unbilledWipAsOf   DateTime?    @map("unbilled_wip_as_of") @db.Timestamptz(6)
+  status            CreditStatus @default(ACTIVE)
+  statusReason      String       @default("Not yet evaluated") @map("status_reason")
+  statusSince       DateTime     @default(now()) @map("status_since") @db.Timestamptz(6)
+  exposure          Decimal      @default(0) @db.Decimal(20, 4)
+  oldestDaysPastDue Int          @default(0) @map("oldest_days_past_due")
+  evaluatedAt       DateTime?    @map("evaluated_at") @db.Timestamptz(6)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([companyId, payerId])
+  @@map("ar_credit_accounts")
+}
+
+/// A proposed credit limit and review date with the assessment behind it. Applies only once another person approves.
+model CreditReview {
+  id           String             @id @default(uuid()) @db.Uuid
+  companyId    String             @map("company_id") @db.Uuid
+  payerId      String             @map("payer_id") @db.Uuid
+  creditLimit  Decimal            @map("credit_limit") @db.Decimal(20, 4)
+  reviewDate   DateTime           @map("review_date") @db.Date
+  assessment   String
+  status       CreditReviewStatus @default(DRAFT)
+  proposedBy   String             @map("proposed_by") @db.Uuid
+  proposedAt   DateTime           @default(now()) @map("proposed_at") @db.Timestamptz(6)
+  decidedBy    String?            @map("decided_by") @db.Uuid
+  decidedAt    DateTime?          @map("decided_at") @db.Timestamptz(6)
+  decisionNote String?            @map("decision_note")
+
+  @@index([companyId, status])
+  @@map("ar_credit_reviews")
+}
+
+/// Company credit thresholds (one row per company; defaults apply until saved).
+model CreditSettingsRow {
+  companyId                   String   @id @map("company_id") @db.Uuid
+  watchUtilisationPct         Decimal  @map("watch_utilisation_pct") @db.Decimal(7, 2)
+  watchOverdueDays            Int      @map("watch_overdue_days")
+  suspendOverdueDays          Int      @map("suspend_overdue_days")
+  writeOffSecondApprovalAbove Decimal  @map("write_off_second_approval_above") @db.Decimal(20, 4)
+  updatedBy                   String   @map("updated_by") @db.Uuid
+  updatedAt                   DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("ar_credit_settings")
+}
+
+/// The dunning ladder: which letter goes out at how many days past due.
+model DunningRuleRow {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  step         Int
+  code         String
+  name         String
+  daysOverdue  Int      @map("days_overdue")
+  templateCode String   @map("template_code")
+  active       Boolean  @default(true)
+  updatedBy    String   @map("updated_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([companyId, step])
+  @@unique([companyId, code])
+  @@map("ar_dunning_rules")
+}
+
+model LetterTemplate {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  code           String
+  name           String
+  currentVersion Int      @map("current_version")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  versions LetterTemplateVersion[]
+
+  @@unique([companyId, code])
+  @@map("ar_letter_templates")
+}
+
+/// Every change to a letter's wording is a new, unchangeable version with who changed it and why.
+model LetterTemplateVersion {
+  id         String   @id @default(uuid()) @db.Uuid
+  templateId String   @map("template_id") @db.Uuid
+  version    Int
+  subject    String
+  body       String
+  reason     String
+  createdBy  String   @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  template LetterTemplate @relation(fields: [templateId], references: [id])
+
+  @@unique([templateId, version])
+  @@map("ar_letter_template_versions")
+}
+
+enum LetterChannel {
+  EMAIL
+  PRINT
+}
+
+enum LetterStatus {
+  QUEUED
+  SENT
+  FAILED
+  PRINTED
+  CANCELLED
+}
+
+/// A statement or dunning letter to a payer, rendered from a template version, and its dispatch.
+model ArLetter {
+  id                String        @id @default(uuid()) @db.Uuid
+  companyId         String        @map("company_id") @db.Uuid
+  letterNo          String        @map("letter_no")
+  payerId           String        @map("payer_id") @db.Uuid
+  step              Int
+  ruleCode          String        @map("rule_code")
+  templateVersionId String        @map("template_version_id") @db.Uuid
+  currency          String        @db.Char(3)
+  totalOverdue      Decimal       @map("total_overdue") @db.Decimal(20, 4)
+  subject           String
+  body              String
+  channel           LetterChannel
+  toEmail           String?       @map("to_email")
+  status            LetterStatus  @default(QUEUED)
+  attempts          Int           @default(0)
+  lastError         String?       @map("last_error")
+  providerId        String?       @map("provider_id")
+  sentAt            DateTime?     @map("sent_at") @db.Timestamptz(6)
+  printedAt         DateTime?     @map("printed_at") @db.Timestamptz(6)
+  printedBy         String?       @map("printed_by") @db.Uuid
+  createdBy         String        @map("created_by") @db.Uuid
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  items ArLetterItem[]
+
+  @@unique([companyId, letterNo])
+  @@index([companyId, status])
+  @@index([companyId, payerId])
+  @@map("ar_letters")
+}
+
+/// The items a letter covered at each step: an item gets each step once (unique on item and step).
+model ArLetterItem {
+  id          String  @id @default(uuid()) @db.Uuid
+  letterId    String  @map("letter_id") @db.Uuid
+  itemId      String  @map("item_id") @db.Uuid
+  step        Int
+  daysPastDue Int     @map("days_past_due")
+  openAmount  Decimal @map("open_amount") @db.Decimal(20, 4)
+
+  letter ArLetter @relation(fields: [letterId], references: [id])
+
+  @@unique([itemId, step])
+  @@index([letterId])
+  @@map("ar_letter_items")
+}
+
+enum PaymentPlanStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  BROKEN
+  REJECTED
+  CANCELLED
+}
+
+/// An agreed schedule of instalments for a debtor's overdue balance. Approved by another person within their limit
+/// (approval limits, document type AR_PAYMENT_PLAN); kept or broken from cash allocated after approval.
+model PaymentPlan {
+  id           String            @id @default(uuid()) @db.Uuid
+  companyId    String            @map("company_id") @db.Uuid
+  planNo       String            @map("plan_no")
+  party        ArParty
+  payerId      String?           @map("payer_id") @db.Uuid
+  patientRef   String?           @map("patient_ref")
+  currency     String            @db.Char(3)
+  total        Decimal           @db.Decimal(20, 4)
+  status       PaymentPlanStatus @default(DRAFT)
+  note         String?
+  collected    Decimal           @default(0) @db.Decimal(20, 4)
+  shortBy      Decimal           @default(0) @map("short_by") @db.Decimal(20, 4)
+  proposedBy   String            @map("proposed_by") @db.Uuid
+  proposedAt   DateTime          @default(now()) @map("proposed_at") @db.Timestamptz(6)
+  decidedBy    String?           @map("decided_by") @db.Uuid
+  decidedAt    DateTime?         @map("decided_at") @db.Timestamptz(6)
+  decisionNote String?           @map("decision_note")
+  evaluatedAt  DateTime?         @map("evaluated_at") @db.Timestamptz(6)
+
+  instalments PaymentPlanInstalment[]
+
+  @@unique([companyId, planNo])
+  @@index([companyId, status])
+  @@map("ar_payment_plans")
+}
+
+model PaymentPlanInstalment {
+  id      String   @id @default(uuid()) @db.Uuid
+  planId  String   @map("plan_id") @db.Uuid
+  seq     Int
+  dueDate DateTime @map("due_date") @db.Date
+  amount  Decimal  @db.Decimal(20, 4)
+
+  plan PaymentPlan @relation(fields: [planId], references: [id])
+
+  @@unique([planId, seq])
+  @@map("ar_payment_plan_instalments")
 }

@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-75 cases in 16 areas. Cases marked **control** check that something is refused.
+81 cases in 17 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -11,14 +11,14 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 | Sign in as | Role | Tests |
 |---|---|---|
 | Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03, FA-01, FA-02, FA-03, FA-04 |
-| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FO-02, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04 |
+| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FO-02, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04, CC-06 |
 | Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FO-01, FO-02, FO-03, FX-01, CL-01, CL-03, CL-04, FA-05, AC-01, AC-02, AC-03, X-04 |
-| Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03, X-04 |
+| Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, CC-02, X-02, X-03, X-04 |
 | Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
-| Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, AR-08, AR-10, CB-04, FX-02 |
+| Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, AR-08, AR-10, CB-04, FX-02, CC-03 |
 | Irene Claims Officer | Claims Officer | AR-04, AR-09 |
-| James Debt Manager | Debt Manager | AR-05, AR-08, AR-10, KP-01 |
+| James Debt Manager | Debt Manager | AR-05, AR-08, AR-10, KP-01, CC-01, CC-04, CC-05 |
 | Kevin Payroll Accountant | Payroll Accountant | PR-04 |
 | Lucy Doctor Fees Accountant | Accountant (doctors’ fees) | DR-01, DR-02, DR-03 |
 | Mary Claims Manager | Claims Manager | AR-09, KP-02 |
@@ -27,7 +27,7 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 | Pauline Data Protection Officer | Data Protection Officer (company) | DP-01, DP-02, DP-03 |
 | Sam System Administrator | System Administrator | AC-01, AC-03 |
 | Ruth Group Data Protection Officer | Data Protection Officer (group) | DP-02 |
-| Rose Credit Control Manager | Credit Control Manager | — |
+| Rose Credit Control Manager | Credit Control Manager | CC-01, CC-02, CC-04, CC-05, CC-06 |
 | Tom Billing Lead | KPI owner (job role held in CliniTrack) | FO-03 |
 
 ## General ledger
@@ -1198,6 +1198,122 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 * November: Depreciation posted and Asset register vs ledger pass. December: Depreciation needs attention until a December run is posted.
 * After the stray journal, Asset register vs ledger needs attention with 1600 differing by 1,500. Reverse the journal to clear it.
 
+## Credit control
+
+### CC-01. A credit limit applies only after a second person approves it (control)
+
+**Tester:** Rose Credit Control Manager (Credit Control Manager), with James Debt Manager (Debt Manager)
+
+*Why:* Credit limits are set by one person and agreed by another, and each payer has a review date.
+
+**Steps**
+
+1. As the Debt Manager, open Credit control → Credit accounts and find the AAR limit of 50,000 waiting for approval. Try Approve.
+2. Sign in as Rose Credit Control Manager, open Credit accounts and try Reject with no note.
+3. Approve the AAR limit.
+4. Open AAR Insurance.
+
+**Expected**
+
+* At step 1 the Debt Manager is refused: they may propose limits but not approve them.
+* Reject needs a note.
+* After approval AAR shows a 50,000 limit with review date 31 Mar 2027, and the review lists who proposed and who approved it.
+
+### CC-02. A payer over its limit is suspended and CliniTrack is told (control)
+
+**Tester:** Rose Credit Control Manager (Credit Control Manager), with Dan Internal Auditor (Internal Auditor)
+
+*Why:* Exposure is measured against the limit and ageing; a suspended account is sent to CliniTrack so new credit can be stopped at registration.
+
+**Steps**
+
+1. Open Credit accounts. Look at the counts at the top, then at KPC (Kenya Pipeline Company) and MOH (Ministry of Health).
+2. Choose Re-check all accounts.
+3. As the Internal Auditor, open Audit trail and filter on CREDIT_STATUS_CHANGED.
+
+**Expected**
+
+* Two accounts are Suspended: KPC, with 28,000 exposure against a 25,000 limit (112% used), and MOH, whose oldest item is over 90 days past due. SHA is On watch (over 60 days).
+* Re-checking changes nothing and adds no second notice.
+* The audit trail has one CREDIT_STATUS_CHANGED entry per account that changed, each from Active.
+
+### CC-03. Reminder letters go once per step, by email or print
+
+**Tester:** Hassan AR Officer (AR Officer)
+
+*Why:* Statements at 30 days, reminders at 45 and 60, legal referral at 90; each item gets each step only once, and every dispatch is logged.
+
+**Steps**
+
+1. Open Credit control → Letters. Open the SHA second reminder and read it.
+2. Choose Run with today’s date.
+3. Choose Print letters as PDF and open the file.
+4. Look for letters to KPC or the Ministry of Health.
+
+**Expected**
+
+* There are three letters: a statement each for SHA and AAR, and a second reminder to SHA for NBO-INV-24001 (over 60 days past due).
+* Running again produces no new letters for the same items.
+* The PDF has one page per letter and the letters move to Printed. If email is configured, letters to payers with an email address are sent instead and show Sent.
+* There are none: both have an open promise to pay, so their reminders are paused.
+
+### CC-04. Change letter wording with a reason and keep the history (control)
+
+**Tester:** Rose Credit Control Manager (Credit Control Manager), with James Debt Manager (Debt Manager)
+
+*Why:* Letter wording is editable only by credit administrators, and every change is kept as a version.
+
+**Steps**
+
+1. As the Debt Manager, open Credit control → Letter wording, change a word in the Second reminder and try Save as new version.
+2. As Rose Credit Control Manager, add the line "Account reference: {{payer.code}}", give a reason and save.
+3. Try adding {{patient.name}} and save.
+4. Open version 1 from the history.
+
+**Expected**
+
+* The Debt Manager is refused.
+* Version 2 is in use, showing Rose’s name and the reason.
+* Refused: patient.name is not an allowed placeholder.
+* Version 1 still shows the starting wording; letters made before the change keep it.
+
+### CC-05. Approve a payment plan (control)
+
+**Tester:** Rose Credit Control Manager (Credit Control Manager), with James Debt Manager (Debt Manager)
+
+*Why:* Instalment plans are agreed by a second person within their approval limit, and pause reminders while kept.
+
+**Steps**
+
+1. As the Debt Manager, open Credit control → Payment plans and try Approve on the Ministry of Health plan.
+2. As Rose Credit Control Manager, approve it.
+3. Try proposing a second plan for the Ministry of Health.
+
+**Expected**
+
+* The Debt Manager is refused: they proposed it.
+* The plan becomes Active with its next instalment of 20,000 on 15 Jan 2027.
+* Refused: the debtor already has an active plan.
+
+### CC-06. A large write-off needs two approvers (control)
+
+**Tester:** Rose Credit Control Manager (Credit Control Manager), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Write-offs above the threshold need a second, different approver (C6).
+
+**Steps**
+
+1. As Rose, open Credit control → Credit rules and set "Write-offs above this amount" to 10,000. Save.
+2. As the Debt Manager, open invoice NBO-INV-24150 (KPC) and request a write-off of 12,000 on the 22,000 laboratory line, with a reason.
+3. As the Chief Accountant, open Write-offs & provisions, type a note and Approve.
+4. Approve it again as the Chief Accountant, then as the Finance Controller.
+5. Set the threshold back to 500,000.
+
+**Expected**
+
+* After step 3 the request shows First approved, awaiting second approver; nothing is posted.
+* The Chief Accountant is refused the second approval; the Finance Controller’s approval posts the write-off journal.
+
 ## Users and access
 
 ### AC-01. Approve a new starter’s role (control)
@@ -1342,6 +1458,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Fixed assets | FA-01 to FA-05 passed; Asset categories, useful lives and the capitalisation threshold agreed (A-FA-01, A-FA-02); Depreciation, disposal and transfer rules agreed with the auditors (A-FA-03 to A-FA-06) | Chief Accountant / Finance Controller |
 | Performance and reports | KP-01, KP-02, RP-01, RP-02 passed; KPI targets and weights signed off (A-KPI-*) | Finance Controller |
 | Finance operations KPIs | FO-01 to FO-03 passed; KPI definitions, default targets and amber bands agreed (A-FOP-01 to A-FOP-04); Owners named for every KPI that has data | Finance Controller / Chief Accountant |
+| Credit control | CC-01 to CC-06 passed; Status thresholds, escalation days and the large write-off threshold agreed (A-CC-*); Letter wording approved, including any legal wording | Credit Control Manager / Finance Controller |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
 | Users and access | AC-01 to AC-03 passed; Role conflicts list and who approves access agreed (A-ACC-*); Joiner, mover and leaver procedure agreed with HR (docs/runbook.md) | Finance Controller |
 | Access, audit and go-live | X-01 to X-04 passed; SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03); All Fail results fixed and re-tested, or accepted in writing; Runbook go-live checklist complete (docs/runbook.md) | Finance Director |

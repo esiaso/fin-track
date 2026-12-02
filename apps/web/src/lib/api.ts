@@ -352,9 +352,11 @@ export interface PayerImportDetail extends PayerImportRow { headerRow: number; m
 
 // ───────────── Files ─────────────
 /** Fetch a file with the session token and hand it to the browser as a download (no new tab, no token in the URL). */
-export async function downloadFile(path: string, fallbackName = 'download') {
+export async function downloadFile(path: string, fallbackName = 'download', init: { method?: string; body?: unknown } = {}) {
   const token = session.token();
-  const res = await fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(`${API_URL}${path}`, { method: init.method ?? 'GET', headers, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
   if (res.status === 401 && token) session.signOut('expired');
   if (!res.ok) {
     const body = await res.json().catch(() => null);
@@ -572,3 +574,26 @@ export interface FopDetail {
 }
 export const FOP_UNIT_SUFFIX: Record<FopDefinition['unit'], string> = { PCT: '%', HOURS: ' h', DAYS: ' days', BUSINESS_DAYS: ' business days', WORKING_DAYS: ' working days' };
 export const fopValue = (v: string | null | undefined, unit: FopDefinition['unit']) => (v === null || v === undefined ? '—' : `${Number(v).toLocaleString('en-US', { maximumFractionDigits: unit === 'PCT' ? 2 : 1 })}${FOP_UNIT_SUFFIX[unit]}`);
+
+// ───────────── Credit control ─────────────
+export type CreditStatus = 'ACTIVE' | 'WATCH' | 'SUSPENDED';
+export interface CreditSettings { watchUtilisationPct: string; watchOverdueDays: number; suspendOverdueDays: number; writeOffSecondApprovalAbove: string; isDefault?: boolean; updatedAt?: string | null }
+export interface CreditAccountView {
+  id: string; payerId: string; currency: string; creditLimit: string | null; reviewDate: string | null; assessment: string | null;
+  contactName: string | null; contactEmail: string | null; postalAddress: string | null; unbilledWip: string; unbilledWipAsOf: string | null;
+  status: CreditStatus; statusReason: string; statusSince: string; exposure: string; oldestDaysPastDue: number; evaluatedAt: string | null; utilisationPct: string | null;
+}
+export interface CreditAccountRow extends CreditAccountView { payer: Payer & { id: string }; pendingReviews: number; reviewOverdue: boolean }
+export interface CreditReview { id: string; payerId: string; creditLimit: string; reviewDate: string; assessment: string; status: string; proposedBy: string; proposedAt: string; decidedBy: string | null; decidedAt: string | null; decisionNote: string | null; proposedByName: string | null; decidedByName: string | null; payer?: PayerRef | null }
+export interface LetterRow { id: string; letterNo: string; payerId: string; step: number; ruleCode: string; currency: string; totalOverdue: string; subject?: string; channel: 'EMAIL' | 'PRINT'; toEmail: string | null; status: string; attempts?: number; lastError: string | null; sentAt: string | null; printedAt: string | null; createdAt: string; payer?: PayerRef | null; itemCount?: number }
+export interface LetterDetail extends LetterRow { subject: string; body: string; payer: PayerRef; template: { code: string; name: string; version: number }; items: { id: string; itemId: string; step: number; daysPastDue: number; openAmount: string }[] }
+export interface PlanInstalment { id: string; seq: number; dueDate: string; amount: string }
+export interface PaymentPlan { id: string; planNo: string; party: Party; payerId: string | null; patientRef: string | null; currency: string; total: string; status: string; note: string | null; collected: string; shortBy: string; proposedBy: string; proposedAt: string; decidedBy: string | null; decidedAt: string | null; decisionNote: string | null; instalments: PlanInstalment[]; payer?: PayerRef | null; proposedByName?: string | null; decidedByName?: string | null; nextDue?: PlanInstalment | null }
+export interface CreditAccountDetail { payer: Payer & { id: string }; account: CreditAccountView; reviews: CreditReview[]; letters: LetterRow[]; plans: PaymentPlan[] }
+export interface TemplateVersion { id: string; version: number; subject: string; body: string; reason: string; createdBy: string; createdAt: string; createdByName: string | null }
+export interface LetterTemplateRow { id: string; code: string; name: string; currentVersion: number; current: TemplateVersion | null; versions: TemplateVersion[] }
+export interface DunningRule { step: number; code: string; name: string; daysOverdue: number; templateCode: string; active: boolean }
+export interface DunningRunResult { asOf: string; letters: { id: string; letterNo: string; payerCode: string; ruleCode: string; items: number; channel: string }[]; pausedPayers: string[]; steps: number }
+export const CREDIT_STATUS_LABEL: Record<CreditStatus, string> = { ACTIVE: 'Active', WATCH: 'On watch', SUSPENDED: 'Suspended' };
+export const LETTER_STEP_LABEL: Record<string, string> = { STATEMENT: 'Statement', LETTER_1: 'First reminder', LETTER_2: 'Second reminder', LEGAL: 'Legal referral' };
+export const letterStep = (code: string) => LETTER_STEP_LABEL[code] ?? code.replace(/_/g, ' ').toLowerCase();

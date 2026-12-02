@@ -28,7 +28,7 @@ export default function WriteOffsPage() {
   const approveRun = useMutation({ mutationFn: (id: string) => api(`/ar/provisions/runs/${id}/approve`, { method: 'POST', body: '{}' }), onSuccess: refresh });
   const cancelRun = useMutation({ mutationFn: (id: string) => api(`/ar/provisions/runs/${id}/cancel`, { method: 'POST', body: '{}' }), onSuccess: refresh });
   const err = wo.error ?? runs.error ?? decide.error ?? createRun.error ?? approveRun.error ?? cancelRun.error;
-  const pending = wo.data?.filter((w) => w.status === 'REQUESTED') ?? [];
+  const pending = wo.data?.filter((w) => w.status === 'REQUESTED' || w.status === 'FIRST_APPROVED') ?? [];
   const latest = runs.data?.[0];
 
   return (
@@ -38,7 +38,7 @@ export default function WriteOffsPage() {
       <div className="grid grid-cols-12 gap-6">
         <div className="col-span-12 space-y-6 2xl:col-span-7">
           <Card>
-            <CardHeader title="Write-off requests" subtitle="Posted against the allowance for doubtful debts. The approver must not be the requester." />
+            <CardHeader title="Write-off requests" subtitle="Posted against the allowance for doubtful debts. The approver must not be the requester. Large write-offs need a second approver." />
             {pending.length > 0 && <CardBody className="pb-0"><input className="input" placeholder="Decision note (required)" value={note} onChange={(e) => setNote(e.target.value)} /></CardBody>}
             <div className="mt-4">
               <Table>
@@ -51,9 +51,9 @@ export default function WriteOffsPage() {
                       <TD className="text-right">{formatAmount(w.amount)}</TD>
                       <TD className="max-w-[220px] truncate" title={w.reason}>{w.reason}</TD>
                       <TD>{formatDate(w.createdAt)}</TD>
-                      <TD><StatusBadge status={w.status} /></TD>
+                      <TD><StatusBadge status={w.status} />{w.status === 'FIRST_APPROVED' && <div className="text-xs text-dark-5">Awaiting second approver</div>}</TD>
                       <TD className="space-x-1 text-right">
-                        {w.status === 'REQUESTED' && <>
+                        {(w.status === 'REQUESTED' || w.status === 'FIRST_APPROVED') && <>
                           <Button size="sm" variant="success" disabled={note.length < 3 || decide.isPending} onClick={() => decide.mutate({ id: w.id, approve: true })}>Approve</Button>
                           <Button size="sm" variant="outline" disabled={note.length < 3 || decide.isPending} onClick={() => decide.mutate({ id: w.id, approve: false })}>Reject</Button>
                         </>}

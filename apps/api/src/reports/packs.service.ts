@@ -23,6 +23,7 @@ import { PayrollRemittancesService } from '../payroll/remittances.service';
 import { DoctorReportsService } from '../doctors/reports.service';
 import { KpisService } from '../kpis/kpis.service';
 import { FopService } from '../fop/fop.service';
+import { CreditService } from '../credit/credit.service';
 import { AssetsService } from '../assets/assets.service';
 import { SYSTEM_ACTOR_ID } from '../common/system-actor';
 import { logAccess, PERSONAL_SECTIONS } from '../privacy/access-log';
@@ -85,6 +86,7 @@ export class PacksService {
     private readonly doctors: DoctorReportsService,
     private readonly kpis: KpisService,
     private readonly fop: FopService,
+    private readonly credit: CreditService,
     private readonly statements: StatementsService,
     private readonly assets: AssetsService,
   ) {}
@@ -263,6 +265,23 @@ export class PacksService {
         const cards = (await this.kpis.listScorecards(user, { companyId: c.companyId })).filter((s) => s.periodTo.toISOString().slice(0, 10) >= c.from && s.periodFrom.toISOString().slice(0, 10) <= c.to);
         const rows = cards.map((s) => ({ role: s.role.replace('_', ' ').toLowerCase(), subject: s.subject?.name ?? 'Team', period: `${s.periodFrom.toISOString().slice(0, 10)} to ${s.periodTo.toISOString().slice(0, 10)}`, status: s.status, totalScore: s.totalScore?.toString() ?? null, rating: s.rating?.replace('_', ' ').toLowerCase() ?? null, openAppeals: s.openAppeals }));
         return { subtitle: 'Collection and claims team scorecards overlapping the period (drafts are marked as such)', tables: [{ columns: [{ key: 'role', label: 'Role', width: 1.4 }, { key: 'subject', label: 'Person', width: 2 }, { key: 'period', label: 'Period', width: 1.8 }, { key: 'status', label: 'Status' }, { key: 'totalScore', label: 'Score', kind: 'amount', width: 0.8 }, { key: 'rating', label: 'Rating' }, { key: 'openAppeals', label: 'Open appeals', kind: 'int', width: 0.8 }], rows }], notes: [`Scores are weighted against approved targets; each KPI is capped. See ${kpiByCode('DM_CEI') ? 'the KPI catalogue' : 'KPIs'} for definitions.`] };
+      }
+      case 'CREDIT_REVIEW': {
+        const accts = await this.credit.accounts(user, c.companyId);
+        const rows = accts.map((a) => ({
+          payer: `${a.payer.code} ${a.payer.name}`, status: a.status === 'WATCH' ? 'On watch' : a.status === 'SUSPENDED' ? 'Suspended' : 'Active', limit: a.creditLimit, exposure: a.exposure,
+          utilisation: a.utilisationPct, oldest: a.oldestDaysPastDue, review: a.reviewDate ? `${a.reviewDate}${a.reviewOverdue ? ' (overdue)' : ''}` : 'not set', reason: a.statusReason,
+        }));
+        const suspended = rows.filter((r) => r.status === 'Suspended');
+        const cols = [{ key: 'payer', label: 'Payer', width: 2.2 }, { key: 'status', label: 'Status', width: 0.9 }, { key: 'limit', label: 'Credit limit', kind: 'amount' as const }, { key: 'exposure', label: 'Exposure', kind: 'amount' as const }, { key: 'utilisation', label: 'Used', kind: 'pct' as const, width: 0.6 }, { key: 'oldest', label: 'Oldest days past due', kind: 'int' as const, width: 0.9 }, { key: 'review', label: 'Next review', width: 1.1 }];
+        return {
+          subtitle: 'Every payer account by status and exposure (open receivables plus unbilled work reported by CliniTrack), with the suspension list',
+          tables: [
+            { title: 'Suspension list', columns: [...cols.slice(0, 4), { key: 'reason', label: 'Why', width: 3 }], rows: suspended },
+            { title: 'All payer accounts', columns: cols, rows },
+          ],
+          notes: [`${suspended.length} suspended and ${rows.filter((r) => r.status === 'On watch').length} on watch. Status changes are sent to CliniTrack, which decides whether to require deposits or stop credit.`],
+        };
       }
       case 'FOP_KPIS': {
         const reg = await this.fop.register(user, { companyId: c.companyId, facilityId: c.facilityId });

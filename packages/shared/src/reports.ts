@@ -20,6 +20,7 @@ export const REPORT_SECTIONS = [
   { code: 'DOCTOR_FUND', title: 'Doctor fund', permission: Permission.DOCTORS_READ },
   { code: 'KPI_SCORECARDS', title: 'Collection and claims scorecards', permission: Permission.KPI_READ },
   { code: 'FOP_KPIS', title: 'Finance operations KPIs', permission: Permission.FOP_READ },
+  { code: 'CREDIT_REVIEW', title: 'Credit review and suspension list', permission: Permission.AR_READ },
   { code: 'ASSET_REGISTER', title: 'Fixed asset register', permission: Permission.ASSET_READ },
 ] as const;
 export type ReportSectionCode = (typeof REPORT_SECTIONS)[number]['code'];

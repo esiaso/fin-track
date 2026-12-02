@@ -2,7 +2,7 @@ import {
   LayoutDashboard, BookOpenText, FileWarning, Wallet, Clock3, FilePlus2, Scale, CalendarClock, Inbox, ShieldCheck, Settings,
   Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, FileSpreadsheet, ArrowLeftRight, BadgeCheck, Repeat, Undo2, Building, TrendingUp, SlidersHorizontal, Gavel, Briefcase, FileBarChart, Filter, AlarmClock, Lock, Eye, UserSearch, Coins, RefreshCcw, type LucideIcon,
   UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList, HardDrive, TrendingDown, Scale3d, Tags,
-  FileUp, Gauge, Flag,
+  FileUp, Gauge, Flag, CreditCard, Mail, PenLine, CalendarRange, Sliders,
 } from 'lucide-react';
 
 import { Permission, permissionsFor } from '@fintrack/shared';
@@ -109,6 +109,19 @@ export const NAV: NavGroup[] = [
       { title: 'Payer file uploads', href: '/ar/uploads', icon: FileUp },
       { title: 'Collections', href: '/ar/collections', icon: PhoneCall },
       { title: 'Write-offs & provisions', href: '/ar/write-offs', icon: FileX2 },
+    ],
+  },
+  {
+    id: 'credit',
+    label: 'Credit control',
+    icon: CreditCard,
+    perm: P.AR_READ,
+    items: [
+      { title: 'Credit accounts', href: '/credit', icon: CreditCard },
+      { title: 'Letters', href: '/credit/letters', icon: Mail },
+      { title: 'Payment plans', href: '/credit/plans', icon: CalendarRange },
+      { title: 'Letter wording', href: '/credit/templates', icon: PenLine },
+      { title: 'Credit rules', href: '/credit/settings', icon: Sliders },
     ],
   },
   {

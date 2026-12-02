@@ -39,7 +39,7 @@ export const TESTERS: Tester[] = [
   { key: 'dpo', name: 'Pauline Data Protection Officer', role: 'Data Protection Officer (company)', does: 'Access log, holds, data requests' },
   { key: 'admin', name: 'Sam System Administrator', role: 'System Administrator', does: 'Adds people and asks for role changes; disables leavers' },
   { key: 'groupDpo', name: 'Ruth Group Data Protection Officer', role: 'Data Protection Officer (group)', does: 'Retention runs and group legal holds' },
-  { key: 'creditManager', name: 'Rose Credit Control Manager', role: 'Credit Control Manager', does: 'Owns debtor days; reads the credit control KPIs' },
+  { key: 'creditManager', name: 'Rose Credit Control Manager', role: 'Credit Control Manager', does: 'Approves credit limits and payment plans, owns letter wording; owns debtor days; reads the credit control KPIs' },
   { key: 'kpiOwner', name: 'Tom Billing Lead', role: 'KPI owner (job role held in CliniTrack)', does: 'Owns the billing error KPI' },
 ];
 
@@ -589,6 +589,43 @@ export const CASES: UatCase[] = [
       'After the stray journal, Asset register vs ledger needs attention with 1600 differing by 1,500. Reverse the journal to clear it.',
     ],
   },
+  // ── Credit control ──
+  {
+    id: 'CC-01', area: 'Credit control', tester: 'creditManager', with: 'debtManager', control: true, title: 'A credit limit applies only after a second person approves it',
+    why: 'Credit limits are set by one person and agreed by another, and each payer has a review date.',
+    steps: ['As the Debt Manager, open Credit control → Credit accounts and find the AAR limit of 50,000 waiting for approval. Try Approve.', 'Sign in as Rose Credit Control Manager, open Credit accounts and try Reject with no note.', 'Approve the AAR limit.', 'Open AAR Insurance.'],
+    expected: ['At step 1 the Debt Manager is refused: they may propose limits but not approve them.', 'Reject needs a note.', 'After approval AAR shows a 50,000 limit with review date 31 Mar 2027, and the review lists who proposed and who approved it.'],
+  },
+  {
+    id: 'CC-02', area: 'Credit control', tester: 'creditManager', with: 'auditor', control: true, title: 'A payer over its limit is suspended and CliniTrack is told',
+    why: 'Exposure is measured against the limit and ageing; a suspended account is sent to CliniTrack so new credit can be stopped at registration.',
+    steps: ['Open Credit accounts. Look at the counts at the top, then at KPC (Kenya Pipeline Company) and MOH (Ministry of Health).', 'Choose Re-check all accounts.', 'As the Internal Auditor, open Audit trail and filter on CREDIT_STATUS_CHANGED.'],
+    expected: ['Two accounts are Suspended: KPC, with 28,000 exposure against a 25,000 limit (112% used), and MOH, whose oldest item is over 90 days past due. SHA is On watch (over 60 days).', 'Re-checking changes nothing and adds no second notice.', 'The audit trail has one CREDIT_STATUS_CHANGED entry per account that changed, each from Active.'],
+  },
+  {
+    id: 'CC-03', area: 'Credit control', tester: 'arOfficer', title: 'Reminder letters go once per step, by email or print',
+    why: 'Statements at 30 days, reminders at 45 and 60, legal referral at 90; each item gets each step only once, and every dispatch is logged.',
+    steps: ['Open Credit control → Letters. Open the SHA second reminder and read it.', 'Choose Run with today’s date.', 'Choose Print letters as PDF and open the file.', 'Look for letters to KPC or the Ministry of Health.'],
+    expected: ['There are three letters: a statement each for SHA and AAR, and a second reminder to SHA for NBO-INV-24001 (over 60 days past due).', 'Running again produces no new letters for the same items.', 'The PDF has one page per letter and the letters move to Printed. If email is configured, letters to payers with an email address are sent instead and show Sent.', 'There are none: both have an open promise to pay, so their reminders are paused.'],
+  },
+  {
+    id: 'CC-04', area: 'Credit control', tester: 'creditManager', with: 'debtManager', control: true, title: 'Change letter wording with a reason and keep the history',
+    why: 'Letter wording is editable only by credit administrators, and every change is kept as a version.',
+    steps: ['As the Debt Manager, open Credit control → Letter wording, change a word in the Second reminder and try Save as new version.', 'As Rose Credit Control Manager, add the line "Account reference: {{payer.code}}", give a reason and save.', 'Try adding {{patient.name}} and save.', 'Open version 1 from the history.'],
+    expected: ['The Debt Manager is refused.', 'Version 2 is in use, showing Rose’s name and the reason.', 'Refused: patient.name is not an allowed placeholder.', 'Version 1 still shows the starting wording; letters made before the change keep it.'],
+  },
+  {
+    id: 'CC-05', area: 'Credit control', tester: 'creditManager', with: 'debtManager', control: true, title: 'Approve a payment plan',
+    why: 'Instalment plans are agreed by a second person within their approval limit, and pause reminders while kept.',
+    steps: ['As the Debt Manager, open Credit control → Payment plans and try Approve on the Ministry of Health plan.', 'As Rose Credit Control Manager, approve it.', 'Try proposing a second plan for the Ministry of Health.'],
+    expected: ['The Debt Manager is refused: they proposed it.', 'The plan becomes Active with its next instalment of 20,000 on 15 Jan 2027.', 'Refused: the debtor already has an active plan.'],
+  },
+  {
+    id: 'CC-06', area: 'Credit control', tester: 'creditManager', with: 'checker', control: true, title: 'A large write-off needs two approvers',
+    why: 'Write-offs above the threshold need a second, different approver (C6).',
+    steps: ['As Rose, open Credit control → Credit rules and set "Write-offs above this amount" to 10,000. Save.', 'As the Debt Manager, open invoice NBO-INV-24150 (KPC) and request a write-off of 12,000 on the 22,000 laboratory line, with a reason.', 'As the Chief Accountant, open Write-offs & provisions, type a note and Approve.', 'Approve it again as the Chief Accountant, then as the Finance Controller.', 'Set the threshold back to 500,000.'],
+    expected: ['After step 3 the request shows First approved, awaiting second approver; nothing is posted.', 'The Chief Accountant is refused the second approval; the Finance Controller’s approval posts the write-off journal.'],
+  },
   // ── Users and access ──
   {
     id: 'AC-01', area: 'Users and access', tester: 'controller', with: 'admin', control: true, title: 'Approve a new starter’s role',
@@ -648,6 +685,7 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Fixed assets', checks: ['FA-01 to FA-05 passed', 'Asset categories, useful lives and the capitalisation threshold agreed (A-FA-01, A-FA-02)', 'Depreciation, disposal and transfer rules agreed with the auditors (A-FA-03 to A-FA-06)'], signer: 'Chief Accountant / Finance Controller' },
   { area: 'Performance and reports', checks: ['KP-01, KP-02, RP-01, RP-02 passed', 'KPI targets and weights signed off (A-KPI-*)'], signer: 'Finance Controller' },
   { area: 'Finance operations KPIs', checks: ['FO-01 to FO-03 passed', 'KPI definitions, default targets and amber bands agreed (A-FOP-01 to A-FOP-04)', 'Owners named for every KPI that has data'], signer: 'Finance Controller / Chief Accountant' },
+  { area: 'Credit control', checks: ['CC-01 to CC-06 passed', 'Status thresholds, escalation days and the large write-off threshold agreed (A-CC-*)', 'Letter wording approved, including any legal wording'], signer: 'Credit Control Manager / Finance Controller' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
   { area: 'Users and access', checks: ['AC-01 to AC-03 passed', 'Role conflicts list and who approves access agreed (A-ACC-*)', 'Joiner, mover and leaver procedure agreed with HR (docs/runbook.md)'], signer: 'Finance Controller' },
   { area: 'Access, audit and go-live', checks: ['X-01 to X-04 passed', 'SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03)', 'All Fail results fixed and re-tested, or accepted in writing', 'Runbook go-live checklist complete (docs/runbook.md)'], signer: 'Finance Director' },
