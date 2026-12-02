@@ -9405,6 +9405,216 @@
         ]
       }
     },
+    "/api/v1/feeds/unbilled": {
+      "get": {
+        "operationId": "FeedsController_unbilled",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD; default the first of the month",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD; default today",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "OPEN",
+                "CLEARED",
+                "ALL"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unbilled services and revenue leakage: rendered versus billed per department, and the services still unbilled",
+        "tags": [
+          "feeds"
+        ]
+      }
+    },
+    "/api/v1/feeds/unbilled/{id}/note": {
+      "post": {
+        "operationId": "FeedsController_note",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnbilledNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record why a service was not billed (root cause and note)",
+        "tags": [
+          "feeds"
+        ]
+      }
+    },
+    "/api/v1/feeds/time-bar": {
+      "get": {
+        "operationId": "FeedsController_timeBarList",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "description": "true lists unclaimed invoices not yet near the deadline too",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Claims time bar: unclaimed payer invoices nearing or past the payer's submission deadline",
+        "tags": [
+          "feeds"
+        ]
+      }
+    },
+    "/api/v1/feeds/stock-outs": {
+      "get": {
+        "operationId": "FeedsController_stockOutList",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "SupplyTrack monthly stock-out counts for essential items",
+        "tags": [
+          "feeds"
+        ]
+      }
+    },
     "/api/v1/treasury/rules": {
       "get": {
         "operationId": "TreasuryController_ruleList",
@@ -18564,6 +18774,31 @@
           "resolution"
         ]
       },
+      "UnbilledNoteDto": {
+        "type": "object",
+        "properties": {
+          "rootCause": {
+            "type": "string",
+            "enum": [
+              "CHARGE_NOT_CAPTURED",
+              "DOCUMENTATION_PENDING",
+              "PRE_AUTH_PENDING",
+              "PATIENT_LEFT",
+              "WAIVER",
+              "SYSTEM_ERROR",
+              "OTHER"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "example": "Theatre notes not signed; ward clerk following up with the surgeon"
+          }
+        },
+        "required": [
+          "rootCause",
+          "note"
+        ]
+      },
       "RuleProposalDto": {
         "type": "object",
         "properties": {
@@ -18588,6 +18823,8 @@
               "DOCUMENT_RETENTION_YEARS",
               "TARIFF_COMMITTEE_APPROVALS",
               "TARIFF_PRICE_TOLERANCE",
+              "BILLING_UNBILLED_NOTE_DAYS",
+              "CLAIM_TIME_BAR_WARN_DAYS",
               "PLAN_MAX_INSTALMENTS"
             ]
           },
@@ -19402,6 +19639,12 @@
           "creditTermsDays": {
             "type": "number",
             "example": 30
+          },
+          "submissionWindowDays": {
+            "type": "object",
+            "example": 90,
+            "nullable": true,
+            "description": "Claims time bar: days from the invoice date within which this payer accepts a claim; null for no limit (Increment 26)"
           },
           "active": {
             "type": "boolean"

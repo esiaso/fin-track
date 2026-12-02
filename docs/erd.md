@@ -643,6 +643,21 @@ erDiagram
   tr_cashier_sessions |o..o{ ar_remittances : "cashier_session_ref"
 ```
 
+## Data feeds (Increment 26)
+
+`bl_day_summaries` hold CliniTrack's rendered and billed counts and values per facility, business day and department (unique; a later version of the day replaces its rows). `bl_unbilled_items` (unique per company, facility and CliniTrack item reference) are the services still unbilled, OPEN until a later day's list no longer has them (then CLEARED with the date), with the root cause and note. `sc_stock_out_summaries` (unique per company, facility and month) hold SupplyTrack's essential items requested and stock-out incidents. `ar_payers` gain `submission_window_days`; `ar_invoices` gain `clinical_signoff_at` and `finalized_at`; `ar_claims` gain `discharge_at` and `dispatched_at`; `ar_claim_lines` gain `rejection_category`; `pr_batches` gain `salary_date` and `correction_value`.
+
+```mermaid
+erDiagram
+  companies ||--o{ bl_day_summaries : "rendered vs billed"
+  facilities ||--o{ bl_day_summaries : facility
+  companies ||--o{ bl_unbilled_items : "unbilled services"
+  facilities ||--o{ bl_unbilled_items : facility
+  users |o--o{ bl_unbilled_items : "noted by"
+  companies ||--o{ sc_stock_out_summaries : "stock-outs"
+  facilities ||--o{ sc_stock_out_summaries : facility
+```
+
 ## Tariff governance (Increment 25)
 
 `trf_services` (unique per company and code) are the chargemaster, with `trf_package_components` for packages. `trf_prices` are the approved versions per service, payer (null: cash) and scheme, with the change request they came from; never changed. `trf_change_requests` (number `TCR-nnnnnn`) have `trf_change_lines` (one per service, payer and scheme; the price in force when added and the proposed price) with `trf_cost_lines`, and `trf_approvals` (one per member). `trf_item_costs` and `trf_staff_rates` are dated cost lists. `trf_review_schedules` (one per company and department) have `trf_reviews` (one per due date); a change request can point at the review it came from. `trf_price_exceptions` (one per invoice line) hold the billed and approved prices, the result and how it was settled. `ar_invoices` gain `scheme_code`; `ar_invoice_lines` gain `service_code`, `quantity` and `unit_price`.

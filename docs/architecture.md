@@ -214,6 +214,32 @@ flowchart LR
 * A file with any row in error cannot be applied; warnings are skipped or left unapplied. A partial unique index keeps one live copy of a file per company and kind.
 
 
+### Data feeds (Increment 26)
+
+```mermaid
+flowchart LR
+  CT[CliniTrack] -->|clinitrack.billing.daily_summary| BF[BillingFeedService.ingest]
+  BF --> DS[(bl_day_summaries)]
+  BF -->|latest day only| UB[(bl_unbilled_items OPEN / CLEARED + root cause)]
+  CT -->|invoice: clinical_signoff_at, finalized_at| INV[(ar_invoices)]
+  CT -->|claim: discharge_at, dispatched_at| CL[(ar_claims)]
+  CT -->|adjudication: rejection_category| CLL[(ar_claim_lines)]
+  PT[PeopleTrack] -->|payroll: salary_date, correction_value| PB[(pr_batches)]
+  ST[SupplyTrack] -->|supplytrack.stock_out.monthly| SO[(sc_stock_out_summaries)]
+  PY[(ar_payers.submission_window_days)] --> TB[TimeBarService.worklist]
+  INV --> TB
+  DS --> K11[KPI 1.1]
+  INV --> K13[KPI 1.3]
+  CL --> K21[KPI 2.1]
+  CLL --> K63[KPI 6.3]
+  PB --> K7[KPIs 7.1, 7.2]
+  SO --> K83[KPI 8.3]
+```
+
+* FinTrack defines the contracts (`packages/shared/src/feeds.ts`, new optional fields in `events.ts`); the apps own sending them. Pure helpers (completeness, ageing, time bar, elapsed hours) are shared and unit-tested.
+* The daily summary is a snapshot: only the latest day stored for a facility opens and clears unbilled items, so a late copy of an earlier day cannot reopen what was billed since. A day, a stock-out month and a cashier session all keep the version they came from and ignore older versions.
+* Nothing here posts to the ledger: the feeds are measurement only.
+
 ### Tariff governance (Increment 25)
 
 ```mermaid

@@ -13,7 +13,7 @@ const iso = (x: Date) => x.toISOString().slice(0, 10);
  * controller (period:manage); tariff rules by the tariff team and the Tariff Committee; the rest by treasury.
  */
 const perms = (key: string) =>
-  key.startsWith('PLAN_') ? { manage: Permission.AR_MANAGE, approve: Permission.AR_APPROVE }
+  key.startsWith('PLAN_') || key.startsWith('BILLING_') || key.startsWith('CLAIM_') ? { manage: Permission.AR_MANAGE, approve: Permission.AR_APPROVE }
   : key.startsWith('TARIFF_') ? { manage: Permission.TARIFF_MANAGE, approve: Permission.TARIFF_APPROVE }
   : key.startsWith('JOURNAL_') || key.startsWith('DOCUMENT_') ? { manage: Permission.JOURNAL_CREATE, approve: Permission.PERIOD_MANAGE }
   : { manage: Permission.CASH_MANAGE, approve: Permission.CASH_APPROVE };

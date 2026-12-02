@@ -134,6 +134,8 @@ export const NAV: NavGroup[] = [
       { title: 'Receivables overview', href: '/ar', icon: Building2 },
       { title: 'Debtor invoices', href: '/ar/invoices', icon: Receipt },
       { title: 'Claims', href: '/ar/claims', icon: ClipboardCheck },
+      { title: 'Claims time bar', href: '/ar/time-bar', icon: AlarmClock },
+      { title: 'Unbilled services', href: '/ar/unbilled', icon: ListTodo },
       { title: 'Remittances', href: '/ar/remittances', icon: HandCoins },
       { title: 'Payer file uploads', href: '/ar/uploads', icon: FileUp },
       { title: 'Collections', href: '/ar/collections', icon: PhoneCall },

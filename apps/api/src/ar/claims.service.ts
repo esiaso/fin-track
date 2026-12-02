@@ -25,7 +25,7 @@ const TRANSITIONS: Record<ClaimStatus, ClaimStatus[]> = {
 };
 
 type Facility = { id: string; companyId: string };
-export type LineDecision = { approved: Decimal; rejected: Decimal; reason?: string | null };
+export type LineDecision = { approved: Decimal; rejected: Decimal; reason?: string | null; category?: string | null };
 
 export const canTransition = (from: ClaimStatus, to: ClaimStatus) => TRANSITIONS[from].includes(to);
 
@@ -86,11 +86,14 @@ export class ClaimsService {
     const claimed = sumDec(planned, (x) => x.amount);
     // KPI attribution: the submitting officer, matched by work e-mail to a FinTrack user (kept as given if unmatched).
     const ref = p.submitted_by?.trim().toLowerCase() ?? null;
+    // KPI 2.1: discharge and the first clean-claim dispatch (a resubmission keeps the first dispatch time).
+    const times = { dischargeAt: p.discharge_at ? new Date(p.discharge_at) : null, dispatchedAt: p.dispatched_at ? new Date(p.dispatched_at) : null };
+    if (times.dischargeAt && times.dispatchedAt && times.dispatchedAt < times.dischargeAt) throw new NonRetryableError(`Claim ${p.claim_number}: dispatched_at is before discharge_at`);
     const officer = ref ? await tx.user.findFirst({ where: { email: { equals: ref, mode: 'insensitive' } }, select: { id: true } }) : null;
 
     if (!claim) {
       claim = await tx.claim.create({
-        data: { companyId: f.companyId, payerId: payer.id, invoiceId: inv.id, claimNumber: p.claim_number, status: 'SUBMITTED', submittedDate: new Date(p.submitted_date), firstSubmittedDate: new Date(p.submitted_date), submittedBy: officer?.id ?? null, submittedByRef: ref, lineCount: planned.length, claimedAmount: s4(claimed), sourceVersion: ev.sourceVersion, lines: { create: planned.map((x) => ({ itemId: x.itemId, claimedAmount: s4(x.amount) })) } },
+        data: { companyId: f.companyId, payerId: payer.id, invoiceId: inv.id, claimNumber: p.claim_number, status: 'SUBMITTED', submittedDate: new Date(p.submitted_date), firstSubmittedDate: new Date(p.submitted_date), submittedBy: officer?.id ?? null, submittedByRef: ref, lineCount: planned.length, ...times, claimedAmount: s4(claimed), sourceVersion: ev.sourceVersion, lines: { create: planned.map((x) => ({ itemId: x.itemId, claimedAmount: s4(x.amount) })) } },
         include: { lines: true },
       });
     } else {
@@ -99,13 +102,14 @@ export class ClaimsService {
       for (const x of planned) {
         await tx.claimLine.upsert({
           where: { claimId_itemId: { claimId: claim.id, itemId: x.itemId } },
-          update: { claimedAmount: s4(x.amount), approvedAmount: '0', rejectedAmount: '0', status: 'PENDING', reasonCode: null },
+          update: { claimedAmount: s4(x.amount), approvedAmount: '0', rejectedAmount: '0', status: 'PENDING', reasonCode: null, rejectionCategory: null },
           create: { claimId: claim.id, itemId: x.itemId, claimedAmount: s4(x.amount) },
         });
       }
       claim = await tx.claim.update({ where: { id: claim.id }, data: {
           status: 'RESUBMITTED', submittedDate: new Date(p.submitted_date), claimedAmount: s4(claimed), approvedAmount: '0', rejectedAmount: '0', adjudicatedAt: null, sourceVersion: ev.sourceVersion,
           resubmitCount: { increment: 1 }, lineCount: planned.length,
+          dischargeAt: claim.dischargeAt ?? times.dischargeAt, dispatchedAt: claim.dispatchedAt ?? times.dispatchedAt,
           // Resubmitting a rejected claim deals with the rejection (for the rejection-resolution KPI).
           rejectionResolvedAt: claim.rejectedAt && !claim.rejectionResolvedAt ? new Date(p.submitted_date) : undefined,
         }, include: { lines: true } });
@@ -135,7 +139,7 @@ export class ClaimsService {
     for (const l of p.lines) {
       const cl = byRef.get(l.line_id);
       if (!cl) throw new NonRetryableError(`Claim ${p.claim_number} has no line ${l.line_id}`);
-      decided.set(cl.id, { approved: d(l.approved_amount), rejected: d(l.rejected_amount), reason: l.reason_code });
+      decided.set(cl.id, { approved: d(l.approved_amount), rejected: d(l.rejected_amount), reason: l.reason_code, category: l.rejection_category });
     }
     const updated = await this.decide(tx, claim, decided, { date: p.adjudicated_date, payerReference: p.payer_reference, sourceVersion: ev.sourceVersion, correlationId: ev.correlationId });
     return { traces: [{ targetType: 'CLAIM', targetId: updated.id }] };
@@ -153,7 +157,7 @@ export class ClaimsService {
       const claimedAmt = dec(cl.claimedAmount);
       if (x.approved.plus(x.rejected).gt(claimedAmt)) throw new NonRetryableError(`Claim ${claim.claimNumber}: approved + rejected exceeds claimed ${claimedAmt.toFixed(2)} on a line`);
       const status = x.approved.gte(claimedAmt) ? 'APPROVED' : x.approved.isZero() ? 'REJECTED' : 'PARTIALLY_APPROVED';
-      await tx.claimLine.update({ where: { id: cl.id }, data: { approvedAmount: s4(x.approved), rejectedAmount: s4(x.rejected), status, reasonCode: x.reason ?? null } });
+      await tx.claimLine.update({ where: { id: cl.id }, data: { approvedAmount: s4(x.approved), rejectedAmount: s4(x.rejected), status, reasonCode: x.reason ?? null, rejectionCategory: x.rejected.gt(0) ? x.category ?? null : null } });
     }
     const lines = await tx.claimLine.findMany({ where: { claimId: claim.id } });
     const approved = sumDec(lines, (l) => dec(l.approvedAmount));

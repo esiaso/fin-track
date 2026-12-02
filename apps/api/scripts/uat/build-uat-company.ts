@@ -302,7 +302,7 @@ function slip(basic: number, extra: Extra, bump = 0) {
   return lines;
 }
 interface Emp { ref: string; dept: string; method?: string; account?: string; lines: { component: string; amount: string }[] }
-async function sendBatch(b: { ref: string; version?: number; period: string; payDate: string; type?: string; adjusts?: string; facility?: string; employees: Emp[] }) {
+async function sendBatch(b: { ref: string; version?: number; period: string; payDate: string; type?: string; adjusts?: string; facility?: string; employees: Emp[]; extra?: Json }) {
   let g = d(0), l = d(0), er = d(0), net = d(0);
   const emps = b.employees.map((e) => {
     let eg = d(0), el = d(0);
@@ -316,7 +316,7 @@ async function sendBatch(b: { ref: string; version?: number; period: string; pay
     return { employee_ref: e.ref, department_code: e.dept, net_pay: r2(eg.minus(el)), ...(e.method ? { payee: { payment_method: e.method, payee_account: e.account } } : {}), lines: e.lines };
   });
   await send('PEOPLETRACK', 'peopletrack.payroll.approved', 'payroll_batch', b.ref, {
-    batch_ref: b.ref, batch_type: b.type ?? 'REGULAR', ...(b.adjusts ? { adjusts_batch_ref: b.adjusts } : {}), period: b.period, pay_date: b.payDate, currency: 'KES', approved_by_ref: 'PT-HR-DIRECTOR', components: COMPONENTS, employees: emps,
+    batch_ref: b.ref, batch_type: b.type ?? 'REGULAR', ...(b.adjusts ? { adjusts_batch_ref: b.adjusts } : {}), period: b.period, pay_date: b.payDate, ...(b.extra ?? {}), currency: 'KES', approved_by_ref: 'PT-HR-DIRECTOR', components: COMPONENTS, employees: emps,
     control: { employee_count: emps.length, gross_total: r2(g), deductions_total: r2(l), employer_total: r2(er), net_total: r2(net), content_hash: createHash('sha256').update(payrollCanonical(emps as never)).digest('hex') },
   }, { facility: b.facility, version: b.version });
 }
@@ -326,7 +326,7 @@ async function payroll() {
   section('Payroll: October paid, remitted and locked; November in progress');
   const batchFor = async (ref: string) => ((await call('controller', 'GET', `/payroll/batches?companyId=${C}`)) ?? []).find((x: Json) => x.batchRef === ref && !['SUPERSEDED', 'REVERSED'].includes(x.status));
   const octRef = n('PT-NBO-2026-10');
-  await sendBatch({ ref: octRef, period: '2026-10', payDate: '2026-10-28', employees: staff() });
+  await sendBatch({ ref: octRef, period: '2026-10', payDate: '2026-10-28', employees: staff(), extra: { salary_date: '2026-10-28', correction_value: '2500.00' } }); // HR corrected 2,500 before approving
   const oct = await batchFor(octRef);
   if (!oct) return void problems.push(`[${step}] October batch not found`);
   await call('checker', 'POST', `/payroll/batches/${oct.id}/approve`, {});
@@ -346,7 +346,7 @@ async function payroll() {
 
   const novRef = n('PT-NBO-2026-11');
   await sendBatch({ ref: novRef, period: '2026-11', payDate: '2026-11-27', employees: staff() });
-  await sendBatch({ ref: novRef, version: 2, period: '2026-11', payDate: '2026-11-27', employees: staff(1500) }); // late overtime correction
+  await sendBatch({ ref: novRef, version: 2, period: '2026-11', payDate: '2026-11-27', employees: staff(1500), extra: { salary_date: '2026-11-27' } }); // late overtime correction
   const nov = await batchFor(novRef);
   if (!nov) return void problems.push(`[${step}] November batch not found`);
   await call('checker', 'POST', `/payroll/batches/${nov.id}/approve`, {});
@@ -359,7 +359,7 @@ async function payroll() {
   await call('payrollAccountant', 'POST', '/payroll/remittances', { companyId: C, creditorId: creds.KRA_PAYE, reference: n('KRA-PRN-2026120800117'), payDate: '2026-12-08' }); // awaits approval
 
   const adjRef = n('PT-NBO-2026-11-ADJ1');
-  await sendBatch({ ref: adjRef, period: '2026-11', payDate: '2026-11-27', type: 'ADJUSTMENT', adjusts: octRef, employees: [{ ref: n('EMP-1006'), dept: 'LAB', lines: [{ component: 'PAYE', amount: '-1800.00' }] }] });
+  await sendBatch({ ref: adjRef, period: '2026-11', payDate: '2026-11-27', type: 'ADJUSTMENT', adjusts: octRef, employees: [{ ref: n('EMP-1006'), dept: 'LAB', lines: [{ component: 'PAYE', amount: '-1800.00' }] }], extra: { correction_value: '1800.00' } });
   const adj = await batchFor(adjRef);
   if (adj) await call('checker', 'POST', `/payroll/batches/${adj.id}/approve`, {});
   await sendBatch({ ref: n('PT-KSM-2026-11'), period: '2026-11', payDate: '2026-11-27', facility: fac.ksm, employees: [
@@ -1046,6 +1046,79 @@ async function tariff() {
   log(`billed price check: ${ex?.summary?.open ?? '?'} open exceptions (${ex?.summary?.above ?? '?'} above, ${ex?.summary?.below ?? '?'} below, ${ex?.summary?.noTariff ?? '?'} without a tariff)`);
 }
 
+// ─────────────────────────────────────────── data feeds (Increment 26) ───────────────────────────────────────────
+
+async function feeds() {
+  section('Data feeds: daily billing summaries, unbilled services, sign-off and dispatch times, time bars and stock-outs');
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
+  const latest = yesterday > '2026-12-01' ? yesterday : '2026-12-01';
+  // What each department rendered and billed, 26 to 30 November at Nairobi, and the services still unbilled each evening.
+  const dept = (code: string, r: number, b: number, rv: number, bv: number) => ({ department_code: code, rendered_count: r, billed_count: b, rendered_value: rv.toFixed(2), billed_value: bv.toFixed(2) });
+  const U: Record<string, Json> = {
+    '1001': { department_code: 'LAB', description: 'Full blood count', service_code: 'LAB-FBC', encounter_ref: 'ENC-7101', rendered_at: '2026-11-26T10:15:00+03:00', value: '800.00' },
+    '1002': { department_code: 'PHARM', description: 'Paracetamol 500 mg (10)', service_code: 'PH-PARA', encounter_ref: 'ENC-7102', rendered_at: '2026-11-26T16:40:00+03:00', value: '50.00' },
+    '1003': { department_code: 'LAB', description: 'Malaria rapid test', service_code: 'LAB-MAL', encounter_ref: 'ENC-7140', rendered_at: '2026-11-27T09:05:00+03:00', value: '450.00' },
+    '1004': { department_code: 'OPD', description: 'Wound suturing', service_code: 'PROC-SUTURE', encounter_ref: 'ENC-7188', rendered_at: '2026-11-28T21:30:00+03:00', value: '2500.00' },
+    '1005': { department_code: 'PHARM', description: 'Paracetamol 500 mg (10)', service_code: 'PH-PARA', encounter_ref: 'ENC-7230', rendered_at: '2026-11-30T12:00:00+03:00', value: '50.00' },
+    '1006': { department_code: 'LAB', description: 'Full blood count', service_code: 'LAB-FBC', encounter_ref: 'ENC-7301', rendered_at: `${latest}T15:20:00+03:00`, value: '800.00' },
+  };
+  const items = (refs: string[]) => refs.map((r) => ({ item_ref: n(`ORD-${r}`), ...U[r] }));
+  const days: [string, Json[], string[]][] = [
+    ['2026-11-26', [dept('OPD', 120, 120, 180000, 180000), dept('LAB', 210, 208, 126000, 124750), dept('PHARM', 180, 177, 54000, 53100)], ['1001', '1002']],
+    ['2026-11-27', [dept('OPD', 115, 115, 172500, 172500), dept('LAB', 198, 196, 118800, 117600), dept('PHARM', 170, 168, 51000, 50400)], ['1002', '1003']],
+    ['2026-11-28', [dept('OPD', 96, 95, 144000, 141500), dept('LAB', 180, 179, 108000, 107550), dept('PHARM', 150, 150, 45000, 45000)], ['1002', '1003', '1004']],
+    ['2026-11-29', [dept('OPD', 60, 60, 90000, 90000), dept('LAB', 95, 95, 57000, 57000), dept('PHARM', 88, 88, 26400, 26400)], ['1003', '1004']],
+    ['2026-11-30', [dept('OPD', 64, 64, 96000, 96000), dept('LAB', 102, 101, 61200, 60750), dept('PHARM', 91, 90, 27300, 27250)], ['1003', '1004', '1005']],
+    [latest, [dept('OPD', 118, 118, 177000, 177000), dept('LAB', 205, 204, 123000, 122200), dept('PHARM', 175, 175, 52500, 52500)], ['1003', '1004', '1006']],
+  ];
+  for (const [date, departments, refs] of days) {
+    await send('CLINITRACK', 'clinitrack.billing.daily_summary', 'billing_day', n(`NBO-${date}`), { business_date: date, currency: 'KES', departments, unbilled: items(refs) });
+  }
+  await send('CLINITRACK', 'clinitrack.billing.daily_summary', 'billing_day', n('KSM-2026-11-30'), { business_date: '2026-11-30', currency: 'KES', departments: [dept('OPD', 40, 40, 48000, 48000), dept('LAB', 25, 24, 15000, 14400)], unbilled: [] }, { facility: fac.ksm });
+  // The suturing charge waits for theatre notes: billing records why.
+  const rep = await call('arOfficer', 'GET', `/feeds/unbilled?companyId=${C}`);
+  const sut = rep?.items?.find((i: Json) => i.itemRef === n('ORD-1004'));
+  if (sut) await call('arOfficer', 'POST', `/feeds/unbilled/${sut.id}/note`, { rootCause: 'DOCUMENTATION_PENDING', note: 'Procedure note not signed by the duty doctor; ward clerk chasing, bill on signature' });
+
+  // AAR invoices with clinical sign-off and finalisation times (KPI 1.3), and their claims with discharge and dispatch times (KPI 2.1).
+  const timed = (num: string, date: string, signoff: string, finalized: string, lines: [string, string][]) =>
+    send('CLINITRACK', 'clinitrack.invoice.finalized', 'invoice', num, {
+      invoice_number: num, currency: 'KES', invoice_date: date, debtor_type: 'PRIVATE_INSURER', debtor_ref: 'MBR-REDACTED', payer_code: 'AAR', encounter_ref: `ENC-${num.slice(-4)}`,
+      clinical_signoff_at: signoff, finalized_at: finalized,
+      lines: lines.map(([svc, amt], i) => ({ line_id: `${num}-L${i + 1}`, service_line: svc, revenue_mapping_key: svc, department_code: svc === 'LAB' ? 'LAB' : 'OPD', amount: amt })),
+    });
+  const [i1, i2, i3] = [n('NBO-INV-26001'), n('NBO-INV-26002'), n('NBO-INV-26003')];
+  await timed(i1, '2026-11-24', '2026-11-24T09:10:00+03:00', '2026-11-24T10:40:00+03:00', [['CONSULTATION', '3500.00'], ['LAB', '1250.00']]);
+  await timed(i2, '2026-11-24', '2026-11-24T14:00:00+03:00', '2026-11-24T17:30:00+03:00', [['CONSULTATION', '6000.00'], ['LAB', '2400.00']]);
+  await timed(i3, '2026-11-25', '2026-11-25T08:00:00+03:00', '2026-11-25T09:00:00+03:00', [['CONSULTATION', '2500.00']]);
+  const claim = (c: string, inv: string, amounts: string[], discharge: string, dispatched: string) =>
+    send('CLINITRACK', 'clinitrack.claim.submitted', 'claim', c, { claim_number: c, payer_code: 'AAR', invoice_number: inv, submitted_date: dispatched.slice(0, 10), discharge_at: discharge, dispatched_at: dispatched, lines: amounts.map((a, i) => ({ line_id: `${inv}-L${i + 1}`, amount: a })) });
+  await claim(n('AAR-C-57001'), i1, ['3500.00', '1250.00'], '2026-11-24T12:00:00+03:00', '2026-11-25T09:00:00+03:00');
+  await claim(n('AAR-C-57002'), i2, ['6000.00', '2400.00'], '2026-11-24T18:00:00+03:00', '2026-11-26T10:00:00+03:00');
+  await claim(n('AAR-C-57003'), i3, ['2500.00'], '2026-11-25T11:00:00+03:00', '2026-11-25T23:00:00+03:00');
+  // AAR pays its agreed consultation price, not ours: a price-mismatch rejection (KPI 6.3), decided in December.
+  await send('CLINITRACK', 'clinitrack.claim.adjudicated', 'claim', n('AAR-C-57002'), { claim_number: n('AAR-C-57002'), adjudicated_date: '2026-12-01', payer_reference: 'AAR/ADJ/57002', lines: [{ line_id: `${i2}-L1`, approved_amount: '5000.00', rejected_amount: '1000.00', reason_code: 'AAR-P07', rejection_category: 'PRICE_MISMATCH' }, { line_id: `${i2}-L2`, approved_amount: '2400.00' }] });
+
+  // Claims time bar: each payer's submission window, and an AAR invoice five days from its deadline.
+  const payerList = ((await call('arOfficer', 'GET', `/ar/payers?companyId=${C}`)) ?? []) as Json[];
+  const windows: Record<string, number> = { SHA: 90, AAR: 60, JUBILEE: 75, KPC: 90 };
+  for (const p of payerList) {
+    if (windows[p.code]) await call('controller', 'POST', '/ar/payers', { companyId: C, code: p.code, name: p.name, type: p.type, creditTermsDays: p.creditTermsDays, submissionWindowDays: windows[p.code] });
+  }
+  const near = new Date(Date.parse(today) - 55 * 86400000).toISOString().slice(0, 10);
+  await invoice(n('NBO-INV-26010'), 'AAR', 'PRIVATE_INSURER', near, [['CONSULTATION', '4500.00', '450.00'], ['LAB', '3200.00']], 'PT-5K2W80');
+
+  // SupplyTrack: essential items requested from the stores in November and how many met a stock-out (KPI 8.3).
+  await send('SUPPLYTRACK', 'supplytrack.stock_out.monthly', 'stock_out_month', n('NBO-2026-11'), { period: '2026-11', requested_items: 420, stock_out_incidents: 4, items: [{ item_code: 'AMOX-500', item_name: 'Amoxicillin 500 mg capsules', incidents: 3, days_out: 4 }, { item_code: 'IV-NS-500', item_name: 'Normal saline 500 ml', incidents: 1, days_out: 1 }] });
+  await send('SUPPLYTRACK', 'supplytrack.stock_out.monthly', 'stock_out_month', n('KSM-2026-11'), { period: '2026-11', requested_items: 120, stock_out_incidents: 2, items: [{ item_code: 'ORS', item_name: 'Oral rehydration salts', incidents: 2, days_out: 3 }] }, { facility: fac.ksm });
+
+  const tb = await call('claimsOfficer', 'GET', `/feeds/time-bar?companyId=${C}`);
+  const after = await call('arOfficer', 'GET', `/feeds/unbilled?companyId=${C}&from=2026-11-01&to=2026-11-30`);
+  log(`November billing completeness ${after?.summary?.completeness ?? '?'}% (${after?.summary?.billed}/${after?.summary?.rendered}); ${after?.summary?.openItems ?? '?'} services still unbilled, ${after?.summary?.needingNote ?? '?'} needing a root cause`);
+  log(`time bar: ${tb?.summary?.near ?? '?'} invoice(s) near the deadline, ${tb?.summary?.past ?? '?'} past it; 3 timed AAR invoices and claims; stock-outs for both facilities`);
+}
+
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
 
 async function main() {
@@ -1074,6 +1147,7 @@ async function main() {
   await treasury(ref);
   await governance(ref, A);
   await tariff();
+  await feeds();
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {
     console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);

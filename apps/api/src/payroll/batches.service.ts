@@ -159,6 +159,8 @@ export class PayrollBatchesService {
         adjustsBatchRef: p.adjusts_batch_ref ?? null,
         periodCode: p.period,
         payDate: new Date(p.pay_date),
+        salaryDate: p.salary_date ? new Date(p.salary_date) : null,
+        correctionValue: p.correction_value ?? null,
         currency: p.currency,
         employeeCount: p.employees.length,
         grossTotal: s4(gross),

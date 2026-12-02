@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { addBusinessDays, addDaysIso, businessDaysAfter, d, Decimal, DEFAULT_KPI_PARAMS, dueState, FopPeriod, positionFigures } from '@fintrack/shared';
+import { addBusinessDays, addDaysIso, businessDaysAfter, d, Decimal, DEFAULT_KPI_PARAMS, dueState, FopPeriod, hoursBetween, positionFigures } from '@fintrack/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { KpiMetricsService } from '../kpis/kpi-metrics.service';
 import { approvedBudgetFor, voteHeadFigures } from '../budgets/budgets-common';
@@ -29,6 +29,12 @@ const s4 = (x: Decimal) => x.toFixed(4);
 const v2 = (x: Decimal) => x.toDecimalPlaces(2).toFixed(2);
 const pctOf = (num: Decimal, den: Decimal) => v2(num.div(den).times(100));
 const ROWS = 500;
+/** The YYYY-MM months a period touches. */
+const monthsIn = (start: string, end: string) => {
+  const out: string[] = [];
+  for (let y = Number(start.slice(0, 4)), m = Number(start.slice(5, 7)); `${y}-${String(m).padStart(2, '0')}` <= end.slice(0, 7); m === 12 ? (y++, (m = 1)) : m++) out.push(`${y}-${String(m).padStart(2, '0')}`);
+  return out;
+};
 const none = (note: string, counts?: FopMeasure['counts']): FopMeasure => ({ status: 'NO_DATA', numerator: null, denominator: null, value: null, note, counts, rows: [] });
 /** Misses first, then the rest, capped. */
 const order = (rows: FopRow[]) => [...rows].sort((a, b) => Number(a.ok ?? true) - Number(b.ok ?? true)).slice(0, ROWS);
@@ -46,6 +52,7 @@ export class FopMetricsService {
     'BILL_ERROR_RATE', 'CLAIM_FIRST_PASS', 'CLAIM_REJECTION_RATE', 'CREDIT_DSO', 'CREDIT_OVER_90', 'CREDIT_COLLECTION_EFFICIENCY',
     'TREASURY_FORECAST_ACCURACY', 'TREASURY_RECON_ON_TIME', 'TREASURY_PAYMENTS_ON_TIME', 'GL_CLOSE_DAYS', 'GL_RECONCILIATIONS_REVIEWED', 'GL_REPORTS_ON_TIME', 'PAYROLL_ACCURACY', 'PAYROLL_ON_TIME', 'PAYROLL_COST_SHARE',
     'PROC_CYCLE_TIME', 'PROC_SPEND_IN_BUDGET', 'TARIFF_COVERAGE', 'TARIFF_REVIEWS_DONE', 'TARIFF_BILLING_ERRORS',
+    'BILL_COMPLETENESS', 'BILL_SERVICE_TO_INVOICE', 'CLAIM_TURNAROUND', 'PROC_STOCK_OUT',
   ] as const;
 
   async measure(code: string, s: FopScope): Promise<FopMeasure> {
@@ -70,6 +77,10 @@ export class FopMetricsService {
       case 'TARIFF_COVERAGE': return this.tariffCoverage(s);
       case 'TARIFF_REVIEWS_DONE': return this.tariffReviews(s);
       case 'TARIFF_BILLING_ERRORS': return this.tariffBillingErrors(s);
+      case 'BILL_COMPLETENESS': return this.billCompleteness(s);
+      case 'BILL_SERVICE_TO_INVOICE': return this.serviceToInvoice(s);
+      case 'CLAIM_TURNAROUND': return this.claimTurnaround(s);
+      case 'PROC_STOCK_OUT': return this.stockOutRate(s);
       default: throw new Error(`${code} is not computed by FinTrack yet`);
     }
   }
@@ -102,7 +113,71 @@ export class FopMetricsService {
     };
   }
 
+  /** 1.1: services billed over services rendered, from CliniTrack's daily summaries (per department) in the period. */
+  private async billCompleteness(s: FopScope): Promise<FopMeasure> {
+    const days = await this.prisma.billingDaySummary.findMany({ where: { companyId: s.companyId, businessDate: { gte: new Date(s.period.start), lte: new Date(s.period.end) }, ...(s.facilityId ? { facilityId: s.facilityId } : {}) } });
+    const rendered = days.reduce((a, x) => a + x.renderedCount, 0);
+    if (!rendered) return none('CliniTrack sent no rendered services for the period', { days: new Set(days.map((x) => isoOf(x.businessDate))).size });
+    const billed = days.reduce((a, x) => a + x.billedCount, 0);
+    const byDept = new Map<string, { r: number; b: number; gap: Decimal }>();
+    for (const x of days) {
+      const a = byDept.get(x.departmentCode) ?? { r: 0, b: 0, gap: d(0) };
+      a.r += x.renderedCount; a.b += x.billedCount; a.gap = a.gap.plus(dd(x.renderedValue)).minus(dd(x.billedValue));
+      byDept.set(x.departmentCode, a);
+    }
+    const target = d(99.5);
+    const rows: FopRow[] = [...byDept.entries()].map(([code, a]) => {
+      const pct = a.r ? d(a.b).div(a.r).times(100) : null;
+      return { ref: code, value: pct ? v2(pct) : undefined, ok: pct ? pct.gte(target) : true, note: `${a.b} of ${a.r} services billed; value gap ${s4(a.gap)}` };
+    }).sort((x, y) => Number(x.value ?? 100) - Number(y.value ?? 100));
+    return {
+      status: 'COMPUTED', numerator: String(billed), denominator: String(rendered), value: pctOf(d(billed), d(rendered)),
+      counts: { days: new Set(days.map((x) => isoOf(x.businessDate))).size, departments: byDept.size, rendered, billed }, rows: order(rows),
+    };
+  }
+
+  /** 1.3: hours from clinical sign-off to finalisation, invoices first finalised in the period with a sign-off time. */
+  private async serviceToInvoice(s: FopScope): Promise<FopMeasure> {
+    const start = new Date(`${s.period.start}T00:00:00+03:00`);
+    const end = new Date(Date.parse(`${s.period.end}T00:00:00+03:00`) + 86_400_000);
+    const inPeriod = await this.prisma.$queryRaw<{ invoice_number: string; signoff: Date | null; finalized: Date }[]>`
+      WITH first AS (
+        SELECT DISTINCT ON (source_entity_id) invoice_number, clinical_signoff_at, finalized_at
+          FROM ar_invoices WHERE company_id = ${s.companyId}::uuid ${this.fac(s, Prisma.sql`facility_id`)}
+         ORDER BY source_entity_id, source_version ASC
+      )
+      SELECT invoice_number, clinical_signoff_at AS signoff, finalized_at AS finalized FROM first WHERE finalized_at >= ${start} AND finalized_at < ${end}`;
+    const timed = inPeriod.map((r) => ({ ...r, hours: hoursBetween(r.signoff, r.finalized) })).filter((r) => r.hours);
+    if (!timed.length) return none('No invoice finalised in the period carried a clinical sign-off time', { finalised: inPeriod.length });
+    const total = timed.reduce((a, r) => a.plus(r.hours!), d(0));
+    const target = d(2);
+    return {
+      status: 'COMPUTED', numerator: v2(total), denominator: String(timed.length), value: v2(total.div(timed.length)),
+      counts: { finalised: inPeriod.length, withSignOff: timed.length, withoutSignOff: inPeriod.length - timed.length },
+      rows: order(timed.sort((a, b) => b.hours!.comparedTo(a.hours!)).map((r) => ({ ref: r.invoice_number, value: v2(r.hours!), ok: r.hours!.lte(target), note: `signed off ${r.signoff!.toISOString()}, finalised ${r.finalized!.toISOString()}` }))),
+    };
+  }
+
   // ───────────── 2. claims ─────────────
+
+  /** 2.1: hours from discharge to the first clean-claim dispatch, claims dispatched in the period with both times. */
+  private async claimTurnaround(s: FopScope): Promise<FopMeasure> {
+    const start = new Date(`${s.period.start}T00:00:00+03:00`);
+    const end = new Date(Date.parse(`${s.period.end}T00:00:00+03:00`) + 86_400_000);
+    const claims = await this.prisma.claim.findMany({
+      where: { companyId: s.companyId, dispatchedAt: { gte: start, lt: end }, ...(s.facilityId ? { invoice: { facilityId: s.facilityId } } : {}) },
+      select: { claimNumber: true, dischargeAt: true, dispatchedAt: true, payer: { select: { code: true } } },
+    });
+    const timed = claims.map((c) => ({ ...c, hours: hoursBetween(c.dischargeAt, c.dispatchedAt) })).filter((c) => c.hours);
+    if (!timed.length) return none('No claim dispatched in the period carried a discharge time', { dispatched: claims.length });
+    const total = timed.reduce((a, c) => a.plus(c.hours!), d(0));
+    const target = d(24);
+    return {
+      status: 'COMPUTED', numerator: v2(total), denominator: String(timed.length), value: v2(total.div(timed.length)),
+      counts: { dispatched: claims.length, withDischarge: timed.length },
+      rows: order(timed.sort((a, b) => b.hours!.comparedTo(a.hours!)).map((c) => ({ ref: c.claimNumber, label: c.payer.code, value: v2(c.hours!), ok: c.hours!.lte(target), note: `discharged ${c.dischargeAt!.toISOString()}, dispatched ${c.dispatchedAt!.toISOString()}` }))),
+    };
+  }
 
   private async adjudicated(s: FopScope) {
     return this.prisma.$queryRaw<{ claim_number: string; status: string; claimed: Prisma.Decimal; rejected: Prisma.Decimal; query_count: number; resubmit_count: number; adjudicated_at: Date; base: boolean }[]>`
@@ -283,12 +358,19 @@ export class FopMetricsService {
     const invoices = await this.prisma.arInvoice.findMany({ where: { companyId: s.companyId, invoiceDate: range, ...(s.facilityId ? { facilityId: s.facilityId } : {}) }, select: { invoiceNumber: true }, distinct: ['invoiceNumber'] });
     if (!invoices.length) return none('No invoices were issued in the period');
     const ex = await this.prisma.trfPriceException.findMany({ where: { companyId: s.companyId, invoiceDate: range, result: { in: ['ABOVE_TARIFF', 'BELOW_TARIFF'] }, ...(s.facilityId ? { facilityId: s.facilityId } : {}) }, orderBy: { invoiceNumber: 'asc' } });
-    const byInvoice = new Map<string, typeof ex>();
-    for (const e of ex) byInvoice.set(e.invoiceNumber, [...(byInvoice.get(e.invoiceNumber) ?? []), e]);
-    const rows: FopRow[] = [...byInvoice.entries()].map(([no, list]) => ({ ref: no, ok: false, note: list.map((e) => `${e.serviceCode} billed ${e.billedPrice.toFixed(2)} vs ${e.tariffPrice?.toFixed(2)}`).join('; ') }));
+    const byInvoice = new Map<string, string[]>();
+    for (const e of ex) byInvoice.set(e.invoiceNumber, [...(byInvoice.get(e.invoiceNumber) ?? []), `${e.serviceCode} billed ${e.billedPrice.toFixed(2)} vs ${e.tariffPrice?.toFixed(2)}`]);
+    // Increment 26: claim lines the payer rejected as a price mismatch, on invoices issued in the period.
+    const rejected = await this.prisma.claimLine.findMany({
+      where: { rejectionCategory: 'PRICE_MISMATCH', claim: { companyId: s.companyId, invoice: { invoiceDate: range, ...(s.facilityId ? { facilityId: s.facilityId } : {}) } } },
+      select: { rejectedAmount: true, claim: { select: { claimNumber: true, invoice: { select: { invoiceNumber: true } } } } },
+    });
+    const priceOnly = new Set(byInvoice.keys());
+    for (const r of rejected) byInvoice.set(r.claim.invoice.invoiceNumber, [...(byInvoice.get(r.claim.invoice.invoiceNumber) ?? []), `claim ${r.claim.claimNumber}: ${s4(dd(r.rejectedAmount))} rejected for a price mismatch`]);
+    const rows: FopRow[] = [...byInvoice.entries()].map(([no, list]) => ({ ref: no, ok: false, note: list.join('; ') }));
     return {
       status: 'COMPUTED', numerator: String(byInvoice.size), denominator: String(invoices.length), value: pctOf(d(byInvoice.size), d(invoices.length)),
-      counts: { invoices: invoices.length, withPriceDifference: byInvoice.size, lines: ex.length }, rows: order(rows),
+      counts: { invoices: invoices.length, withPriceDifference: priceOnly.size, withPriceRejection: new Set(rejected.map((r) => r.claim.invoice.invoiceNumber)).size, lines: ex.length + rejected.length }, rows: order(rows),
     };
   }
 
@@ -357,8 +439,8 @@ export class FopMetricsService {
   /** 7.1: 100 − discrepancies (adjustment batches and corrected versions) over the month's regular gross. */
   private async payrollAccuracy(s: FopScope): Promise<FopMeasure> {
     const month = this.payrollMonth(s);
-    const rows = await this.prisma.$queryRaw<{ source_entity_id: string; batch_ref: string; batch_type: string; status: string; gross: Prisma.Decimal; first_gross: Prisma.Decimal; versions: number }[]>`
-      SELECT DISTINCT ON (b.source_entity_id) b.source_entity_id, b.batch_ref, b.batch_type::text, b.status::text, b.gross_total AS gross,
+    const rows = await this.prisma.$queryRaw<{ source_entity_id: string; batch_ref: string; batch_type: string; status: string; gross: Prisma.Decimal; correction: Prisma.Decimal | null; first_gross: Prisma.Decimal; versions: number }[]>`
+      SELECT DISTINCT ON (b.source_entity_id) b.source_entity_id, b.batch_ref, b.batch_type::text, b.status::text, b.gross_total AS gross, b.correction_value AS correction,
              (SELECT f.gross_total FROM pr_batches f WHERE f.company_id = b.company_id AND f.source_entity_id = b.source_entity_id ORDER BY f.source_version ASC LIMIT 1) AS first_gross,
              (SELECT COUNT(*)::int FROM pr_batches f WHERE f.company_id = b.company_id AND f.source_entity_id = b.source_entity_id) AS versions
         FROM pr_batches b
@@ -372,37 +454,41 @@ export class FopMetricsService {
     const out: FopRow[] = [];
     let disc = d(0);
     for (const r of regular) {
+      // Corrected versions change the gross; PeopleTrack also reports corrections made before approval (Increment 26).
       const change = dd(r.gross).minus(dd(r.first_gross)).abs();
-      disc = disc.plus(change);
-      out.push({ ref: r.batch_ref, label: 'regular', value: s4(change), ok: change.isZero(), note: r.versions > 1 ? `${r.versions} versions; gross ${s4(dd(r.first_gross))} → ${s4(dd(r.gross))}` : `gross ${s4(dd(r.gross))}` });
+      const before = r.correction == null ? d(0) : dd(r.correction);
+      const v = change.plus(before);
+      disc = disc.plus(v);
+      const parts = [r.versions > 1 ? `${r.versions} versions; gross ${s4(dd(r.first_gross))} → ${s4(dd(r.gross))}` : `gross ${s4(dd(r.gross))}`, before.gt(0) ? `corrections before approval ${s4(before)}` : null];
+      out.push({ ref: r.batch_ref, label: 'regular', value: s4(v), ok: v.isZero(), note: parts.filter(Boolean).join('; ') });
     }
     for (const r of live.filter((x) => x.batch_type === 'ADJUSTMENT')) {
-      const v = dd(r.gross).abs();
+      const v = r.correction == null ? dd(r.gross).abs() : dd(r.correction);
       disc = disc.plus(v);
-      out.push({ ref: r.batch_ref, label: 'adjustment', value: s4(v), ok: v.isZero(), note: `adjustment batch, gross ${s4(dd(r.gross))}` });
+      out.push({ ref: r.batch_ref, label: 'adjustment', value: s4(v), ok: v.isZero(), note: r.correction == null ? `adjustment batch, gross ${s4(dd(r.gross))}` : `adjustment batch, corrections ${s4(v)} (gross ${s4(dd(r.gross))})` });
     }
     return { status: 'COMPUTED', numerator: s4(disc), denominator: s4(gross), value: v2(d(100).minus(disc.div(gross).times(100))), counts: { regularBatches: regular.length, adjustmentBatches: live.length - regular.length }, rows: order(out) };
   }
 
   /** 7.2: regular batches with a pay date in the period (and passed) whose payable lines were all paid by then. */
   private async payrollOnTime(s: FopScope): Promise<FopMeasure> {
-    const rows = await this.prisma.$queryRaw<{ batch_ref: string; pay_date: Date; lines: number; late: number }[]>`
+    const rows = await this.prisma.$queryRaw<{ batch_ref: string; pay_date: Date; salary_date: Date | null; lines: number; late: number }[]>`
       WITH latest AS (
         SELECT DISTINCT ON (b.source_entity_id) b.* FROM pr_batches b
          WHERE b.company_id = ${s.companyId}::uuid AND b.batch_type = 'REGULAR' ${this.fac(s, Prisma.sql`b.facility_id`)}
          ORDER BY b.source_entity_id, b.source_version DESC
       )
-      SELECT l.batch_ref, l.pay_date,
+      SELECT l.batch_ref, l.pay_date, l.salary_date,
              (SELECT COUNT(*)::int FROM pr_lines x WHERE x.batch_id = l.id AND x.status NOT IN ('NOT_PAYABLE', 'REVERSED')) AS lines,
              (SELECT COUNT(*)::int FROM pr_lines x WHERE x.batch_id = l.id AND x.status NOT IN ('NOT_PAYABLE', 'REVERSED')
-                 AND NOT EXISTS (SELECT 1 FROM pr_pay_run_items i JOIN pr_pay_runs r ON r.id = i.run_id WHERE i.line_id = x.id AND i.status = 'PAID' AND r.pay_date <= l.pay_date)) AS late
+                 AND NOT EXISTS (SELECT 1 FROM pr_pay_run_items i JOIN pr_pay_runs r ON r.id = i.run_id WHERE i.line_id = x.id AND i.status = 'PAID' AND r.pay_date <= COALESCE(l.salary_date, l.pay_date))) AS late
         FROM latest l
-       WHERE l.status NOT IN ('REVERSED', 'SUPERSEDED') AND l.pay_date BETWEEN ${s.period.start}::date AND ${s.period.end}::date AND l.pay_date <= ${s.today}::date`;
-    if (!rows.length) return none('No regular payroll pay date fell in the period (or it has not passed yet)');
+       WHERE l.status NOT IN ('REVERSED', 'SUPERSEDED') AND COALESCE(l.salary_date, l.pay_date) BETWEEN ${s.period.start}::date AND ${s.period.end}::date AND COALESCE(l.salary_date, l.pay_date) <= ${s.today}::date`;
+    if (!rows.length) return none('No regular payroll salary date fell in the period (or it has not passed yet)');
     const ok = rows.filter((r) => r.late === 0).length;
     return {
       status: 'COMPUTED', numerator: String(ok), denominator: String(rows.length), value: pctOf(d(ok), d(rows.length)), counts: { batches: rows.length, onTime: ok },
-      rows: order(rows.map((r) => ({ ref: r.batch_ref, ok: r.late === 0, note: `pay date ${isoOf(r.pay_date)}; ${r.late ? `${r.late} of ${r.lines} employees not paid by then` : `all ${r.lines} employees paid on time`}` }))),
+      rows: order(rows.map((r) => ({ ref: r.batch_ref, ok: r.late === 0, note: `${r.salary_date ? `salary date ${isoOf(r.salary_date)}` : `pay date ${isoOf(r.pay_date)}`}; ${r.late ? `${r.late} of ${r.lines} employees not paid by then` : `all ${r.lines} employees paid on time`}` }))),
     };
   }
 
@@ -469,5 +555,27 @@ export class FopMetricsService {
       rows.sort((a, b) => d(b.value!).comparedTo(d(a.value!)));
       return { status: 'COMPUTED' as const, numerator: s4(over), denominator: s4(total), value: v2(d(1).minus(over.div(total)).times(100)), counts: { budget: budget.id, voteHeadsOver: rows.length }, rows: rows.slice(0, ROWS) };
     });
+  }
+
+  /** 8.3: stock-out incidents for essential items over essential items requested, from SupplyTrack's monthly counts. */
+  private async stockOutRate(s: FopScope): Promise<FopMeasure> {
+    const months = monthsIn(s.period.start, s.period.end);
+    const rows = await this.prisma.stockOutSummary.findMany({ where: { companyId: s.companyId, period: { in: months }, ...(s.facilityId ? { facilityId: s.facilityId } : {}) } });
+    const requested = rows.reduce((a, r) => a + r.requested, 0);
+    if (!requested) return none('SupplyTrack sent no stock-out count for the period');
+    const incidents = rows.reduce((a, r) => a + r.incidents, 0);
+    const items = new Map<string, { name: string; incidents: number; days: number }>();
+    for (const r of rows) {
+      for (const i of (r.items as { item_code: string; item_name: string; incidents: number; days_out?: number }[]) ?? []) {
+        const a = items.get(i.item_code) ?? { name: i.item_name, incidents: 0, days: 0 };
+        a.incidents += i.incidents; a.days += i.days_out ?? 0;
+        items.set(i.item_code, a);
+      }
+    }
+    return {
+      status: 'COMPUTED', numerator: String(incidents), denominator: String(requested), value: pctOf(d(incidents), d(requested)),
+      counts: { months: new Set(rows.map((r) => r.period)).size, facilities: new Set(rows.map((r) => r.facilityId)).size, itemsOut: items.size },
+      rows: [...items.entries()].sort((a, b) => b[1].incidents - a[1].incidents).slice(0, ROWS).map(([code, a]) => ({ ref: code, label: a.name, value: String(a.incidents), ok: false, note: a.days ? `${a.days} day(s) out of stock` : undefined })),
+    };
   }
 }

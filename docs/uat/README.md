@@ -3,7 +3,7 @@
 Everything the finance team needs to test FinTrack before go-live:
 
 * **The UAT company.** A demo hospital group with months of realistic activity in every module, built with one command.
-* **Test scripts.** 75 step-by-step cases, one tester per case: [test-scripts.md](test-scripts.md).
+* **Test scripts.** 104 step-by-step cases, one tester per case: [test-scripts.md](test-scripts.md).
 * **The workbook.** The same cases in Excel, with result, defect and sign-off sheets: [FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx).
 * **Sample payer files** for AR-08 and AR-09, laid out like SHA's own exports: [files/](files/).
 
