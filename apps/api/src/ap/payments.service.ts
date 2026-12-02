@@ -11,6 +11,8 @@ import { assertScope } from '../auth/scope';
 import { ApService } from './ap.service';
 import { payableNow } from './prepayments.service';
 import { assertApprovalLimit, dec, iso, lockInvoices, resolveAccounts, s4 } from './ap-common';
+import { approvedRateOn } from '../ledger/fx-rates.service';
+import { ReleaseService } from '../treasury/release.service';
 
 export interface RunItemInput {
   invoiceId: string;
@@ -31,6 +33,7 @@ export class PaymentsService {
     private readonly journals: JournalsService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly signatories: ReleaseService,
   ) {}
 
   async create(user: AuthUser, input: { companyId: string; paymentDate: string; currency: string; method?: PaymentMethod; bankMappingKey?: string; items: RunItemInput[] }) {
@@ -102,12 +105,17 @@ export class PaymentsService {
       assertScope(user, Permission.AP_PAY_EXECUTE, run.companyId);
       if (run.status !== 'APPROVED') throw new DomainError('INVALID_STATUS', `Run is ${run.status}; it must be APPROVED`, 409);
       if (run.createdBy === user.id) throw new DomainError('SOD_VIOLATION', 'The preparer cannot release the payment run', 403);
+      // Signatory matrix (C3): above the threshold the run waits for a second, different signatory.
+      const total = run.items.reduce((a, i) => a.plus(dec(i.amount)), d(0));
+      const rate = (await approvedRateOn(tx, run.companyId, run.currency, iso(run.paymentDate))).rate;
+      const signing = await this.signatories.sign(tx, user, { companyId: run.companyId, docType: 'AP_PAYMENT_RUN', docId: runId, docNo: run.runNo, amountBase: total.mul(rate).toDecimalPlaces(4) });
+      if (!signing.release) return { run: await this.load(tx, runId), instructions: [], release: signing };
       await tx.paymentRun.update({ where: { id: runId }, data: { status: 'EXECUTING' } });
       const full = await this.load(tx, runId);
       const instructions = full.items.map((i) => ({ itemId: i.id, payeeRef: i.invoice.supplier.payeeRef, supplierCode: i.invoice.supplier.code, amount: s4(dec(i.netPaid)), currency: full.currency, reference: `${full.runNo}/${i.invoice.invoiceNumber}` }));
       await this.outbox.add(tx, { aggregateType: 'ap_payment_run', aggregateId: runId, eventType: 'fintrack.payment_run.released', payload: { runId, runNo: full.runNo, method: full.method, instructions } });
-      await this.audit.record(tx, { actorId: user.id, action: 'AP_RUN_RELEASED', entityType: 'ap_payment_run', entityId: runId, companyId: run.companyId });
-      return { run: full, instructions };
+      await this.audit.record(tx, { actorId: user.id, action: 'AP_RUN_RELEASED', entityType: 'ap_payment_run', entityId: runId, companyId: run.companyId, data: { signatories: signing.signatures.map((x) => x.userId) } });
+      return { run: full, instructions, release: signing };
     });
   }
 

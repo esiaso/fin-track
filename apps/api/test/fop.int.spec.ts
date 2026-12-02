@@ -64,7 +64,7 @@ describe('Finance operations KPI register', () => {
     expect(cat.body.areas).toHaveLength(8);
     const dso = cat.body.kpis.find((k: { code: string }) => k.code === 'CREDIT_DSO');
     expect(dso).toMatchObject({ ref: '3.1', ownerRole: 'CREDIT_CONTROL_MANAGER', defaultTarget: '45', source: { status: 'COMPUTED' } });
-    expect(cat.body.kpis.filter((k: { source: { status: string } }) => k.source.status === 'COMPUTED')).toHaveLength(14);
+    expect(cat.body.kpis.filter((k: { source: { status: string } }) => k.source.status === 'COMPUTED')).toHaveLength(15);
     await http.get('/api/v1/fop/catalogue').set(auth(u().maker)).expect(403); // accountants have no fop:read
   });
 

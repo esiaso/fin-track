@@ -597,3 +597,45 @@ export interface DunningRunResult { asOf: string; letters: { id: string; letterN
 export const CREDIT_STATUS_LABEL: Record<CreditStatus, string> = { ACTIVE: 'Active', WATCH: 'On watch', SUSPENDED: 'Suspended' };
 export const LETTER_STEP_LABEL: Record<string, string> = { STATEMENT: 'Statement', LETTER_1: 'First reminder', LETTER_2: 'Second reminder', LEGAL: 'Legal referral' };
 export const letterStep = (code: string) => LETTER_STEP_LABEL[code] ?? code.replace(/_/g, ' ').toLowerCase();
+
+// ───────────── Treasury and cash ─────────────
+export type RuleSource = 'FACILITY' | 'COMPANY' | 'DEFAULT';
+export interface Ref3 { id: string; code: string; name: string }
+export interface RuleVersionRow { id: string; key: string; facilityId: string | null; facility: Ref3 | null; value: string; effectiveFrom: string; reason: string; status: 'DRAFT' | 'APPROVED' | 'REJECTED' | 'CANCELLED'; proposedBy: string; proposedAt: string; proposedByName: string | null; decidedBy: string | null; decidedAt: string | null; decidedByName: string | null; decisionNote: string | null }
+export interface ResolvedRuleView { key: string; value: string; source: RuleSource; effectiveFrom: string | null }
+export interface PolicyRuleRow { key: string; name: string; help: string; unit: 'AMOUNT' | 'COUNT'; scope: 'COMPANY' | 'FACILITY'; default: string; min: string; max: string; current: ResolvedRuleView; facilityValues: (ResolvedRuleView & { facility: Ref3 })[]; versions: RuleVersionRow[] }
+export interface RulesTable { facilities: Ref3[]; rules: PolicyRuleRow[] }
+export interface ReleaseStatus { needed: number; threshold: string; amountBase: string; awaitingSecond: boolean; signatures: { userId: string; name: string | null; at: string }[] }
+export interface ForecastWeekSummary { week: number; from: string; to: string; totalIn: string; totalOut: string; closing: string }
+export interface Liquidity {
+  asOf: string; currency: string; cash: string; horizonWeeks: number; committedOut: string; expectedIn: string; runwayDays: number | null;
+  accounts: { id: string; code: string; name: string; kind: string; currency: string; facility: string | null; balance: string }[];
+  byCurrency: { currency: string; balance: string; accounts: number }[];
+  committedByCategory: Record<string, string>; lowest: { week: number; closing: string }; weeks: ForecastWeekSummary[];
+  awaitingRelease: { kind: 'SUPPLIERS' | 'SALARIES'; id: string; runNo: string; date: string; currency: string; amount: string }[];
+}
+export interface AccuracyWeek { asOf: string; weekEnd: string; forecast: string; actual: string | null; difference: string | null; accuracy: string | null }
+export interface ForecastAccuracy { currency: string; weeks: AccuracyWeek[]; months: { month: string; weeks: number; absError: string; actual: string; accuracy: string | null }[] }
+export interface ForecastSnapshotRow { id: string; asOf: string; currency: string; opening: string; week1Closing: string; closing: string; kind: 'SCHEDULED' | 'MANUAL' | 'BACKDATED'; createdAt: string }
+export type PriorityCategory = 'STATUTORY' | 'PAYROLL_NET' | 'DOCTORS' | 'AP_SUPPLIERS';
+export interface PlannedPayment { category: PriorityCategory; ref: string; payee: string; dueDate: string; amount: string; rank: number; cumulative: string; fits: boolean }
+export interface PaymentPriority { from: string; to: string; currency: string; cash: string; expectedReceipts: string; available: string; totalDue: string; fitsTotal: string; shortfall: string; byCategory: { category: PriorityCategory; label: string; count: number; amount: string; fits: string }[]; payments: PlannedPayment[] }
+export interface PayablesPack {
+  asOf: string;
+  exceptions: { id: string; invoiceId: string; invoiceNumber: string; supplier: string; type: string; message: string; currency: string; total: string; raisedOn: string; ageDays: number }[];
+  onHold: { id: string; invoiceNumber: string; supplier: string; state: string; currency: string; open: string; dueDate: string }[];
+  receivedNotInvoiced: { poNumber: string; lineRef: string; supplier: string; description: string; qtyReceived: string; qtyInvoiced: string; currency: string; amount: string; baseAmount: string }[];
+}
+export interface PettyFloatRow { id: string; code: string; name: string; status: string; currency: string; facility: Ref3 | null; custodianId: string; custodianName: string | null; imprest: string; paidOut: string; pending: string; inBox: string; available: string; pendingVouchers: number; lastCount: { countedAt: string; counted: string; difference: string } | null }
+export interface PettyVoucher { id: string; voucherNo: string; voucherDate: string; payee: string; description: string; amount: string; status: string; account: { code: string; name: string } | null; createdByName: string | null; approvedByName: string | null; decisionNote: string | null; replenishmentId: string | null }
+export interface PettyReplenishment { id: string; replenishmentNo: string; total: string; status: string; createdBy: string; createdByName: string | null; decidedByName: string | null; decisionNote: string | null; journalId: string | null; createdAt: string }
+export interface PettyCount { id: string; countedAt: string; counted: string; expected: string; difference: string; witnessName: string | null; note: string | null; countedByName: string | null; denominations: Record<string, number> }
+export interface PettyFloatDetail {
+  id: string; companyId: string; code: string; name: string; status: string; currency: string; imprest: string; custodianId: string; custodianName: string | null; createdBy: string; createdByName: string | null; approvedByName: string | null; decisionNote: string | null;
+  facility: Ref3; account: { code: string; name: string } | null; bankMappingKey: string;
+  position: { imprest: string; paidOut: string; pending: string; inBox: string; available: string }; limits: { voucherMax: string; approvalAbove: string };
+  vouchers: PettyVoucher[]; replenishments: PettyReplenishment[]; counts: PettyCount[];
+}
+export interface CashierTender { tender: 'CASH' | 'MPESA' | 'CARD'; expected: string; counted: string; receipts: number | null; inFinTrack: string; drawerDifference: string; drawer: 'SHORT' | 'OVER' | 'OK'; receiptsDifference: string; receiptsCheck: 'SHORT' | 'OVER' | 'OK' }
+export interface CashierSessionRow { id: string; sessionId: string; facility: Ref3 | null; cashierRef: string; cashierName: string | null; tillRef: string | null; businessDate: string; closedAt: string; currency: string; version: number; tolerance: string; tenders: CashierTender[]; shortage: string; overage: string; status: 'BALANCED' | 'EXCEPTION'; reviewedAt: string | null; reviewedByName: string | null; reviewNote: string | null }
+export interface TillRow { facility: Ref3 | null; day: string; tender: string; sessions: number; counted: string; receipts: string; statement: string | null; statementDifference: string | null; check: 'SHORT' | 'OVER' | 'OK' | 'NO_STATEMENT' }

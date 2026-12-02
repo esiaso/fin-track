@@ -29,7 +29,11 @@ export class CashForecastService {
   async forecast(user: AuthUser, companyId: string, asOf?: string, weeks = 13) {
     assertScope(user, Permission.CASH_READ, companyId);
     if (!Number.isInteger(weeks) || weeks < 1 || weeks > 26) throw new DomainError('VALIDATION', 'weeks must be 1–26', 400);
-    const date = asOf ?? iso(new Date());
+    return this.build(companyId, asOf ?? iso(new Date()), weeks);
+  }
+
+  /** The forecast without a permission check, for snapshots, liquidity and the payment planning list. */
+  async build(companyId: string, date: string, weeks = 13) {
     const horizonEnd = addDays(date, weeks * 7 - 1);
     const company = await this.prisma.company.findUniqueOrThrow({ where: { id: companyId }, select: { baseCurrency: true } });
     const ccy = company.baseCurrency;

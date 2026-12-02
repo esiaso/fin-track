@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'crypto';
 import {
-  d, isValidTimezone, kpiByCode, localDate, nextRunAt, Permission, permissionsFor, REPORT_FORMATS, REPORT_SECTION_CODES, REPORT_SECTIONS, ReportFormat, ReportFrequencyCode, ReportSectionCode,
+  d, isValidTimezone, PRIORITY_LABEL, kpiByCode, localDate, nextRunAt, Permission, permissionsFor, REPORT_FORMATS, REPORT_SECTION_CODES, REPORT_SECTIONS, ReportFormat, ReportFrequencyCode, ReportSectionCode,
 } from '@fintrack/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -24,6 +24,9 @@ import { DoctorReportsService } from '../doctors/reports.service';
 import { KpisService } from '../kpis/kpis.service';
 import { FopService } from '../fop/fop.service';
 import { CreditService } from '../credit/credit.service';
+import { LiquidityService } from '../treasury/liquidity.service';
+import { SnapshotsService } from '../treasury/snapshots.service';
+import { DisbursementService } from '../treasury/disbursement.service';
 import { AssetsService } from '../assets/assets.service';
 import { SYSTEM_ACTOR_ID } from '../common/system-actor';
 import { logAccess, PERSONAL_SECTIONS } from '../privacy/access-log';
@@ -87,6 +90,9 @@ export class PacksService {
     private readonly kpis: KpisService,
     private readonly fop: FopService,
     private readonly credit: CreditService,
+    private readonly liquidity: LiquidityService,
+    private readonly snapshots: SnapshotsService,
+    private readonly disbursement: DisbursementService,
     private readonly statements: StatementsService,
     private readonly assets: AssetsService,
   ) {}
@@ -224,6 +230,54 @@ export class PacksService {
             `Receipts are timed by each payer's average days beyond due over the last ${f.assumptions.lookbackDays} days; unadjudicated claims are reduced by the payer's rejection rate; patient balances by the patient collection rate (${(Number(f.assumptions.patientCollectionRate) * 100).toFixed(1)}%).`,
             `Left out: disputed receivables ${d(f.excluded.disputedReceivables).toFixed(2)}, payables on hold ${d(f.excluded.payablesOnHold).toFixed(2)}. Beyond the horizon: in ${d(f.beyondHorizon.totalIn).toFixed(2)}, out ${d(f.beyondHorizon.totalOut).toFixed(2)}.`,
             ...(f.assumptions.projectedPayroll.length ? [`Payroll for ${f.assumptions.projectedPayroll.map((p) => p.period).join(', ')} is an estimate from the last regular batch.`] : []),
+          ],
+        };
+      }
+      case 'LIQUIDITY': {
+        const l = await this.liquidity.view(user, c.companyId, c.asOf);
+        const CAT: Record<string, string> = { AP_SUPPLIERS: 'Suppliers', PAYROLL_NET: 'Net pay', PAYROLL_PROJECTED: 'Pay (estimated)', STATUTORY: 'Statutory', STATUTORY_PROJECTED: 'Statutory (estimated)', DOCTORS: 'Doctors', REFUNDS: 'Refunds', MANUAL_OUT: 'Other' };
+        return {
+          subtitle: `Cash at ${l.asOf}: ${d(l.cash).toFixed(2)} ${l.currency}. Committed outflows over ${l.horizonWeeks} weeks ${d(l.committedOut).toFixed(2)}; runway ${l.runwayDays === null ? 'not limited (nothing committed)' : `${l.runwayDays} days`}.`,
+          tables: [
+            { title: 'Cash by account', columns: [{ key: 'code', label: 'Account', width: 1 }, { key: 'name', label: 'Name', width: 2.6 }, { key: 'kind', label: 'Kind', width: 0.8 }, { key: 'facility', label: 'Facility', width: 0.8 }, { key: 'currency', label: 'Ccy', width: 0.6 }, { key: 'balance', label: 'Book balance', kind: 'amount' }], rows: l.accounts },
+            { title: 'By currency', columns: [{ key: 'currency', label: 'Ccy', width: 0.6 }, { key: 'accounts', label: 'Accounts', kind: 'int' }, { key: 'balance', label: 'Balance', kind: 'amount' }], rows: l.byCurrency },
+            { title: 'Committed outflows (13 weeks)', columns: [{ key: 'category', label: 'Category', width: 2 }, { key: 'amount', label: 'Amount', kind: 'amount' }], rows: Object.entries(l.committedByCategory).map(([k, v]) => ({ category: CAT[k] ?? k, amount: v })) },
+            { title: 'Payment runs approved and awaiting release', columns: [{ key: 'kind', label: 'Run', width: 0.9 }, { key: 'runNo', label: 'Number', width: 1.2 }, { key: 'date', label: 'Date', kind: 'date' }, { key: 'currency', label: 'Ccy', width: 0.6 }, { key: 'amount', label: 'Amount', kind: 'amount' }], rows: l.awaitingRelease },
+          ],
+          notes: [`Runway is base-currency book cash divided by the average daily committed outflow over the next ${l.horizonWeeks * 7} days. Lowest forecast closing ${d(l.lowest.closing).toFixed(2)} in week ${l.lowest.week}.`],
+        };
+      }
+      case 'FORECAST_ACCURACY': {
+        const a = await this.snapshots.accuracy(user, c.companyId, c.from, c.to);
+        return {
+          subtitle: `Each week's frozen forecast of closing cash against the actual closing book cash (${a.currency}), for weeks ending ${c.from} to ${c.to}`,
+          tables: [
+            { title: 'By month', columns: [{ key: 'month', label: 'Month', width: 0.9 }, { key: 'weeks', label: 'Weeks', kind: 'int', width: 0.6 }, { key: 'absError', label: 'Total difference', kind: 'amount' }, { key: 'actual', label: 'Total actual', kind: 'amount' }, { key: 'accuracy', label: 'Accuracy', kind: 'pct' }], rows: a.months },
+            { title: 'By week', columns: [{ key: 'asOf', label: 'Frozen', kind: 'date' }, { key: 'weekEnd', label: 'Week ends', kind: 'date' }, { key: 'forecast', label: 'Forecast', kind: 'amount' }, { key: 'actual', label: 'Actual', kind: 'amount' }, { key: 'difference', label: 'Difference', kind: 'amount' }, { key: 'accuracy', label: 'Accuracy', kind: 'pct' }], rows: a.weeks.map((w) => ({ ...w })) },
+          ],
+          notes: ['Accuracy = 100 − |actual − forecast| ÷ actual × 100, floored at 0. A month adds up its weeks’ differences and actual balances before dividing.'],
+        };
+      }
+      case 'PAYMENT_PRIORITY': {
+        const p = await this.disbursement.plan(user, c.companyId, c.asOf);
+        const rows = p.payments.map((x) => ({ ...x, category: PRIORITY_LABEL[x.category], fits: x.fits ? 'Yes' : 'No' }));
+        return {
+          subtitle: `Payments due ${p.from} to ${p.to} (${p.currency}) in priority order, against cash ${d(p.cash).toFixed(2)} plus expected receipts ${d(p.expectedReceipts).toFixed(2)}`,
+          tables: [
+            { title: 'By category', columns: [{ key: 'label', label: 'Category', width: 1.4 }, { key: 'count', label: 'Items', kind: 'int', width: 0.6 }, { key: 'amount', label: 'Due', kind: 'amount' }, { key: 'fits', label: 'Fits in cash', kind: 'amount' }], rows: p.byCategory },
+            { title: 'Payments', columns: [{ key: 'rank', label: '#', kind: 'int', width: 0.4 }, { key: 'category', label: 'Category', width: 1 }, { key: 'ref', label: 'Reference', width: 1.4 }, { key: 'payee', label: 'Payee', width: 2 }, { key: 'dueDate', label: 'Due', kind: 'date' }, { key: 'amount', label: 'Amount', kind: 'amount' }, { key: 'cumulative', label: 'Running total', kind: 'amount' }, { key: 'fits', label: 'Fits', width: 0.5 }], rows, totals: { rank: '', category: 'Total', amount: p.totalDue } },
+          ],
+          notes: [`Order: statutory, salaries, doctors' fees, suppliers; then oldest due date. ${d(p.shortfall).gt(0) ? `Short by ${d(p.shortfall).toFixed(2)}: payments marked "No" wait for cash.` : 'Everything due fits in the cash available.'}`],
+        };
+      }
+      case 'PAYABLES_MEETING': {
+        const p = await this.disbursement.payablesPack(user, c.companyId, c.asOf);
+        return {
+          subtitle: `What stands between supplier invoices and payment at ${p.asOf}`,
+          tables: [
+            { title: 'Open match exceptions', columns: [{ key: 'invoiceNumber', label: 'Invoice', width: 1.2 }, { key: 'supplier', label: 'Supplier', width: 2 }, { key: 'type', label: 'Exception', width: 1.2 }, { key: 'message', label: 'Detail', width: 3 }, { key: 'total', label: 'Invoice total', kind: 'amount' }, { key: 'ageDays', label: 'Days open', kind: 'int', width: 0.7 }], rows: p.exceptions },
+            { title: 'Invoices on hold or disputed', columns: [{ key: 'invoiceNumber', label: 'Invoice', width: 1.2 }, { key: 'supplier', label: 'Supplier', width: 2 }, { key: 'state', label: 'State', width: 0.9 }, { key: 'currency', label: 'Ccy', width: 0.6 }, { key: 'open', label: 'Open', kind: 'amount' }, { key: 'dueDate', label: 'Due', kind: 'date' }], rows: p.onHold },
+            { title: 'Goods received, not invoiced', columns: [{ key: 'poNumber', label: 'PO', width: 1.1 }, { key: 'supplier', label: 'Supplier', width: 2 }, { key: 'description', label: 'Item', width: 2.4 }, { key: 'qtyReceived', label: 'Received', width: 0.7 }, { key: 'qtyInvoiced', label: 'Invoiced', width: 0.7 }, { key: 'currency', label: 'Ccy', width: 0.6 }, { key: 'amount', label: 'Not invoiced', kind: 'amount' }], rows: p.receivedNotInvoiced },
           ],
         };
       }
