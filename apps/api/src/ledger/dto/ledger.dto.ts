@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AccountType, ControlAccountType } from '@prisma/client';
+import { AccountType, CashFlowClass, ControlAccountType } from '@prisma/client';
 import { IsBoolean, IsDateString, IsEnum, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
 
 export class CreateAccountDto {
@@ -22,4 +22,8 @@ export class CreatePeriodDto {
 
 export class PeriodTransitionDto {
   @ApiPropertyOptional({ description: 'Required when reopening' }) @IsOptional() @IsString() @Length(3, 500) reason?: string;
+}
+
+export class CashFlowClassDto {
+  @ApiPropertyOptional({ enum: CashFlowClass, nullable: true, description: 'Null returns the account to the class derived from its use' }) @IsOptional() @IsEnum(CashFlowClass) cashFlowClass?: CashFlowClass | null;
 }

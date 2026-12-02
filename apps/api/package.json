@@ -25,6 +25,7 @@
     "seed": "ts-node prisma/seed.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.940.0",
     "@fintrack/shared": "workspace:*",
     "@nestjs/common": "^11.1.0",
     "@nestjs/core": "^11.1.0",
@@ -57,6 +58,7 @@
     "@types/pdfkit": "0.17.7",
     "@types/supertest": "^6.0.2",
     "jest": "29.7.0",
+    "s3rver": "3.7.1",
     "supertest": "^7.0.0",
     "ts-jest": "^29.2.5",
     "ts-node": "^10.9.2",

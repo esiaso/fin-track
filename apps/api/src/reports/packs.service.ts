@@ -28,6 +28,8 @@ import { LiquidityService } from '../treasury/liquidity.service';
 import { SnapshotsService } from '../treasury/snapshots.service';
 import { DisbursementService } from '../treasury/disbursement.service';
 import { AssetsService } from '../assets/assets.service';
+import { ReconService } from '../governance/recon.service';
+import { ComplianceService } from '../governance/compliance.service';
 import { SYSTEM_ACTOR_ID } from '../common/system-actor';
 import { logAccess, PERSONAL_SECTIONS } from '../privacy/access-log';
 
@@ -95,6 +97,8 @@ export class PacksService {
     private readonly disbursement: DisbursementService,
     private readonly statements: StatementsService,
     private readonly assets: AssetsService,
+    private readonly recon: ReconService,
+    private readonly compliance: ComplianceService,
   ) {}
 
   sections() {
@@ -165,6 +169,56 @@ export class PacksService {
             { title: 'Check', columns: cols, rows: [{ code: '', name: 'Total assets', ...s.totalAssets }, { code: '', name: 'Total liabilities and equity', ...s.totalLiabilitiesAndEquity }] },
           ],
           notes: [s.balanced ? 'Assets equal liabilities plus equity.' : `NOT BALANCED: difference ${d(s.difference).toFixed(2)}.`, ...(c.facilityId ? ['The balance sheet is company-wide; the facility filter does not apply to it.'] : [])],
+        };
+      }
+      case 'CASH_FLOW': {
+        const s = await this.statements.cashFlow(user, { companyId: c.companyId, from: c.from, to: c.to });
+        const cols = [{ key: 'code', label: 'Account', width: 0.8 }, { key: 'name', label: 'Line', width: 3 }, { key: 'current', label: `${s.from} to ${s.to}`, kind: 'amount' as const }, { key: 'comparative', label: `${s.compareFrom} to ${s.compareTo}`, kind: 'amount' as const }];
+        const merge = (a: { accountId: string | null; code: string; name: string; amount: string }[], b: { accountId: string | null; code: string; name: string; amount: string }[]) => {
+          const keys = [...new Map([...a, ...b].map((l) => [l.accountId ?? l.name, l])).values()];
+          return keys.map((l) => ({ code: l.code, name: l.name, current: a.find((x) => (x.accountId ?? x.name) === (l.accountId ?? l.name))?.amount ?? '0', comparative: b.find((x) => (x.accountId ?? x.name) === (l.accountId ?? l.name))?.amount ?? '0' }));
+        };
+        const cur = s.current;
+        const cmp = s.comparative;
+        return {
+          subtitle: `Indirect method, in ${c.currency}, ${s.from} to ${s.to}, with the comparative period. Company-wide.`,
+          tables: [
+            { title: 'Operating activities', columns: cols, rows: [{ code: '', name: 'Surplus (deficit) for the period', current: cur.surplus, comparative: cmp.surplus }, ...merge(cur.operating.adjustments, cmp.operating.adjustments), ...merge(cur.operating.workingCapital, cmp.operating.workingCapital)], totals: { code: 'Net cash from operating activities', current: cur.operating.total, comparative: cmp.operating.total } },
+            { title: 'Investing activities', columns: cols, rows: merge(cur.investing.lines, cmp.investing.lines), totals: { code: 'Net cash from investing activities', current: cur.investing.total, comparative: cmp.investing.total } },
+            { title: 'Financing activities', columns: cols, rows: merge(cur.financing.lines, cmp.financing.lines), totals: { code: 'Net cash from financing activities', current: cur.financing.total, comparative: cmp.financing.total } },
+            { title: 'Movement in cash', columns: cols, rows: [
+              { code: '', name: 'Net change in cash', current: cur.netChange, comparative: cmp.netChange },
+              { code: '', name: 'Exchange differences on cash', current: cur.fxEffect, comparative: cmp.fxEffect },
+              { code: '', name: 'Cash at the start', current: cur.openingCash, comparative: cmp.openingCash },
+              { code: '', name: 'Cash at the end', current: cur.closingCash, comparative: cmp.closingCash },
+            ] },
+          ],
+          notes: [s.ties ? 'Ties to the movement in cash and cash equivalents on the balance sheet.' : `DOES NOT TIE: difference ${d(cur.difference).toFixed(2)}.`, 'Working capital movements are shown per account; each account\'s section can be changed under Cash flow statement > Classes.', ...(c.facilityId ? ['The cash flow statement is company-wide; the facility filter does not apply to it.'] : [])],
+        };
+      }
+      case 'RECON_REGISTER': {
+        const p = await this.prisma.fiscalPeriod.findFirst({ where: { companyId: c.companyId, startDate: { lte: new Date(c.to) }, endDate: { gte: new Date(c.to) } } });
+        if (!p) return { subtitle: `No fiscal period covers ${c.to}`, tables: [] };
+        const v = await this.recon.period(user, p.id);
+        const STATE: Record<string, string> = { NOT_IN_REGISTER: 'Not in the register', NOT_STARTED: 'Not started', DRAFT: 'Being prepared', PREPARED: 'Waiting for review', REVIEWED: 'Reviewed', STALE: 'Ledger moved since review', NOT_DUE: 'Not due' };
+        const rows = v.rows.map((r) => ({ code: r.code, name: r.name, frequency: r.frequency ?? '', preparer: r.preparer?.name ?? '', reviewer: r.reviewer?.name ?? '', ledgerBalance: r.ledgerBalance, unexplained: r.unexplained ?? '', state: STATE[r.state] ?? r.state }));
+        return {
+          subtitle: `Period ${v.period.code} (ends ${v.period.endDate}): ${v.summary.reviewed} of ${v.summary.due} reconciliations due are reviewed${v.summary.notInRegister ? `; ${v.summary.notInRegister} account(s) with a balance are not in the register` : ''}`,
+          tables: [{ columns: [{ key: 'code', label: 'Account', width: 0.8 }, { key: 'name', label: 'Name', width: 2.6 }, { key: 'frequency', label: 'Frequency', width: 0.9 }, { key: 'preparer', label: 'Preparer', width: 1.3 }, { key: 'reviewer', label: 'Reviewer', width: 1.3 }, { key: 'ledgerBalance', label: 'Ledger', kind: 'amount' }, { key: 'unexplained', label: 'Unexplained', kind: 'amount' }, { key: 'state', label: 'State', width: 1.4 }], rows }],
+          notes: ['Balances are in base currency, debit positive. A reviewed reconciliation stops counting if the ledger balance at the period end changes afterwards.'],
+        };
+      }
+      case 'COMPLIANCE_CALENDAR': {
+        const to = new Date(Date.parse(c.to + 'T00:00:00Z') + 30 * 86_400_000).toISOString().slice(0, 10);
+        const cal = await this.compliance.calendar(user, { companyId: c.companyId, from: c.from, to });
+        const STATE: Record<string, string> = { UPCOMING: 'Upcoming', DUE_SOON: 'Due within 7 days', OVERDUE: 'Overdue', SUBMITTED_ON_TIME: 'Submitted on time', SUBMITTED_LATE: 'Submitted late', NOT_APPLICABLE: 'Not applicable' };
+        const lic = await this.compliance.licences(user, c.companyId);
+        return {
+          subtitle: `Due ${c.from} to ${to}: ${cal.summary.onTime} of ${cal.summary.due} due so far submitted on time${cal.summary.pct ? ` (${cal.summary.pct}%)` : ''}; ${cal.summary.overdue} overdue`,
+          tables: [
+            { title: 'Returns, payments and reports', columns: [{ key: 'dueDate', label: 'Due', kind: 'date' }, { key: 'name', label: 'Obligation', width: 2.4 }, { key: 'authority', label: 'To', width: 0.8 }, { key: 'periodLabel', label: 'Period', width: 1.3 }, { key: 'amount', label: 'Amount', kind: 'amount' }, { key: 'submittedOn', label: 'Submitted', kind: 'date' }, { key: 'reference', label: 'Reference', width: 1.4 }, { key: 'state', label: 'State', width: 1.3 }], rows: cal.items.map((i) => ({ ...i, amount: i.amount ?? '', submittedOn: i.submittedOn ?? '', reference: i.reference ?? '', state: STATE[i.state] })) },
+            { title: 'Licences due for renewal or expired', columns: [{ key: 'name', label: 'Licence', width: 2.4 }, { key: 'authority', label: 'Authority', width: 1 }, { key: 'expiryDate', label: 'Expires', kind: 'date' }, { key: 'daysLeft', label: 'Days left', kind: 'int' }, { key: 'state', label: 'State', width: 1.1 }], rows: lic.licences.filter((l) => l.active && l.state !== 'VALID').map((l) => ({ name: l.name, authority: l.authority, expiryDate: l.expiryDate, daysLeft: l.daysLeft, state: l.state === 'EXPIRED' ? 'Expired' : 'Renewal due' })) },
+          ],
         };
       }
       case 'ASSET_REGISTER': {

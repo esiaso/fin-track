@@ -8,7 +8,7 @@ import { JournalsService } from './journals.service';
 import { PeriodsService } from './periods.service';
 import { AccountsService } from './accounts.service';
 import { CreateJournalDto, ReverseJournalDto } from './dto/journal.dto';
-import { CreateAccountDto, CreatePeriodDto, PeriodTransitionDto } from './dto/ledger.dto';
+import { CashFlowClassDto, CreateAccountDto, CreatePeriodDto, PeriodTransitionDto } from './dto/ledger.dto';
 
 @ApiTags('ledger')
 @ApiBearerAuth()
@@ -37,6 +37,14 @@ export class LedgerController {
   @RequirePermissions(Permission.ACCOUNT_MANAGE)
   createAccount(@CurrentUser() u: AuthUser, @Body() dto: CreateAccountDto) {
     return this.accounts.create(u, dto);
+  }
+
+  @Post('accounts/:id/cash-flow-class')
+  @HttpCode(200)
+  @RequirePermissions(Permission.ACCOUNT_MANAGE)
+  @ApiOperation({ summary: 'Set the cash flow statement section of a balance sheet account (null: derive it from the account\'s use)' })
+  setCashFlowClass(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CashFlowClassDto) {
+    return this.accounts.setCashFlowClass(u, id, dto.cashFlowClass ?? null);
   }
 
   @Get('periods')

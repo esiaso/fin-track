@@ -16,3 +16,4 @@ export * from './payer-files';
 export * from './fop';
 export * from './credit';
 export * from './treasury';
+export * from './governance';

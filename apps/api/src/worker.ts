@@ -20,6 +20,7 @@ import { CreditService } from './credit/credit.service';
 import { LettersService } from './credit/letters.service';
 import { PlansService } from './credit/plans.service';
 import { SnapshotsService } from './treasury/snapshots.service';
+import { ComplianceService } from './governance/compliance.service';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
@@ -29,7 +30,7 @@ class WorkerExtras {}
  * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page,
  * syncs doctor fee entitlements from matched collections (hourly), produces scheduled management packs (every minute)
  * evaluates payer credit status and payment plans (hourly), produces dunning letters (daily), freezes the weekly cash forecast snapshot,
- * applies the data retention policy (daily) and freezes finance operations KPI results for ended periods (at start-up, then every 6 hours).
+ * extends the compliance calendar and emails licence renewal reminders (every 6 hours), applies the data retention policy (daily) and freezes finance operations KPI results for ended periods (at start-up, then every 6 hours).
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
 async function main() {
@@ -138,7 +139,14 @@ async function main() {
     snapshots.freezeAll().catch((err) => log.error(err));
   }, Number(process.env.FORECAST_SNAPSHOT_INTERVAL_MS ?? 21_600_000));
 
+  // Compliance calendar: create due items a year ahead and send licence renewal reminders (once per licence and stage).
+  const compliance = app.get(ComplianceService);
+  const complianceSweep = setInterval(() => {
+    compliance.sweep().catch((err) => log.error(err));
+  }, Number(process.env.COMPLIANCE_SWEEP_INTERVAL_MS ?? 21_600_000));
+
   const stop = async () => {
+    clearInterval(complianceSweep);
     clearInterval(snapshotSweep);
     clearInterval(creditSweep);
     clearInterval(dunningSweep);

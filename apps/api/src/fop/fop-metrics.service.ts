@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { addBusinessDays, addDaysIso, businessDaysAfter, d, Decimal, DEFAULT_KPI_PARAMS, FopPeriod, positionFigures } from '@fintrack/shared';
+import { addBusinessDays, addDaysIso, businessDaysAfter, d, Decimal, DEFAULT_KPI_PARAMS, dueState, FopPeriod, positionFigures } from '@fintrack/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { KpiMetricsService } from '../kpis/kpi-metrics.service';
 import { approvedBudgetFor, voteHeadFigures } from '../budgets/budgets-common';
 import { SnapshotsService } from '../treasury/snapshots.service';
+import { ReconService } from '../governance/recon.service';
 
 /** One record behind a result, for the drill-down. `ok` says whether it counted in the KPI's favour. */
 export interface FopRow { ref: string; label?: string; value?: string; ok?: boolean; note?: string }
@@ -38,12 +39,12 @@ const order = (rows: FopRow[]) => [...rows].sort((a, b) => Number(a.ok ?? true) 
  */
 @Injectable()
 export class FopMetricsService {
-  constructor(private readonly prisma: PrismaService, private readonly kpi: KpiMetricsService, private readonly snapshots: SnapshotsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly kpi: KpiMetricsService, private readonly snapshots: SnapshotsService, private readonly recon: ReconService) {}
 
   /** The codes this service can compute. */
   static readonly COMPUTED = [
     'BILL_ERROR_RATE', 'CLAIM_FIRST_PASS', 'CLAIM_REJECTION_RATE', 'CREDIT_DSO', 'CREDIT_OVER_90', 'CREDIT_COLLECTION_EFFICIENCY',
-    'TREASURY_FORECAST_ACCURACY', 'TREASURY_RECON_ON_TIME', 'TREASURY_PAYMENTS_ON_TIME', 'GL_CLOSE_DAYS', 'PAYROLL_ACCURACY', 'PAYROLL_ON_TIME', 'PAYROLL_COST_SHARE',
+    'TREASURY_FORECAST_ACCURACY', 'TREASURY_RECON_ON_TIME', 'TREASURY_PAYMENTS_ON_TIME', 'GL_CLOSE_DAYS', 'GL_RECONCILIATIONS_REVIEWED', 'GL_REPORTS_ON_TIME', 'PAYROLL_ACCURACY', 'PAYROLL_ON_TIME', 'PAYROLL_COST_SHARE',
     'PROC_CYCLE_TIME', 'PROC_SPEND_IN_BUDGET',
   ] as const;
 
@@ -59,6 +60,8 @@ export class FopMetricsService {
       case 'TREASURY_RECON_ON_TIME': return this.reconOnTime(s);
       case 'TREASURY_PAYMENTS_ON_TIME': return this.paymentsOnTime(s);
       case 'GL_CLOSE_DAYS': return this.closeDays(s);
+      case 'GL_RECONCILIATIONS_REVIEWED': return this.reconsReviewed(s);
+      case 'GL_REPORTS_ON_TIME': return this.reportsOnTime(s);
       case 'PAYROLL_ACCURACY': return this.payrollAccuracy(s);
       case 'PAYROLL_ON_TIME': return this.payrollOnTime(s);
       case 'PAYROLL_COST_SHARE': return this.payrollCostShare(s);
@@ -242,6 +245,35 @@ export class FopMetricsService {
   }
 
   // ───────────── 5. accounting ─────────────
+
+  /** 5.2: balance sheet accounts due for reconciliation in the periods ending in the month, reviewed and still matching the ledger. */
+  private async reconsReviewed(s: FopScope): Promise<FopMeasure> {
+    const periods = await this.prisma.fiscalPeriod.findMany({ where: { companyId: s.companyId, endDate: { gte: new Date(s.period.start), lte: new Date(s.period.end) } }, orderBy: { endDate: 'asc' } });
+    if (!periods.length) return none('No fiscal period ends in this month');
+    const rows: FopRow[] = [];
+    for (const p of periods) {
+      for (const r of (await this.recon.periodRows(this.prisma, p)).filter((x) => x.state !== 'NOT_DUE')) {
+        rows.push({ ref: `${r.code} ${p.code}`, label: r.name, value: r.ledgerBalance, ok: r.state === 'REVIEWED', note: r.state === 'NOT_IN_REGISTER' ? 'not in the register' : r.state.toLowerCase().replace(/_/g, ' ') });
+      }
+    }
+    if (!rows.length) return none('No balance sheet account was due for reconciliation');
+    const ok = rows.filter((r) => r.ok).length;
+    return { status: 'COMPUTED', numerator: String(ok), denominator: String(rows.length), value: pctOf(d(ok), d(rows.length)), counts: { accounts: rows.length, reviewed: ok }, rows: order(rows) };
+  }
+
+  /** 5.3: returns, tax payments and reports due in the month that were submitted by their due date. */
+  private async reportsOnTime(s: FopScope): Promise<FopMeasure> {
+    const items = await this.prisma.cmpDueItem.findMany({ where: { companyId: s.companyId, notApplicable: false, dueDate: { gte: new Date(s.period.start), lte: new Date(s.period.end) } }, include: { obligation: { select: { code: true, name: true } } }, orderBy: { dueDate: 'asc' } });
+    const rows: FopRow[] = [];
+    for (const i of items) {
+      const st = dueState({ dueDate: isoOf(i.dueDate)!, submittedOn: isoOf(i.submittedOn) }, s.today);
+      if (st === 'UPCOMING' || st === 'DUE_SOON') continue;
+      rows.push({ ref: `${i.obligation.code} ${i.periodLabel}`, label: i.obligation.name, ok: st === 'SUBMITTED_ON_TIME', note: `due ${isoOf(i.dueDate)}${i.submittedOn ? `, submitted ${isoOf(i.submittedOn)}` : ', not submitted'}` });
+    }
+    if (!rows.length) return none(items.length ? 'Nothing due in the month has reached its due date yet' : 'Nothing on the compliance calendar is due in this month');
+    const ok = rows.filter((r) => r.ok).length;
+    return { status: 'COMPUTED', numerator: String(ok), denominator: String(rows.length), value: pctOf(d(ok), d(rows.length)), counts: { due: rows.length, onTime: ok, late: rows.filter((r) => r.note?.includes('submitted')).length - ok }, rows: order(rows) };
+  }
 
   /** 5.1: business days after the period end until it was last closed (soft-closed or locked from open). */
   private async closeDays(s: FopScope): Promise<FopMeasure> {

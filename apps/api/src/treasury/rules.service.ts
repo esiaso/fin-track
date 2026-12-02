@@ -8,8 +8,14 @@ import { Conflict, DomainError, NotFound } from '../common/errors';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const iso = (x: Date) => x.toISOString().slice(0, 10);
-/** Credit rules are proposed and approved by credit people; the rest by treasury. */
-const perms = (key: string) => (key.startsWith('PLAN_') ? { manage: Permission.AR_MANAGE, approve: Permission.AR_APPROVE } : { manage: Permission.CASH_MANAGE, approve: Permission.CASH_APPROVE });
+/**
+ * Credit rules are proposed and approved by credit people; journal and document rules by accountants and the finance
+ * controller (period:manage); the rest by treasury.
+ */
+const perms = (key: string) =>
+  key.startsWith('PLAN_') ? { manage: Permission.AR_MANAGE, approve: Permission.AR_APPROVE }
+  : key.startsWith('JOURNAL_') || key.startsWith('DOCUMENT_') ? { manage: Permission.JOURNAL_CREATE, approve: Permission.PERIOD_MANAGE }
+  : { manage: Permission.CASH_MANAGE, approve: Permission.CASH_APPROVE };
 
 /**
  * The maintained rules table (answer to question 10): dated versions of each rule per company or facility. One person
@@ -29,9 +35,9 @@ export class RulesService {
     return d(resolveRule(await this.versions(db, companyId), key, facilityId, date).value);
   }
 
-  /** Readable by treasury (cash:read) and by credit control (ar:read), who maintain the payment plan rules. */
+  /** Readable by treasury (cash:read), credit control (ar:read) and the ledger team (ledger:read), who each maintain some rules. */
   async list(user: AuthUser, companyId: string) {
-    if (!hasScopedPermission(user, Permission.AR_READ, companyId)) assertScope(user, Permission.CASH_READ, companyId);
+    if (!hasScopedPermission(user, Permission.AR_READ, companyId) && !hasScopedPermission(user, Permission.LEDGER_READ, companyId)) assertScope(user, Permission.CASH_READ, companyId);
     const [rows, facilities] = await Promise.all([
       this.prisma.policyRule.findMany({ where: { companyId }, orderBy: [{ key: 'asc' }, { effectiveFrom: 'desc' }, { proposedAt: 'desc' }] }),
       this.prisma.facility.findMany({ where: { companyId }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } }),
