@@ -132,6 +132,32 @@ flowchart LR
 * Reports: debtor ageing (`/ar/ageing`, 6 buckets), debtor statements (`/ar/statement`), collections worklist, claims pipeline, provision matrix.
 * CliniTrack events consumed: `clinitrack.invoice.finalized` (now with `payer_code`, `patient_ref`, per-line `patient_share`), `clinitrack.invoice.credited`, `clinitrack.claim.submitted` (a higher version is a resubmission), `clinitrack.claim.status_changed`, `clinitrack.claim.adjudicated`, `clinitrack.payment.received`.
 
+### Treasury and cash (Increment 23)
+
+```mermaid
+flowchart LR
+  PR[(tr_policy_rules: dated versions, DRAFT → APPROVED by another person)] --> RS[RulesService.value: facility, else company, else default]
+  RS --> REL[ReleaseService.sign]
+  APR[AP payment run / payroll pay run: execute or release] --> REL
+  REL -->|first of two| RA[(tr_release_authorisations: append-only)]
+  REL -->|enough signatures| BANK[instructions to the bank]
+  CF[CashForecastService.build] -->|every Monday, worker| SN[(tr_forecast_snapshots: append-only)]
+  SN --> ACC[SnapshotsService.accuracyRows] --> KPI[FOP KPI 4.1]
+  GL[(journal lines on bank accounts)] -->|book cash at week end| ACC
+  RS --> PC[PettyCashService] --> J[(journals: funding, replenishment)]
+  CT[CliniTrack] -->|clinitrack.cashier_session.closed| CS[(tr_cashier_sessions + tenders)]
+  CT -->|clinitrack.payment.received + cashier_session_id| REM[(ar_remittances)]
+  CS --> CASH[CashierService: drawer, receipts, tills]
+  REM --> CASH
+  ST[(bank statement lines: M-PESA, card)] --> CASH
+  CF --> DIS[DisbursementService: priority list, payables pack]
+```
+
+* `TreasuryCoreModule` is global and holds the rules and signatory services, so AP, payroll and credit read rules and sign releases without importing the treasury feature module (which itself imports cash and AP).
+* The rule resolution, forecast accuracy formula, runway, variance classification, cashier event contract and payment ordering are pure and shared (`packages/shared/src/treasury.ts`, unit-tested).
+* A release locks the run row first, so two signatories signing at once cannot both release it; a signatory can sign a run once (unique on run and signer). The threshold is compared with the run total at the approved rate on the payment date.
+* Rule versions once decided, snapshots, release signatures and petty cash counts cannot be changed or deleted (trigger, `FT_TREASURY_HISTORY_IMMUTABLE`). Floats, vouchers and replenishments are changed under a row lock on the float.
+
 ### Credit control (Increment 22)
 
 ```mermaid

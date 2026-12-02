@@ -7,6 +7,17 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 23: Treasury and cash.**
+
+* *Treasury rules table* (answer to question 10): release threshold, largest petty cash float, largest voucher, voucher approval threshold, cashier variance tolerance and the longest payment plan, kept as dated versions per company (and per facility where a facility may differ). One person proposes a value from a date, another approves it; approved versions never change and a later one takes over from its date. Payment plan rules are proposed and approved by credit control.
+* *Two signatories above a threshold* (C3): a supplier or salary payment run above the release threshold (default 1,000,000 in base currency) is released only when a second, different signatory signs; at or below it, one signature is enough. Every signature is kept for good; run screens show who has signed and what is still needed.
+* *Forecast snapshots and accuracy* (KPI 4.1): the 13-week forecast is frozen every Monday by the worker (a missed earlier week can be frozen from today's records). Accuracy compares each snapshot's forecast closing cash for its first week with the actual book cash at the end of that week, by week and by month; KPI 4.1 is now measured (15 KPIs computed).
+* *Liquidity*: cash by account and currency, committed outflows over 13 weeks by category, runway in days, and runs approved but not yet released.
+* *Petty cash*: imprest floats per facility held by a custodian, within the rules-table limit, funded from the bank on approval (DR petty cash, CR bank). Vouchers by the custodian, above the threshold approved by another person; replenishment prepared by one person and posted on another's approval (DR each expense, CR bank); a cash count sheet by note and coin, with differences explained.
+* *Cashier drawers and tills*: CliniTrack sends `clinitrack.cashier_session.closed` with expected and counted totals per tender; patient receipts can carry `cashier_session_id`. FinTrack lists shortages and overages at the drawer and against its receipts, and per facility and day compares M-PESA and card receipts with the till and card statements.
+* *Disbursement planning*: a weekly payment-priority list (statutory, salaries, doctors' fees, then suppliers; then oldest due date) against cash available, never skipping ahead; and a *payables meeting pack* of open match exceptions, invoices on hold or disputed, and goods received not invoiced.
+* *Screens* under a new Treasury menu, four new management pack sections, UAT cases TR-01 to TR-06.
+
 **Increment 22: Credit control.**
 
 * *Credit accounts* for every payer (corporate, government, insurers): an assessment, credit limit and next review date proposed by one person and approved by another within their approval limit (document type `AR_CREDIT_LIMIT`). Contact name, email and postal address for letters.

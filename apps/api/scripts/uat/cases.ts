@@ -626,6 +626,43 @@ export const CASES: UatCase[] = [
     steps: ['As Rose, open Credit control → Credit rules and set "Write-offs above this amount" to 10,000. Save.', 'As the Debt Manager, open invoice NBO-INV-24150 (KPC) and request a write-off of 12,000 on the 22,000 laboratory line, with a reason.', 'As the Chief Accountant, open Write-offs & provisions, type a note and Approve.', 'Approve it again as the Chief Accountant, then as the Finance Controller.', 'Set the threshold back to 500,000.'],
     expected: ['After step 3 the request shows First approved, awaiting second approver; nothing is posted.', 'The Chief Accountant is refused the second approval; the Finance Controller’s approval posts the write-off journal.'],
   },
+  // ── Treasury and cash ──
+  {
+    id: 'TR-01', area: 'Treasury and cash', tester: 'checker', with: 'maker', control: true, title: 'Change a rule in the treasury rules table with a second person',
+    why: 'Float and voucher limits, the release threshold, the cashier tolerance and the longest payment plan are kept as dated versions; one person proposes a change, another approves it.',
+    steps: ['As Amina Accountant, open Treasury → Treasury rules. Find "Petty cash vouchers needing approval" waiting at 1,500 from 1 Jan 2027 and try Approve.', 'As Brian Chief Accountant, open the same page, try Reject with no note, then Approve.', 'Look at "Cashier variance tolerance" and the history column.', 'As Amina, propose "Largest petty cash float" of 60,000 for Nairobi from today, then Withdraw it.'],
+    expected: ['Amina is not offered Approve on her own change (only Withdraw); the server refuses it as well.', 'Reject needs a note. After approval the 1,500 change shows Approved from 1 Jan 2027, and today the value is still 2,000 (starting value).', 'The cashier tolerance shows 50 for NBO, set by Amina and approved by Brian.', 'The withdrawn change shows Cancelled and never took effect.'],
+  },
+  {
+    id: 'TR-02', area: 'Treasury and cash', tester: 'controller', with: 'treasury', control: true, title: 'A payment run above the release threshold needs two signatories',
+    why: 'Bank signatory matrix (C3): runs above 1,000,000 (base currency) need two different releasers; at or below it, one.',
+    steps: ['As George Treasury Officer, open Treasury → Liquidity and find the Jenga Builders run under Runs awaiting release. Open it.', 'Read the signature panel, then choose Sign release to bank again.', 'Sign in as Carol Finance Controller, open the same run and choose Sign release to bank.', 'As the Internal Auditor, open Audit trail and filter on PAYMENT_RELEASE_FIRST_SIGNATURE and AP_RUN_RELEASED.'],
+    expected: ['The run (1,060,000) is Approved, shows George as the first signatory and "Waiting for a second signatory".', 'George is refused: ALREADY_SIGNED.', 'After Carol signs, the run moves to Executing with both names under the signatures and the payment instruction is issued.', 'Both entries are there; AP_RUN_RELEASED lists both signatories.'],
+  },
+  {
+    id: 'TR-03', area: 'Treasury and cash', tester: 'treasury', title: 'Forecast accuracy matches a hand calculation (KPI 4.1)',
+    why: 'Each Monday the 13-week forecast is frozen; accuracy = 100 − |actual − forecast| ÷ actual × 100, where actual is the book cash in the bank accounts at the end of that week.',
+    steps: ['Open Treasury → Forecast accuracy. Note the Forecast and Actual for the week of 2 Nov 2026.', 'Open Reports → Trial balance as at 8 Nov 2026 and add up accounts 1000, 1010 and 1050.', 'Work out 100 − |actual − forecast| ÷ |actual| × 100 by hand. (Book cash is below zero in the UAT company because no opening bank balance was loaded; use the figures without their sign in the divisor.)', 'For November, add up the four weekly differences and the four actuals, all without sign, and work out 100 − total difference ÷ total actual × 100.', 'Choose Freeze with the date empty, then Freeze again.'],
+    expected: ['The actual at step 1 equals the trial balance total at step 2.', 'The week’s accuracy equals the hand figure to two decimals.', 'The November accuracy equals the hand figure; Finance operations KPIs → 4.1 shows the same value for November.', 'The first freeze adds this week as Manual; the second is refused with ALREADY_FROZEN. Snapshots never change once frozen.'],
+  },
+  {
+    id: 'TR-04', area: 'Treasury and cash', tester: 'checker', with: 'treasury', control: true, title: 'Petty cash: approve a voucher, replenish and count',
+    why: 'Floats are capped by the rules table; vouchers above the threshold need approval; replenishment posts to the ledger once a second person approves; counts are recorded.',
+    steps: ['As George, open Treasury → Petty cash → PC-NBO-OPD. Try to approve the 3,500 Nairobi Water voucher.', 'As Brian, approve it.', 'As Amina, choose Prepare replenishment. Try Approve and post as Amina.', 'As Brian, choose Approve and post and open the journal.', 'Look at the Position and Cash counts.'],
+    expected: ['George cannot approve (no cash:approve, and he recorded it).', 'The voucher moves to Approved.', 'A replenishment of 5,550 is prepared; Amina is refused (SOD_VIOLATION).', 'The journal debits 6100 Utilities 4,350 and 6000 Medical Supplies 1,200 and credits 1000 Bank 5,550. The three vouchers show Replenished.', 'In the box is back to 20,000. The earlier count shows 17,900 against 17,950, 50 short, with George’s note and the witness.'],
+  },
+  {
+    id: 'TR-05', area: 'Treasury and cash', tester: 'treasury', title: 'Balance cashier drawers and the M-PESA till',
+    why: 'CliniTrack sends each cashier session’s closing totals; FinTrack compares the count with what was expected, the expected with the receipts it holds, and the till with the M-PESA statement.',
+    steps: ['Open Treasury → Cashiers and tills with dates covering 1 Dec 2026.', 'Untick Exceptions only.', 'Look at the M-PESA and card tills table.', 'For Wanjiru’s session type "Cashier short; recovered from her float" and choose Reviewed.'],
+    expected: ['Wanjiru Kamau (NBO) is an Exception: cash counted 4,300 against 4,500 expected, Short 200 (beyond the 50 tolerance); M-PESA 6,200 is OK; FinTrack holds matching receipts.', 'Otieno Ouma (KSM) shows Balanced.', 'NBO M-PESA on 1 Dec: counted 6,200, receipts 6,200, statement 6,000, Short by 200.', 'The session shows who reviewed it and the note; the audit trail has CASHIER_SESSION_REVIEWED.'],
+  },
+  {
+    id: 'TR-06', area: 'Treasury and cash', tester: 'treasury', with: 'apOfficer', title: 'Plan the week’s payments and prepare the payables meeting',
+    why: 'The priority list orders what is due (statutory, salaries, doctors, suppliers) against cash available; the payables pack shows what blocks payment.',
+    steps: ['Open Treasury → Payment planning and set Week from to 30 Nov 2026.', 'Check the order of the list and the Fits column.', 'As Faith AP Officer, open Treasury → Payables meeting.', 'As the Finance Controller, run a management pack with Liquidity and runway, Cash forecast accuracy, Payment priority list and Payables meeting pack.'],
+    expected: ['Cash available is book cash plus the week’s expected receipts; totals by category are shown.', 'Salaries come first (no statutory item falls due that week), then doctors, then suppliers; within a category the oldest due date first. UAT book cash is below zero, so nothing fits and the shortfall is the whole amount due plus the overdraft; once one payment does not fit, none below it is marked as fitting.', 'AFD-1177 appears under match exceptions (price), KMS-9015 under invoices on hold, and the PO-2003 reagent kits under goods received, not invoiced.', 'The pack has the four sections with the same figures as the screens.'],
+  },
   // ── Users and access ──
   {
     id: 'AC-01', area: 'Users and access', tester: 'controller', with: 'admin', control: true, title: 'Approve a new starter’s role',
@@ -686,6 +723,7 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Performance and reports', checks: ['KP-01, KP-02, RP-01, RP-02 passed', 'KPI targets and weights signed off (A-KPI-*)'], signer: 'Finance Controller' },
   { area: 'Finance operations KPIs', checks: ['FO-01 to FO-03 passed', 'KPI definitions, default targets and amber bands agreed (A-FOP-01 to A-FOP-04)', 'Owners named for every KPI that has data'], signer: 'Finance Controller / Chief Accountant' },
   { area: 'Credit control', checks: ['CC-01 to CC-06 passed', 'Status thresholds, escalation days and the large write-off threshold agreed (A-CC-*)', 'Letter wording approved, including any legal wording'], signer: 'Credit Control Manager / Finance Controller' },
+  { area: 'Treasury and cash', checks: ['TR-01 to TR-06 passed', 'Rules table starting values agreed: release threshold, float and voucher limits, cashier tolerance (A-TR-*)', 'Signatories for payment and salary runs confirmed with the bank mandate'], signer: 'Treasury Manager / Finance Controller' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
   { area: 'Users and access', checks: ['AC-01 to AC-03 passed', 'Role conflicts list and who approves access agreed (A-ACC-*)', 'Joiner, mover and leaver procedure agreed with HR (docs/runbook.md)'], signer: 'Finance Controller' },
   { area: 'Access, audit and go-live', checks: ['X-01 to X-04 passed', 'SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03)', 'All Fail results fixed and re-tested, or accepted in writing', 'Runbook go-live checklist complete (docs/runbook.md)'], signer: 'Finance Director' },

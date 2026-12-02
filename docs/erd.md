@@ -622,6 +622,27 @@ erDiagram
   fop_targets |o--o{ fop_results : "measured against"
 ```
 
+## Treasury and cash (Increment 23)
+
+`tr_policy_rules` hold dated rule versions per company or facility, proposed and decided by different people (CHECK). `tr_forecast_snapshots` (unique per company and Monday) keep the frozen 13 weeks as JSON plus the opening, first-week and final closing cash. `tr_release_authorisations` record each signature on a payment run (unique per run and signer). `pc_floats` (status DRAFT → ACTIVE), `pc_vouchers` (number `PCV-nnnnnn`), `pc_replenishments` (number `PCR-nnnnnn`, with the posted journal) and `pc_counts` (append-only, with the denominations) make up petty cash. `tr_cashier_sessions` (unique per company and CliniTrack session id, with version and review) have `tr_cashier_session_tenders`; `ar_remittances` gain `cashier_session_ref`.
+
+```mermaid
+erDiagram
+  companies ||--o{ tr_policy_rules : rules
+  facilities |o--o{ tr_policy_rules : "facility value"
+  companies ||--o{ tr_forecast_snapshots : "weekly snapshot"
+  companies ||--o{ tr_release_authorisations : "run signatures"
+  facilities ||--o{ pc_floats : floats
+  pc_floats ||--o{ pc_vouchers : vouchers
+  pc_floats ||--o{ pc_replenishments : replenishments
+  pc_replenishments |o--o{ pc_vouchers : covers
+  pc_replenishments |o--o| journals : posts
+  pc_floats ||--o{ pc_counts : counts
+  facilities ||--o{ tr_cashier_sessions : sessions
+  tr_cashier_sessions ||--|{ tr_cashier_session_tenders : tenders
+  tr_cashier_sessions |o..o{ ar_remittances : "cashier_session_ref"
+```
+
 ## Credit control (Increment 22)
 
 `ar_credit_accounts` hold one row per payer: the approved limit, review date and assessment (from the approved `ar_credit_reviews` row), contact details for letters, unbilled work in progress and the last measured exposure, oldest days past due and status. `ar_credit_reviews` are proposed and decided by different people (CHECK). `ar_credit_settings` hold the company's thresholds. `ar_dunning_rules` are the ladder steps. `ar_letter_templates` point at their current version in `ar_letter_template_versions` (append-only). `ar_letters` (number `LTR-nnnnnn`) record the rendered subject and body, channel, recipient, status and attempts; `ar_letter_items` (append-only, unique per item and step) the items each letter covered. `ar_payment_plans` (number `PPL-nnnnnn`) have `ar_payment_plan_instalments`. `ar_write_offs` gain the first approver for large write-offs.
