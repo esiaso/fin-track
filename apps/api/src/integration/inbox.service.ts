@@ -59,7 +59,14 @@ export class InboxService {
       maxSkewSeconds: Number(process.env.INTEGRATION_MAX_SKEW_SECONDS ?? 300),
     });
     if (!sig.ok) throw new DomainError('BAD_SIGNATURE', `Signature rejected: ${sig.reason}`, 401);
+    return this.accept(env);
+  }
 
+  /**
+   * Store an envelope whose sender the caller has already authenticated (a signature, or the bearer token of a
+   * translated companion message), once per (source_system, event_id).
+   */
+  async accept(env: IntegrationEventEnvelope): Promise<IngestResult> {
     const payloadHash = sha256(canonicalJson(env));
     const data: Prisma.InboxEventCreateInput = {
       sourceSystem: env.source_system,
