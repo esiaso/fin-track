@@ -4628,3 +4628,118 @@ model StockOutSummary {
   @@unique([companyId, facilityId, period])
   @@map("sc_stock_out_summaries")
 }
+
+// ── Increment 27: banking adapters (Equity Bank stub, M-PESA Daraja) ──
+
+enum BankProvider {
+  EQUITY_STUB
+  MPESA_DARAJA
+}
+
+enum BankEnvironment {
+  SANDBOX
+  PRODUCTION
+}
+
+enum BankTransferStatus {
+  SUBMITTED
+  PAID
+  FAILED
+}
+
+enum BankTransferSource {
+  AP_PAYMENT_ITEM
+  PAY_RUN_ITEM
+}
+
+/// Links one FinTrack bank account to its payment channel. Credentials are encrypted and never returned.
+model BankConnection {
+  id                String          @id @default(uuid()) @db.Uuid
+  companyId         String          @map("company_id") @db.Uuid
+  bankAccountId     String          @unique @map("bank_account_id") @db.Uuid
+  provider          BankProvider
+  environment       BankEnvironment @default(SANDBOX)
+  /// Daraja paybill / B2C short code; Equity: the account's bank code.
+  shortCode         String?         @map("short_code")
+  /// Daraja B2C initiator user name.
+  initiatorName     String?         @map("initiator_name")
+  /// Non-secret settings (e.g. a base URL override for a test double).
+  settings          Json            @default("{}")
+  /// AES-GCM encrypted JSON of the credentials (consumer key and secret, security credential, API key).
+  secretsCipher     String?         @map("secrets_cipher")
+  /// SHA-256 of the token in the callback URLs given to Daraja; callbacks without it are refused.
+  callbackTokenHash String?         @unique @map("callback_token_hash")
+  c2bRegisteredAt   DateTime?       @map("c2b_registered_at") @db.Timestamptz(6)
+  lastPolledAt      DateTime?       @map("last_polled_at") @db.Timestamptz(6)
+  active            Boolean         @default(true)
+  createdBy         String          @map("created_by") @db.Uuid
+  updatedBy         String?         @map("updated_by") @db.Uuid
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  transfers BankTransfer[]
+  c2b       MpesaC2bPayment[]
+
+  @@index([companyId])
+  @@map("bk_connections")
+}
+
+/// One payment instruction sent through a connection. The run item it pays is updated only once the result is known.
+model BankTransfer {
+  id            String             @id @default(uuid()) @db.Uuid
+  companyId     String             @map("company_id") @db.Uuid
+  connectionId  String             @map("connection_id") @db.Uuid
+  sourceType    BankTransferSource @map("source_type")
+  sourceId      String             @map("source_id") @db.Uuid
+  runId         String             @map("run_id") @db.Uuid
+  runNo         String             @map("run_no")
+  amount        Decimal            @db.Decimal(20, 4)
+  currency      String             @db.Char(3)
+  /// The payee as far as it may be shown: supplier payee reference or a masked account / phone number.
+  payee         String
+  reference     String
+  status        BankTransferStatus @default(SUBMITTED)
+  /// The provider's id for the request (Equity reference, Daraja ConversationID).
+  providerRef   String?            @map("provider_ref")
+  /// The bank or M-PESA transaction receipt once paid.
+  receipt       String?
+  failureReason String?            @map("failure_reason")
+  /// Last time the provider could not be reached about this transfer.
+  lastError     String?            @map("last_error")
+  valueDate     DateTime?          @map("value_date") @db.Date
+  submittedBy   String             @map("submitted_by") @db.Uuid
+  submittedAt   DateTime           @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  completedAt   DateTime?          @map("completed_at") @db.Timestamptz(6)
+  /// When the result was applied to the run item (journal posted or item failed).
+  appliedAt     DateTime?          @map("applied_at") @db.Timestamptz(6)
+  applyError    String?            @map("apply_error")
+
+  connection BankConnection @relation(fields: [connectionId], references: [id])
+
+  @@unique([sourceType, sourceId])
+  @@index([connectionId, status])
+  @@index([runId])
+  @@index([status, appliedAt])
+  @@map("bk_transfers")
+}
+
+/// A paybill / till payment Daraja confirmed (C2B). Matched on read to a FinTrack M-PESA receipt with the same reference.
+model MpesaC2bPayment {
+  id              String   @id @default(uuid()) @db.Uuid
+  companyId       String   @map("company_id") @db.Uuid
+  connectionId    String   @map("connection_id") @db.Uuid
+  transId         String   @unique @map("trans_id")
+  paidAt          DateTime @map("paid_at") @db.Timestamptz(6)
+  amount          Decimal  @db.Decimal(20, 4)
+  shortCode       String   @map("short_code")
+  billRef         String?  @map("bill_ref")
+  msisdnMasked    String?  @map("msisdn_masked")
+  payerName       String?  @map("payer_name")
+  transactionType String?  @map("transaction_type")
+  receivedAt      DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  connection BankConnection @relation(fields: [connectionId], references: [id])
+
+  @@index([companyId, paidAt])
+  @@map("bk_mpesa_c2b")
+}

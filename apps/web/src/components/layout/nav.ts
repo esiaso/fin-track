@@ -4,7 +4,7 @@ import {
   UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList, HardDrive, TrendingDown, Scale3d, Tags,
   FileUp, Gauge, Flag, CreditCard, Mail, PenLine, CalendarRange, Sliders,
   Vault, Crosshair, ListOrdered, Handshake, WalletCards, Store,
-  ScrollText, BookCheck, Waves, CalendarDays, FileBadge, ListTodo, Tag,
+  ScrollText, BookCheck, Waves, CalendarDays, FileBadge, ListTodo, Tag, PlugZap, Smartphone,
 } from 'lucide-react';
 
 import { Permission, permissionsFor } from '@fintrack/shared';
@@ -206,6 +206,8 @@ export const NAV: NavGroup[] = [
       { title: 'Bank entries & transfers', href: '/cash/entries', icon: Repeat },
       { title: 'Refunds', href: '/cash/refunds', icon: Undo2, perm: P.AR_READ },
       { title: 'Bank accounts & rules', href: '/cash/accounts', icon: Building },
+      { title: 'Bank connections', href: '/cash/bank-connections', icon: PlugZap },
+      { title: 'M-PESA paybill', href: '/cash/mpesa-collections', icon: Smartphone },
     ],
   },
   {

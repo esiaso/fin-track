@@ -643,6 +643,21 @@ erDiagram
   tr_cashier_sessions |o..o{ ar_remittances : "cashier_session_ref"
 ```
 
+## Banking adapters (Increment 27)
+
+`bk_connections` (one per bank account) hold the provider (EQUITY_STUB, MPESA_DARAJA), environment, short codes and initiator, the encrypted credentials and the hash of the callback token. `bk_transfers` (unique per source type and run item) are the instructions sent: amount, masked payee, reference, status (SUBMITTED, PAID, FAILED), provider reference, receipt, value date, the last problem with the provider, and when the result was applied to the run. `bk_mpesa_c2b` (unique per M-PESA code) are the paybill payments Daraja confirmed.
+
+```mermaid
+erDiagram
+  cb_bank_accounts ||--o| bk_connections : "connected to"
+  bk_connections ||--o{ bk_transfers : sends
+  ap_payment_run_items ||--o| bk_transfers : "AP_PAYMENT_ITEM"
+  pr_pay_run_items ||--o| bk_transfers : "PAY_RUN_ITEM"
+  users ||--o{ bk_transfers : "sent by"
+  bk_connections ||--o{ bk_mpesa_c2b : "paybill payments"
+  bk_mpesa_c2b |o..o| ar_remittances : "M-PESA code = reference"
+```
+
 ## Data feeds (Increment 26)
 
 `bl_day_summaries` hold CliniTrack's rendered and billed counts and values per facility, business day and department (unique; a later version of the day replaces its rows). `bl_unbilled_items` (unique per company, facility and CliniTrack item reference) are the services still unbilled, OPEN until a later day's list no longer has them (then CLEARED with the date), with the root cause and note. `sc_stock_out_summaries` (unique per company, facility and month) hold SupplyTrack's essential items requested and stock-out incidents. `ar_payers` gain `submission_window_days`; `ar_invoices` gain `clinical_signoff_at` and `finalized_at`; `ar_claims` gain `discharge_at` and `dispatched_at`; `ar_claim_lines` gain `rejection_category`; `pr_batches` gain `salary_date` and `correction_value`.

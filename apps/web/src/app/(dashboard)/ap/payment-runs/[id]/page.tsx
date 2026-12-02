@@ -10,6 +10,7 @@ import { Table, THead, TH, TR, TD } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { ReleaseSignatures } from '@/components/treasury/release-signatures';
+import { RunTransfers } from '@/components/banking/run-transfers';
 import { formatAmount, formatDate } from '@/lib/utils';
 import { sum } from '@fintrack/shared';
 
@@ -75,6 +76,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string }> })
               <p className="text-xs">The preparer cannot approve or release their own run. Above the treasury threshold two different signatories must sign. Ledger postings happen only when the bank confirms payment.</p>
             </CardBody>
           </Card>
+          <div className="col-span-12 2xl:col-span-9"><RunTransfers runType="AP" runId={id} status={run.status} onChange={done} /></div>
         </div>
       )}
     </>

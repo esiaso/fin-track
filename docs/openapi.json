@@ -9615,6 +9615,468 @@
         ]
       }
     },
+    "/api/v1/banking/connections": {
+      "get": {
+        "operationId": "BankingController_connections",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bank and M-PESA connections (credentials are never returned)",
+        "tags": [
+          "banking"
+        ]
+      },
+      "post": {
+        "operationId": "BankingController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Connect a bank account to Equity Bank (stub) or M-PESA (Daraja)",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/connections/{id}": {
+      "patch": {
+        "operationId": "BankingController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change a connection: environment, codes, credentials, on or off",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/connections/{id}/register-c2b": {
+      "post": {
+        "operationId": "BankingController_registerC2b",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Register the paybill confirmation and validation URLs with Daraja",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/connections/{id}/poll": {
+      "post": {
+        "operationId": "BankingController_poll",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ask the bank for the status of transfers still out, and apply the results",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/connections/{id}/statement": {
+      "post": {
+        "operationId": "BankingController_pull",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PullStatementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fetch the next statement from the bank and import it (default: from the day after the last statement to today)",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/send": {
+      "post": {
+        "operationId": "BankingController_send",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send the pending items of a released supplier or salary run to its bank connection (needs ap:pay-execute or payroll:pay-execute)",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/transfers": {
+      "get": {
+        "operationId": "BankingController_transfers",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "runId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "SUBMITTED",
+                "PAID",
+                "FAILED",
+                "ATTENTION"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Payments sent to the bank or M-PESA and their results",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/transfers/{id}/resolve": {
+      "post": {
+        "operationId": "BankingController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveTransferDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a transfer the provider gave no clear answer for as paid (with receipt) or failed",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/collections": {
+      "get": {
+        "operationId": "BankingController_collections",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unmatched",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "M-PESA paybill payments (C2B) and the FinTrack receipt each one matches",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/daraja/{token}/b2c/result": {
+      "post": {
+        "operationId": "BankingController_b2cResult",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Daraja B2C result callback",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/daraja/{token}/b2c/timeout": {
+      "post": {
+        "operationId": "BankingController_b2cTimeout",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Daraja B2C queue time-out callback",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/daraja/{token}/c2b/validation": {
+      "post": {
+        "operationId": "BankingController_c2bValidation",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Daraja C2B validation callback",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/daraja/{token}/c2b/confirmation": {
+      "post": {
+        "operationId": "BankingController_c2bConfirmation",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Daraja C2B confirmation callback",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
     "/api/v1/treasury/rules": {
       "get": {
         "operationId": "TreasuryController_ruleList",
@@ -18797,6 +19259,158 @@
         "required": [
           "rootCause",
           "note"
+        ]
+      },
+      "ConnectionDto": {
+        "type": "object",
+        "properties": {
+          "environment": {
+            "type": "string",
+            "enum": [
+              "SANDBOX",
+              "PRODUCTION"
+            ]
+          },
+          "shortCode": {
+            "type": "string",
+            "example": "600981",
+            "description": "M-PESA B2C short code; Equity: bank code"
+          },
+          "initiatorName": {
+            "type": "string",
+            "example": "fintrack_api",
+            "description": "Daraja B2C initiator name"
+          },
+          "c2bShortCode": {
+            "type": "string",
+            "example": "600984",
+            "description": "Paybill or till that collects (C2B), if not the B2C short code"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "secrets": {
+            "type": "object",
+            "description": "Credentials; write-only. Daraja: consumerKey, consumerSecret, securityCredential. An empty value removes one.",
+            "example": {
+              "consumerKey": "…",
+              "consumerSecret": "…"
+            }
+          },
+          "companyId": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "EQUITY_STUB",
+              "MPESA_DARAJA"
+            ]
+          }
+        },
+        "required": [
+          "companyId",
+          "bankAccountId",
+          "provider"
+        ]
+      },
+      "ConnectionUpdateDto": {
+        "type": "object",
+        "properties": {
+          "environment": {
+            "type": "string",
+            "enum": [
+              "SANDBOX",
+              "PRODUCTION"
+            ]
+          },
+          "shortCode": {
+            "type": "string",
+            "example": "600981",
+            "description": "M-PESA B2C short code; Equity: bank code"
+          },
+          "initiatorName": {
+            "type": "string",
+            "example": "fintrack_api",
+            "description": "Daraja B2C initiator name"
+          },
+          "c2bShortCode": {
+            "type": "string",
+            "example": "600984",
+            "description": "Paybill or till that collects (C2B), if not the B2C short code"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "secrets": {
+            "type": "object",
+            "description": "Credentials; write-only. Daraja: consumerKey, consumerSecret, securityCredential. An empty value removes one.",
+            "example": {
+              "consumerKey": "…",
+              "consumerSecret": "…"
+            }
+          }
+        }
+      },
+      "PullStatementDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-12-02"
+          }
+        }
+      },
+      "SendRunDto": {
+        "type": "object",
+        "properties": {
+          "runType": {
+            "type": "string",
+            "enum": [
+              "AP",
+              "PAYROLL"
+            ]
+          },
+          "runId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "runType",
+          "runId"
+        ]
+      },
+      "ResolveTransferDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "PAID",
+              "FAILED"
+            ]
+          },
+          "receipt": {
+            "type": "string",
+            "example": "SL21ABC123"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string",
+            "example": "2026-12-02"
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "RuleProposalDto": {

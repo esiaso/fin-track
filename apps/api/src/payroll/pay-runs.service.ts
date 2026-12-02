@@ -176,83 +176,90 @@ export class PayRunsService {
 
   /** Apply a bank / M-PESA result file. Idempotent per file reference and per item status. */
   async recordResults(user: AuthUser, runId: string, input: ResultInput) {
-    return this.prisma.tx(async (tx) => {
-      const run = await this.lockRun(tx, runId);
-      assertScope(user, Permission.PAYROLL_PAY_EXECUTE, run.companyId);
-      if (!['EXECUTING', 'COMPLETED'].includes(run.status)) throw new DomainError('INVALID_STATUS', `Run is ${run.status}; results can only be recorded after release`, 409);
-      const seen = await tx.payRunResultFile.findUnique({ where: { runId_fileRef: { runId, fileRef: input.fileRef } } });
-      if (seen) return this.load(tx, runId);
+    return this.prisma.tx((tx) => this.resultsInTx(tx, user.id, runId, input, (companyId) => assertScope(user, Permission.PAYROLL_PAY_EXECUTE, companyId)));
+  }
 
-      const byId = new Map(run.items.map((i) => [i.id, i]));
-      for (const r of input.results) if (!byId.has(r.itemId)) throw NotFound('Pay run item', r.itemId);
-      if (new Set(input.results.map((r) => r.itemId)).size !== input.results.length) throw new DomainError('DUPLICATE_ITEM', 'An item appears twice in the result file');
-      await lockRows(tx, 'pr_lines', input.results.map((r) => byId.get(r.itemId)!.lineId));
-      const lines = new Map((await tx.payrollLine.findMany({ where: { id: { in: run.items.map((i) => i.lineId) } }, include: { batch: true } })).map((l) => [l.id, l]));
+  /** The same, for results that came from the bank link (Increment 27); the actor is whoever sent the transfers. */
+  applyBankResults(tx: Tx, actorId: string, runId: string, input: ResultInput) {
+    return this.resultsInTx(tx, actorId, runId, input);
+  }
 
-      const paid: { itemId: string; lineId: string; amount: Decimal; reference?: string }[] = [];
-      let failed = 0;
-      const touchedBatches = new Set<string>();
-      const valueDate = input.valueDate ?? iso(run.payDate);
-      for (const r of input.results) {
-        const item = byId.get(r.itemId)!;
-        const line = lines.get(item.lineId)!;
-        if (item.status === r.status) continue; // already applied
-        if (item.status === 'CANCELLED') throw new DomainError('INVALID_STATUS', 'Item was cancelled', 409);
-        if (item.status === 'PENDING' && r.status === 'PAID') {
-          if (dec(item.amount).gt(lineOpen(line))) throw new DomainError('OVER_ALLOCATION', `${line.employeeRef}: payment exceeds open net pay`, 409);
-          paid.push({ itemId: item.id, lineId: line.id, amount: dec(item.amount), reference: r.reference });
-        } else if (item.status === 'PENDING' && r.status === 'FAILED') {
-          failed++;
-          await tx.payRunItem.update({ where: { id: item.id }, data: { status: 'FAILED', failureReason: r.reason ?? 'Rejected by bank', reference: r.reference ?? null } });
-        } else if (item.status === 'PAID' && r.status === 'FAILED') {
-          failed++;
-          await this.returnPayment(tx, user.id, run, item, line, r.reason ?? 'Returned by bank', valueDate);
-          touchedBatches.add(line.batchId);
-        } else throw new DomainError('INVALID_STATUS', `Cannot move item from ${item.status} to ${r.status}`, 409);
+  private async resultsInTx(tx: Tx, actorId: string, runId: string, input: ResultInput, authorise?: (companyId: string) => void) {
+    const run = await this.lockRun(tx, runId);
+    authorise?.(run.companyId);
+    if (!['EXECUTING', 'COMPLETED'].includes(run.status)) throw new DomainError('INVALID_STATUS', `Run is ${run.status}; results can only be recorded after release`, 409);
+    const seen = await tx.payRunResultFile.findUnique({ where: { runId_fileRef: { runId, fileRef: input.fileRef } } });
+    if (seen) return this.load(tx, runId);
+
+    const byId = new Map(run.items.map((i) => [i.id, i]));
+    for (const r of input.results) if (!byId.has(r.itemId)) throw NotFound('Pay run item', r.itemId);
+    if (new Set(input.results.map((r) => r.itemId)).size !== input.results.length) throw new DomainError('DUPLICATE_ITEM', 'An item appears twice in the result file');
+    await lockRows(tx, 'pr_lines', input.results.map((r) => byId.get(r.itemId)!.lineId));
+    const lines = new Map((await tx.payrollLine.findMany({ where: { id: { in: run.items.map((i) => i.lineId) } }, include: { batch: true } })).map((l) => [l.id, l]));
+
+    const paid: { itemId: string; lineId: string; amount: Decimal; reference?: string }[] = [];
+    let failed = 0;
+    const touchedBatches = new Set<string>();
+    const valueDate = input.valueDate ?? iso(run.payDate);
+    for (const r of input.results) {
+      const item = byId.get(r.itemId)!;
+      const line = lines.get(item.lineId)!;
+      if (item.status === r.status) continue; // already applied
+      if (item.status === 'CANCELLED') throw new DomainError('INVALID_STATUS', 'Item was cancelled', 409);
+      if (item.status === 'PENDING' && r.status === 'PAID') {
+        if (dec(item.amount).gt(lineOpen(line))) throw new DomainError('OVER_ALLOCATION', `${line.employeeRef}: payment exceeds open net pay`, 409);
+        paid.push({ itemId: item.id, lineId: line.id, amount: dec(item.amount), reference: r.reference });
+      } else if (item.status === 'PENDING' && r.status === 'FAILED') {
+        failed++;
+        await tx.payRunItem.update({ where: { id: item.id }, data: { status: 'FAILED', failureReason: r.reason ?? 'Rejected by bank', reference: r.reference ?? null } });
+      } else if (item.status === 'PAID' && r.status === 'FAILED') {
+        failed++;
+        await this.returnPayment(tx, actorId, run, item, line, r.reason ?? 'Returned by bank', valueDate);
+        touchedBatches.add(line.batchId);
+      } else throw new DomainError('INVALID_STATUS', `Cannot move item from ${item.status} to ${r.status}`, 409);
+    }
+
+    let journalId: string | null = null;
+    if (paid.length) {
+      const acct = await resolveAccounts(tx, run.companyId, [PAYROLL_NET, run.bankMappingKey]);
+      const perBatch = new Map<string, Decimal>();
+      for (const p of paid) {
+        const b = lines.get(p.lineId)!.batchId;
+        perBatch.set(b, (perBatch.get(b) ?? d(0)).plus(p.amount));
       }
-
-      let journalId: string | null = null;
-      if (paid.length) {
-        const acct = await resolveAccounts(tx, run.companyId, [PAYROLL_NET, run.bankMappingKey]);
-        const perBatch = new Map<string, Decimal>();
-        for (const p of paid) {
-          const b = lines.get(p.lineId)!.batchId;
-          perBatch.set(b, (perBatch.get(b) ?? d(0)).plus(p.amount));
-        }
-        const jl: LineInput[] = [];
-        for (const [batchId, amt] of perBatch) {
-          const b = [...lines.values()].find((l) => l.batchId === batchId)!.batch;
-          jl.push({ accountId: acct.get(PAYROLL_NET)!, currency: run.currency, debit: s4(amt), credit: '0', facilityId: b.facilityId, description: `Net pay ${b.batchRef}`, dimensions: { pay_run: run.runNo, payroll_batch: b.batchRef, file_ref: input.fileRef } });
-        }
-        const total = sumDec(paid, (p) => p.amount);
-        jl.push({ accountId: acct.get(run.bankMappingKey)!, currency: run.currency, debit: '0', credit: s4(total), description: `${run.runNo} ${input.fileRef}`, dimensions: { pay_run: run.runNo, file_ref: input.fileRef, items: paid.length } });
-        const { journal } = await this.journals.postSystemJournal(tx, user.id, {
-          companyId: run.companyId,
-          journalDate: valueDate,
-          description: `Salary pay run ${run.runNo} (${run.method.toLowerCase()}) result ${input.fileRef}`,
-          idempotencyKey: `PAYROLL_PAY:${run.id}:${input.fileRef}`,
-          source: 'FINTRACK',
-          sourceEntityType: 'pr_pay_run',
-          sourceEntityId: run.id,
-          lines: jl,
-        });
-        journalId = journal.id;
-        for (const p of paid) {
-          const line = lines.get(p.lineId)!;
-          const newPaid = dec(line.paidAmount).plus(p.amount);
-          await tx.payrollLine.update({ where: { id: line.id }, data: { paidAmount: s4(newPaid), status: lineStatus(dec(line.netPay), newPaid) } });
-          await tx.payRunItem.update({ where: { id: p.itemId }, data: { status: 'PAID', reference: p.reference ?? null, journalId: journal.id, failureReason: null } });
-          touchedBatches.add(line.batchId);
-        }
+      const jl: LineInput[] = [];
+      for (const [batchId, amt] of perBatch) {
+        const b = [...lines.values()].find((l) => l.batchId === batchId)!.batch;
+        jl.push({ accountId: acct.get(PAYROLL_NET)!, currency: run.currency, debit: s4(amt), credit: '0', facilityId: b.facilityId, description: `Net pay ${b.batchRef}`, dimensions: { pay_run: run.runNo, payroll_batch: b.batchRef, file_ref: input.fileRef } });
       }
-      await tx.payRunResultFile.create({ data: { runId, fileRef: input.fileRef, paid: paid.length, failed, journalId, createdBy: user.id } });
-      for (const b of touchedBatches) await refreshBatchStatus(tx, b);
-      const pending = await tx.payRunItem.count({ where: { runId, status: 'PENDING' } });
-      if (pending === 0 && run.status !== 'COMPLETED') await tx.payRun.update({ where: { id: runId }, data: { status: 'COMPLETED' } });
-      await this.audit.record(tx, { actorId: user.id, action: 'PAYROLL_RUN_RESULTS', entityType: 'pr_pay_run', entityId: runId, companyId: run.companyId, data: { fileRef: input.fileRef, paid: paid.length, failed, journalId } });
-      if (paid.length) await this.outbox.add(tx, { aggregateType: 'pr_pay_run', aggregateId: runId, eventType: 'fintrack.payroll_pay.settled', payload: { runId, runNo: run.runNo, fileRef: input.fileRef, paid: paid.length, failed } });
-      return this.load(tx, runId);
-    });
+      const total = sumDec(paid, (p) => p.amount);
+      jl.push({ accountId: acct.get(run.bankMappingKey)!, currency: run.currency, debit: '0', credit: s4(total), description: `${run.runNo} ${input.fileRef}`, dimensions: { pay_run: run.runNo, file_ref: input.fileRef, items: paid.length } });
+      const { journal } = await this.journals.postSystemJournal(tx, actorId, {
+        companyId: run.companyId,
+        journalDate: valueDate,
+        description: `Salary pay run ${run.runNo} (${run.method.toLowerCase()}) result ${input.fileRef}`,
+        idempotencyKey: `PAYROLL_PAY:${run.id}:${input.fileRef}`,
+        source: 'FINTRACK',
+        sourceEntityType: 'pr_pay_run',
+        sourceEntityId: run.id,
+        lines: jl,
+      });
+      journalId = journal.id;
+      for (const p of paid) {
+        const line = lines.get(p.lineId)!;
+        const newPaid = dec(line.paidAmount).plus(p.amount);
+        await tx.payrollLine.update({ where: { id: line.id }, data: { paidAmount: s4(newPaid), status: lineStatus(dec(line.netPay), newPaid) } });
+        await tx.payRunItem.update({ where: { id: p.itemId }, data: { status: 'PAID', reference: p.reference ?? null, journalId: journal.id, failureReason: null } });
+        touchedBatches.add(line.batchId);
+      }
+    }
+    await tx.payRunResultFile.create({ data: { runId, fileRef: input.fileRef, paid: paid.length, failed, journalId, createdBy: actorId } });
+    for (const b of touchedBatches) await refreshBatchStatus(tx, b);
+    const pending = await tx.payRunItem.count({ where: { runId, status: 'PENDING' } });
+    if (pending === 0 && run.status !== 'COMPLETED') await tx.payRun.update({ where: { id: runId }, data: { status: 'COMPLETED' } });
+    await this.audit.record(tx, { actorId, action: 'PAYROLL_RUN_RESULTS', entityType: 'pr_pay_run', entityId: runId, companyId: run.companyId, data: { fileRef: input.fileRef, paid: paid.length, failed, journalId } });
+    if (paid.length) await this.outbox.add(tx, { aggregateType: 'pr_pay_run', aggregateId: runId, eventType: 'fintrack.payroll_pay.settled', payload: { runId, runNo: run.runNo, fileRef: input.fileRef, paid: paid.length, failed } });
+    return this.load(tx, runId);
   }
 
   private async returnPayment(

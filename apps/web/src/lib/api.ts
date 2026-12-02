@@ -764,3 +764,22 @@ export interface TimeBarRow {
   deadline: string; daysLeft: number; state: 'OK' | 'NEAR' | 'PAST';
 }
 export interface TimeBarList { asOf: string; warnDays: number; canSetWindows: boolean; payers: { id: string; code: string; name: string; type: string; creditTermsDays: number; submissionWindowDays: number | null }[]; summary: { unclaimedInvoices: number; near: number; nearValue: string; past: number; pastValue: string; payersWithoutWindow: number }; invoices: TimeBarRow[] }
+
+// ── Increment 27: banking adapters ──
+export interface BankConnectionRow {
+  id: string; provider: 'EQUITY_STUB' | 'MPESA_DARAJA'; providerLabel: string; environment: 'SANDBOX' | 'PRODUCTION'; active: boolean;
+  shortCode: string | null; initiatorName: string | null; c2bShortCode: string | null; credentialsSet: string[]; credentialKeys: string[];
+  c2bRegisteredAt: string | null; lastPolledAt: string | null; updatedAt: string;
+  bankAccount: { id: string; code: string; name: string; kind: string; currency: string };
+  transfers: { submitted: number; paid: number; failed: number; notApplied: number };
+  canPullStatement: boolean; collects: boolean;
+}
+export interface BankConnectionList { canManage: boolean; callbacksReady: boolean; connections: BankConnectionRow[] }
+export interface BankTransferRow {
+  id: string; sourceType: 'AP_PAYMENT_ITEM' | 'PAY_RUN_ITEM'; sourceId: string; runId: string; runNo: string; amount: string; currency: string; payee: string; reference: string;
+  status: 'SUBMITTED' | 'PAID' | 'FAILED'; providerRef: string | null; receipt: string | null; failureReason: string | null; lastError: string | null; valueDate: string | null;
+  submittedAt: string; completedAt: string | null; appliedAt: string | null; applyError: string | null; provider: string; needsAttention: boolean;
+}
+export interface SendResult { sent: number; accepted: number; rejected: number; unknown: number; applied: number; provider: string; polls: boolean }
+export interface C2bRow { id: string; transId: string; paidAt: string; amount: string; shortCode: string; billRef: string | null; msisdn: string | null; payerName: string | null; type: string | null; receipt: { id: string; amount: string; facility: string | null } | null; state: 'MATCHED' | 'NO_RECEIPT' | 'AMOUNT_DIFFERS' }
+export interface C2bList { from: string; to: string; summary: { payments: number; total: string; matched: number; unmatched: number; unmatchedValue: string }; items: C2bRow[] }

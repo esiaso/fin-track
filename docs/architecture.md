@@ -214,6 +214,27 @@ flowchart LR
 * A file with any row in error cannot be applied; warnings are skipped or left unapplied. A partial unique index keeps one live copy of a file per company and kind.
 
 
+### Banking adapters (Increment 27)
+
+```mermaid
+flowchart LR
+  RUN[Released AP or salary run] -->|POST /banking/send| BS[BankingService]
+  BS -->|bk_transfers SUBMITTED| AD{BankAdapter}
+  AD --> EQ[EquityStubAdapter]
+  AD --> DJ[DarajaAdapter: OAuth, B2C, C2B register]
+  EQ -->|status poll: worker or Check payments now| BS
+  DJ -.->|ResultURL / QueueTimeOutURL callbacks| CB[/banking/daraja/:token/.../]
+  CB --> BS
+  BS -->|applyPending| AP[PaymentsService.applyBankResult]
+  BS -->|applyPending| PR[PayRunsService.applyBankResults]
+  EQ -->|statement| ST[StatementsService.import JSON]
+  DJ -.->|C2B confirmation| C2B[(bk_mpesa_c2b)]
+  C2B -->|M-PESA code = receipt number| RM[(ar_remittances)]
+```
+
+* The adapter interface is the seam for the real Equity link: `submit` (instruction in, provider reference out, or a clear refusal, or *unknown*), `status`, `statement` and `registerCollections`. Destinations are decrypted only to build the instruction and are never stored; the transfer keeps a masked payee.
+* Sending writes the transfers in one transaction (locking the run), then calls the provider outside it, five at a time. Results are applied in their own transactions with `FOR UPDATE SKIP LOCKED`, so a callback, a poll and the worker sweep never apply a result twice.
+
 ### Data feeds (Increment 26)
 
 ```mermaid

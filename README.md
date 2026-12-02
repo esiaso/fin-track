@@ -7,6 +7,16 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 27: Banking adapters (Equity Bank stub and M-PESA Daraja).**
+
+* *Bank connections*: each bank or M-PESA account can be connected to its channel: bank accounts to Equity Bank, M-PESA accounts to Safaricom's Daraja API, in the sandbox or production. Only cash approvers (`cash:approve`) create or change a connection; credentials are encrypted, never shown again, and every change is audited without their values.
+* *One adapter interface* (`apps/api/src/banking/adapters/adapter.ts`): send a payment instruction, ask for its status, fetch a statement, register collection URLs. Equity Bank is a stub that behaves like the real link (instructions out, status and statements in), so the real Equity API replaces one class (answer to question 6). M-PESA uses Daraja: B2C for payouts (`SalaryPayment` for salaries, `BusinessPayment` for suppliers) and C2B for paybill collections.
+* *Sending runs*: a released supplier payment run or salary pay run is sent, from its page, to the connection of the account it pays from (`POST /banking/send`, by someone with the run's pay-execute permission who did not prepare it). Items already sent are skipped. Nothing is posted when a run is sent: each result is applied to its run item through the same code as a result typed in by hand, so a paid item posts its journal and a failed one stays open for a later run. Salary results post one journal per arrival.
+* *Results*: the Equity stub is asked every 5 minutes by the worker (or with *Check payments now*); Daraja posts each B2C result to FinTrack's callback URL. When the channel gives no clear answer (network failure, M-PESA queue time-out) the payment is left open for a person to settle with the receipt number after checking the bank or the M-PESA portal: never failed or sent again automatically.
+* *Statements*: *Fetch statement* imports the Equity statement from the day after the last one to today through the existing statement import (continuity, duplicate and reconciliation checks, auto-matching). Daraja has no statement API; M-PESA statements are still imported as files.
+* *Paybill payments*: Daraja's C2B confirmations are kept once each and matched to the CliniTrack receipt whose number is the M-PESA code: receipted, no receipt, or amount differs.
+* *Screens*: Bank connections and M-PESA paybill under Cash & bank, and a *Bank link* panel on supplier and salary runs. A Daraja test double (`pnpm --filter @fintrack/api dev:daraja`) answers like the sandbox for development, CI and UAT. UAT cases BK-01 to BK-05.
+
 **Increment 26: Data feeds from CliniTrack, PeopleTrack and SupplyTrack.**
 
 FinTrack defines these contracts in `packages/shared` (decision 5); each app owns sending them. Every new field is optional, so the apps can start sending them in their own time, and the UAT build (`pnpm --filter @fintrack/api uat:build`) sends every one of them as a working example.

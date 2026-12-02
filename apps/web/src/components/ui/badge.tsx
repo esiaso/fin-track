@@ -177,6 +177,11 @@ const tones: Record<string, string> = {
   NEAR: 'bg-amber-soft text-amber',
   PAST: 'bg-red-soft text-red',
   NEEDS_NOTE: 'bg-red-soft text-red',
+  NO_RECEIPT: 'bg-amber-soft text-amber',
+  AMOUNT_DIFFERS: 'bg-red-soft text-red',
+  SANDBOX: 'bg-amber-soft text-amber',
+  PRODUCTION: 'bg-green-soft text-green',
+  ATTENTION: 'bg-red-soft text-red',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

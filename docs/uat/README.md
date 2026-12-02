@@ -3,7 +3,7 @@
 Everything the finance team needs to test FinTrack before go-live:
 
 * **The UAT company.** A demo hospital group with months of realistic activity in every module, built with one command.
-* **Test scripts.** 104 step-by-step cases, one tester per case: [test-scripts.md](test-scripts.md).
+* **Test scripts.** 109 step-by-step cases, one tester per case: [test-scripts.md](test-scripts.md).
 * **The workbook.** The same cases in Excel, with result, defect and sign-off sheets: [FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx).
 * **Sample payer files** for AR-08 and AR-09, laid out like SHA's own exports: [files/](files/).
 
@@ -22,6 +22,7 @@ Use a separate environment with its own database. Never use production.
    * The build takes about half a minute. It sends signed CliniTrack, SupplyTrack and PeopleTrack events and makes the same API calls the finance team would, so every number on screen was produced by the real system.
    * It needs `DATABASE_URL`, plus the same `JWT_SECRET` and `INTEGRATION_SECRET_*` values as the API.
    * The API address comes from `UAT_API_URL` and defaults to `http://localhost:4000/api/v1`.
+   * M-PESA (BK-04, BK-05) needs Daraja. Either give the MPESA-PB connection real Daraja sandbox credentials after the build, or run the test double (`pnpm --filter @fintrack/api dev:daraja`, port 4600), start the API with `DARAJA_BASE_URL=http://localhost:4600` and `PUBLIC_API_URL` set to the API's own address, and run the build with `DEV_DARAJA_URL=http://localhost:4600` so it also creates three paybill payments.
 4. The build writes `uat-tokens.json`, which holds a sign-in token for every tester (valid 14 days; set `UAT_TOKEN_TTL_SECONDS` to change it).
    * Give each tester only their own token.
    * Delete the file when UAT ends.
@@ -48,6 +49,7 @@ The demo year is 2026, and most activity falls in October and November. Some ite
 | Data protection | Logged statement views, a legal hold, a released hold, three data subject requests | Holds and requests (DP-01 to DP-03) |
 | Foreign exchange | Daily USD and EUR rates imported from a CBK-style file and approved; a USD bank account; a US-dollar insurer (Cigna) with one invoice paid and one open; a US-dollar supplier invoice (Siemens) and an open US-dollar PO (PO-3002) | The 30 Nov USD rate (FX-01), a USD receipt (FX-02), a USD to KES conversion (FX-03), the November revaluation (FX-04), the PO's shilling commitment (BG-04) |
 | Users and access | A System Administrator; Peter Leaver with AR Officer | A new starter's AP Officer grant (AC-01) and Faith's conflicting Treasury Officer grant (AC-02) to decide; Peter to disable (AC-03) |
+| Banking links | EQ-OPS connected to Equity Bank (stub) and MPESA-PB to M-PESA (Daraja, sandbox); a released supplier run for Crown Healthcare and Surgipharm, not yet sent; with the Daraja test double, three paybill payments (one receipted, one not, one for a different amount) | Sending the run and following the results (BK-02), the statement (BK-03), the paybill payments (BK-04), the M-PESA pay run through Daraja (BK-05) |
 | Finance operations KPIs | The 24 framework default targets from 1 Oct 2026, proposed by the Finance Controller; Rose Credit Control Manager owns 3.1 Days sales outstanding; Tom Billing Lead holds the KPI owner role | Approving the targets and freezing (FO-02), naming owners (FO-03) |
 
 ## 3. Running the tests

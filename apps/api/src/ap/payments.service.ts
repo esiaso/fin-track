@@ -14,6 +14,13 @@ import { assertApprovalLimit, dec, iso, lockInvoices, resolveAccounts, s4 } from
 import { approvedRateOn } from '../ledger/fx-rates.service';
 import { ReleaseService } from '../treasury/release.service';
 
+export interface ItemResult {
+  status: 'PAID' | 'FAILED';
+  bankReference?: string;
+  reason?: string;
+  valueDate?: string;
+}
+
 export interface RunItemInput {
   invoiceId: string;
   amount: string;
@@ -137,28 +144,35 @@ export class PaymentsService {
    *  PENDING -> FAILED: release the scheduled amount; nothing posted.
    *  PAID -> RETURNED (FAILED): reverse the payment journal and the allocation.
    */
-  async recordResult(user: AuthUser, itemId: string, result: { status: 'PAID' | 'FAILED'; bankReference?: string; reason?: string; valueDate?: string }) {
-    return this.prisma.tx(async (tx) => {
-      const rows = await tx.$queryRaw<{ id: string; invoice_id: string; run_id: string }[]>`SELECT id, invoice_id, run_id FROM ap_payment_run_items WHERE id = ${itemId}::uuid FOR UPDATE`;
-      if (!rows.length) throw NotFound('Payment item', itemId);
-      await lockInvoices(tx, [rows[0].invoice_id]);
-      const item = await tx.paymentRunItem.findUniqueOrThrow({ where: { id: itemId }, include: { run: true, invoice: true } });
-      assertScope(user, Permission.AP_PAY_EXECUTE, item.run.companyId);
-      if (item.run.status !== 'EXECUTING' && item.run.status !== 'COMPLETED') throw new DomainError('INVALID_STATUS', `Run is ${item.run.status}; results can only be recorded after release`, 409);
-      if (item.status === result.status) return this.load(tx, item.runId); // idempotent replay
-      if (item.status === 'CANCELLED') throw new DomainError('INVALID_STATUS', 'Item was cancelled', 409);
+  async recordResult(user: AuthUser, itemId: string, result: ItemResult) {
+    return this.prisma.tx((tx) => this.resultInTx(tx, user.id, itemId, result, (companyId) => assertScope(user, Permission.AP_PAY_EXECUTE, companyId)));
+  }
 
-      if (item.status === 'PENDING' && result.status === 'PAID') await this.settle(tx, item, user.id, result.bankReference, result.valueDate);
-      else if (item.status === 'PENDING' && result.status === 'FAILED') {
-        await tx.paymentRunItem.update({ where: { id: itemId }, data: { status: 'FAILED', failureReason: result.reason ?? 'Rejected by bank' } });
-        await this.audit.record(tx, { actorId: user.id, action: 'AP_PAYMENT_FAILED', entityType: 'ap_payment_item', entityId: itemId, companyId: item.run.companyId, data: { reason: result.reason } });
-      } else if (item.status === 'PAID' && result.status === 'FAILED') await this.unsettle(tx, item, user.id, result.reason ?? 'Returned by bank');
-      else throw new DomainError('INVALID_STATUS', `Cannot move item from ${item.status} to ${result.status}`, 409);
+  /** The same, for a result that came from the bank link (Increment 27); the actor is whoever sent the transfer. */
+  applyBankResult(tx: Tx, actorId: string, itemId: string, result: ItemResult) {
+    return this.resultInTx(tx, actorId, itemId, result);
+  }
 
-      const pending = await tx.paymentRunItem.count({ where: { runId: item.runId, status: 'PENDING' } });
-      if (pending === 0) await tx.paymentRun.update({ where: { id: item.runId }, data: { status: 'COMPLETED' } });
-      return this.load(tx, item.runId);
-    });
+  private async resultInTx(tx: Tx, actorId: string, itemId: string, result: ItemResult, authorise?: (companyId: string) => void) {
+    const rows = await tx.$queryRaw<{ id: string; invoice_id: string; run_id: string }[]>`SELECT id, invoice_id, run_id FROM ap_payment_run_items WHERE id = ${itemId}::uuid FOR UPDATE`;
+    if (!rows.length) throw NotFound('Payment item', itemId);
+    await lockInvoices(tx, [rows[0].invoice_id]);
+    const item = await tx.paymentRunItem.findUniqueOrThrow({ where: { id: itemId }, include: { run: true, invoice: true } });
+    authorise?.(item.run.companyId);
+    if (item.run.status !== 'EXECUTING' && item.run.status !== 'COMPLETED') throw new DomainError('INVALID_STATUS', `Run is ${item.run.status}; results can only be recorded after release`, 409);
+    if (item.status === result.status) return this.load(tx, item.runId); // idempotent replay
+    if (item.status === 'CANCELLED') throw new DomainError('INVALID_STATUS', 'Item was cancelled', 409);
+
+    if (item.status === 'PENDING' && result.status === 'PAID') await this.settle(tx, item, actorId, result.bankReference, result.valueDate);
+    else if (item.status === 'PENDING' && result.status === 'FAILED') {
+      await tx.paymentRunItem.update({ where: { id: itemId }, data: { status: 'FAILED', failureReason: result.reason ?? 'Rejected by bank' } });
+      await this.audit.record(tx, { actorId, action: 'AP_PAYMENT_FAILED', entityType: 'ap_payment_item', entityId: itemId, companyId: item.run.companyId, data: { reason: result.reason } });
+    } else if (item.status === 'PAID' && result.status === 'FAILED') await this.unsettle(tx, item, actorId, result.reason ?? 'Returned by bank');
+    else throw new DomainError('INVALID_STATUS', `Cannot move item from ${item.status} to ${result.status}`, 409);
+
+    const pending = await tx.paymentRunItem.count({ where: { runId: item.runId, status: 'PENDING' } });
+    if (pending === 0) await tx.paymentRun.update({ where: { id: item.runId }, data: { status: 'COMPLETED' } });
+    return this.load(tx, item.runId);
   }
 
   private async settle(tx: Tx, item: PaymentRunItem & { run: { companyId: string; runNo: string; paymentDate: Date; bankMappingKey: string; currency: string }; invoice: { id: string; facilityId: string; supplierId: string; invoiceNumber: string; total: unknown; amountSettled: unknown; fxRate: { toString(): string } } }, actorId: string, bankReference?: string, valueDate?: string) {

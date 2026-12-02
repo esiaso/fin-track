@@ -794,6 +794,46 @@ export const CASES: UatCase[] = [
       '8.3 is 1.11% (6 stock-outs of 540 essential items requested), listing Amoxicillin 500 mg first. Kisumu alone is 1.67% (2 of 120).',
     ],
   },
+  {
+    id: 'BK-01', area: 'Banking links', tester: 'controller', with: 'treasury', control: true, title: 'See the bank and M-PESA connections; only an approver changes them',
+    why: 'Released runs go to the bank through the connection of the account they pay from. Credentials are encrypted, never shown again, and only someone with cash approval can change a connection.',
+    steps: ['Open Cash & bank → Bank connections.', 'Choose EQ-OPS, then MPESA-PB.', 'On MPESA-PB type a new Consumer secret and Save, then clear the field.', 'Ask the Treasury Officer to open the same page and choose MPESA-PB.', 'Open Audit trail and filter on BANK_CONNECTION.'],
+    expected: [
+      'EQ-OPS is connected to Equity Bank (stub) and MPESA-PB to M-PESA (Daraja); both show Sandbox.',
+      'MPESA-PB shows B2C short code 600981, paybill 400200 and the credentials held by name only (Consumer key, Consumer secret, Security credential); no value is shown anywhere.',
+      'The Treasury Officer sees the connection but no Change the connection form and no Register paybill URLs button.',
+      'The audit trail has BANK_CONNECTION_CREATED for both and BANK_CONNECTION_UPDATED listing consumerSecret as changed, without its value.',
+    ],
+  },
+  {
+    id: 'BK-02', area: 'Banking links', tester: 'treasury', title: 'Send a released supplier run to Equity Bank and follow the results',
+    why: 'The run goes to the bank as payment instructions; nothing is posted until the bank reports each payment, and then the same postings happen as when a result is typed in by hand.',
+    steps: ['Open Payables → Payment runs and open the released run for Crown Healthcare Kenya and Surgipharm Ltd (see the build log for its number).', 'In Bank link choose Send to bank.', 'Open Cash & bank → Bank connections, choose EQ-OPS and choose Check payments now.', 'Open the run again.'],
+    expected: [
+      'After sending: "Sent 2: 2 accepted, 0 refused"; both payments show Awaiting result and both run items are still PENDING. Sending again sends nothing.',
+      'Check payments now reports 2 checked, 1 paid, 1 failed, 2 applied.',
+      'Crown Healthcare (CHK-27001, 23,200) is PAID with an FT receipt number and a journal: DR AP control, CR Equity operating account. The invoice is settled.',
+      'Surgipharm (SPH-27002, 11,600) is FAILED: Beneficiary account closed. Nothing was posted for it and the invoice can go on a later run. The run is COMPLETED.',
+    ],
+  },
+  {
+    id: 'BK-03', area: 'Banking links', tester: 'treasury', title: 'Fetch the Equity statement and see it match',
+    why: 'The bank link also brings the statement in, so what the bank paid is reconciled without a file upload.',
+    steps: ['After BK-02, open Bank connections, choose EQ-OPS and choose Fetch statement.', 'Open Cash & bank → Bank statements and open the new statement.', 'Choose Fetch statement again.'],
+    expected: ['A statement EQ-<from>-<to> is imported from the day after the last EQ-OPS statement to today, with one line: −23,200 to vault:…S-CHK with the FT receipt number.', 'The line is matched to the Crown Healthcare payment automatically; opening balance is the previous closing balance.', 'The second fetch is refused: statements are already in up to today.'],
+  },
+  {
+    id: 'BK-04', area: 'Banking links', tester: 'treasury', title: 'M-PESA paybill payments and their receipts',
+    why: 'Daraja tells FinTrack about every paybill payment as it happens; each should have a CliniTrack receipt carrying its M-PESA code. Needs the Daraja sandbox or test double (see the UAT README).',
+    steps: ['Open Cash & bank → M-PESA paybill with today’s date.', 'Tick Only those without a matching receipt.'],
+    expected: ['Three payments today totalling 7,500: one Receipted (2,500), one No receipt (1,800) and one Amount differs (3,200 paid, receipt 3,000).', 'Payer numbers show masked (2547••••5678); the account number column shows what the payer typed (PT-…).', 'With the tick only the 1,800 and 3,200 payments remain: Not receipted 5,000.'],
+  },
+  {
+    id: 'BK-05', area: 'Banking links', tester: 'treasury', title: 'Pay the November M-PESA run through Daraja',
+    why: 'Salaries paid by M-PESA go out as B2C payments; each result comes back by itself and is posted once. M-PESA moves whole shillings only, so net pay with cents is refused before it is sent.',
+    steps: ['Run this instead of the manual results in PR-03: release the November M-PESA pay run, then in Bank link choose Send to bank.', 'Wait a few seconds and refresh the page.'],
+    expected: ['Each employee with whole-shilling net pay is accepted and, after the result arrives, PAID with an M-PESA receipt; any net pay with cents is FAILED: "M-PESA pays whole shillings" and stays open for a later run.', 'Result files show one BANK-… file per arrival with its journal (DR net salaries payable, CR M-PESA).', 'Access log shows the decryption of payee numbers with purpose "Pay run sent to M-PESA (Daraja)".'],
+  },
   // ── Users and access ──
   {
     id: 'AC-01', area: 'Users and access', tester: 'controller', with: 'admin', control: true, title: 'Approve a new starter’s role',
@@ -857,6 +897,7 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Treasury and cash', checks: ['TR-01 to TR-06 passed', 'Rules table starting values agreed: release threshold, float and voucher limits, cashier tolerance (A-TR-*)', 'Signatories for payment and salary runs confirmed with the bank mandate'], signer: 'Treasury Manager / Finance Controller' },
   { area: 'Reconciliation and reporting governance', checks: ['GOV-01 to GOV-06 passed', 'Register owners, reviewers and frequencies agreed; support threshold for manual journals and document retention agreed (A-GOV-*)', 'Compliance calendar and due dates confirmed by finance and the tax adviser (A-GOV-05)'], signer: 'Finance Controller' },
   { area: 'Data feeds', checks: ['FD-01 to FD-05 passed', 'Unbilled note age and time-bar warning days agreed in the rules table (A-FEED-*)', 'Submission windows confirmed with each payer', 'CliniTrack, PeopleTrack and SupplyTrack confirm they send the Increment 26 fields and events'], signer: 'Billing Manager / Claims Manager / Finance Controller' },
+  { area: 'Banking links', checks: ['BK-01 to BK-05 passed', 'Who may change a connection agreed (cash approvers)', 'Daraja production short codes, initiator and callback addresses confirmed with Safaricom (A-BANK-*)', 'Equity Bank API access requested; the stub replaced before go-live'], signer: 'Treasury Manager / Finance Controller' },
   { area: 'Tariff governance', checks: ['TAR-01 to TAR-06 passed', 'Committee size, price tolerance and review frequencies agreed (A-TAR-*)', 'CliniTrack confirms it sends service codes, quantities and unit prices on invoice lines and applies published prices'], signer: 'Tariff & Costing Manager / Finance Controller' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
   { area: 'Users and access', checks: ['AC-01 to AC-03 passed', 'Role conflicts list and who approves access agreed (A-ACC-*)', 'Joiner, mover and leaver procedure agreed with HR (docs/runbook.md)'], signer: 'Finance Controller' },
