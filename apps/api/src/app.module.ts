@@ -22,6 +22,7 @@ import { PrivacyModule } from './privacy/privacy.module';
 import { AccessModule } from './access/access.module';
 import { AssetsModule } from './assets/assets.module';
 import { GovernanceModule } from './governance/governance.module';
+import { TariffModule } from './tariff/tariff.module';
 import { DomainExceptionFilter } from './common/domain-exception.filter';
 
 @Module({})
@@ -54,6 +55,7 @@ export class AppModule {
         FopModule,
         CreditModule,
         GovernanceModule,
+        TariffModule,
         TreasuryModule,
         PrivacyModule,
         AccessModule,

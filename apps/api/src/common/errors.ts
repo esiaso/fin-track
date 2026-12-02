@@ -30,6 +30,7 @@ const DB_CODES: Record<string, number> = {
   FT_DOCUMENT_IMMUTABLE: 409,
   FT_RECONCILIATION_FROZEN: 409,
   FT_SUBMISSION_RECORDED: 409,
+  FT_TARIFF_HISTORY_IMMUTABLE: 409,
 };
 
 /** Translate errors raised by DB triggers (RAISE EXCEPTION 'FT_xxx: ...') into DomainErrors. */

@@ -21,6 +21,7 @@ import { LettersService } from './credit/letters.service';
 import { PlansService } from './credit/plans.service';
 import { SnapshotsService } from './treasury/snapshots.service';
 import { ComplianceService } from './governance/compliance.service';
+import { TariffReviewsService } from './tariff/reviews.service';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
@@ -146,7 +147,15 @@ async function main() {
     compliance.sweep().catch((err) => log.error(err));
   }, Number(process.env.COMPLIANCE_SWEEP_INTERVAL_MS ?? 21_600_000));
 
+  // Tariff reviews: lay out each department's review dates to the end of next year.
+  const tariffReviews = app.get(TariffReviewsService);
+  tariffReviews.sweep().catch((err) => log.error(err));
+  const tariffSweep = setInterval(() => {
+    tariffReviews.sweep().catch((err) => log.error(err));
+  }, Number(process.env.TARIFF_SWEEP_INTERVAL_MS ?? 86_400_000));
+
   const stop = async () => {
+    clearInterval(tariffSweep);
     clearInterval(complianceSweep);
     clearInterval(snapshotSweep);
     clearInterval(creditSweep);

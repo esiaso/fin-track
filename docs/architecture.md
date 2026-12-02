@@ -214,6 +214,32 @@ flowchart LR
 * A file with any row in error cannot be applied; warnings are skipped or left unapplied. A partial unique index keeps one live copy of a file per company and kind.
 
 
+### Tariff governance (Increment 25)
+
+```mermaid
+flowchart LR
+  CT[CliniTrack] -->|clinitrack.service.upserted| SVC[(trf_services + trf_package_components)]
+  IMP[CSV / Excel import] --> SVC
+  IC[(trf_item_costs: versions)] --> CR
+  SR[(trf_staff_rates: proposed → approved by another)] --> CR
+  CR[(trf_change_requests DRAFT → SUBMITTED) + lines + costs] -->|TariffChangesService.decide| AP[(trf_approvals: one per member)]
+  AP -->|last required approval, same transaction| PR[(trf_prices: immutable, effective-dated)]
+  AP -->|outbox| PUB[fintrack.tariff.published → CliniTrack]
+  CT -->|clinitrack.invoice.finalized with service_code, quantity, unit_price| AR[ReceivablesService.ingestInvoice]
+  AR --> PC[PriceCheckService.check]
+  PR --> PC
+  PC --> EX[(trf_price_exceptions)]
+  SCH[(trf_review_schedules)] -->|worker sweep| RV[(trf_reviews)]
+  PR --> K61[KPI 6.1]
+  RV --> K62[KPI 6.2]
+  EX --> K63[KPI 6.3]
+```
+
+* Price resolution, margin, review dates and states, the price check and coverage are pure and shared (`packages/shared/src/tariff.ts`, unit-tested).
+* The price check runs inside the invoice ingestion transaction, so an invoice is never posted without its check; it only writes exceptions and never changes the invoice or the ledger.
+* Approval locks the request row (`FOR UPDATE`) so two members approving at once cannot both be "last"; prices, the outbox event and the status change commit together.
+* Database guards (`FT_TARIFF_HISTORY_IMMUTABLE`): prices, approvals and item costs are append-only; a decided staff rate cannot change; a decided request cannot change except setting its publication time once; lines and costs change only while the request is a draft; a completed review cannot change or be deleted.
+
 ### Reconciliation and reporting governance (Increment 24)
 
 ```mermaid

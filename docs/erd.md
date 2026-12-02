@@ -643,6 +643,27 @@ erDiagram
   tr_cashier_sessions |o..o{ ar_remittances : "cashier_session_ref"
 ```
 
+## Tariff governance (Increment 25)
+
+`trf_services` (unique per company and code) are the chargemaster, with `trf_package_components` for packages. `trf_prices` are the approved versions per service, payer (null: cash) and scheme, with the change request they came from; never changed. `trf_change_requests` (number `TCR-nnnnnn`) have `trf_change_lines` (one per service, payer and scheme; the price in force when added and the proposed price) with `trf_cost_lines`, and `trf_approvals` (one per member). `trf_item_costs` and `trf_staff_rates` are dated cost lists. `trf_review_schedules` (one per company and department) have `trf_reviews` (one per due date); a change request can point at the review it came from. `trf_price_exceptions` (one per invoice line) hold the billed and approved prices, the result and how it was settled. `ar_invoices` gain `scheme_code`; `ar_invoice_lines` gain `service_code`, `quantity` and `unit_price`.
+
+```mermaid
+erDiagram
+  companies ||--o{ trf_services : chargemaster
+  trf_services ||--o{ trf_package_components : components
+  trf_services ||--o{ trf_prices : prices
+  ar_payers |o--o{ trf_prices : "payer price"
+  trf_change_requests ||--o{ trf_change_lines : lines
+  trf_change_lines ||--o{ trf_cost_lines : costs
+  trf_change_requests ||--o{ trf_approvals : committee
+  trf_change_requests ||--o{ trf_prices : "approved as"
+  companies ||--o{ trf_item_costs : "item costs"
+  companies ||--o{ trf_staff_rates : "staff rates"
+  trf_review_schedules ||--o{ trf_reviews : reviews
+  trf_reviews |o..o{ trf_change_requests : "led to"
+  ar_invoice_lines ||--o| trf_price_exceptions : "price check"
+```
+
 ## Reconciliation and reporting governance (Increment 24)
 
 `accounts` gain `cash_flow_class` (null: derived). `doc_files` hold every supporting document (entity type and id, SHA-256, size, storage driver and key, retain-until, removal with reason; never deleted). `gl_recon_accounts` is the register (unique per company and account; preparer ≠ reviewer). `gl_reconciliations` (unique per register entry and period; DRAFT → PREPARED → REVIEWED, with the ledger balance stored at preparation) have `gl_recon_items`. `cmp_obligations` (unique per company and code) generate `cmp_due_items` (unique per obligation and period label, with the instalment number and amount for instalment tax). `cmp_licences` have `cmp_licence_renewals`; `cmp_reminders` (unique per kind, entity and stage) make each reminder go once.

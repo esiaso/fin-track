@@ -699,3 +699,48 @@ export async function fileToBase64(f: File): Promise<string> {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
+
+// ───────────── Tariff governance (Increment 25) ─────────────
+
+export interface TariffServiceRow {
+  id: string; code: string; name: string; category: string; departmentCode: string | null; active: boolean; source: string;
+  cashPrice: string | null; priceCount: number; priced: boolean; next: { effectiveFrom: string; unitPrice: string; payer: PayerRef | null } | null;
+}
+export interface TariffServiceList { canManage: boolean; currency: string; services: TariffServiceRow[] }
+export interface TariffServiceDetail {
+  id: string; code: string; name: string; category: string; departmentCode: string | null; active: boolean; source: string;
+  components: { serviceCode: string; quantity: string }[];
+  prices: { payer: PayerRef | null; schemeCode: string | null; current: { unitPrice: string; currency: string; effectiveFrom: string } | null; history: { unitPrice: string; currency: string; effectiveFrom: string; requestNo: string | null; inForce: boolean; future: boolean }[] }[];
+}
+export interface ItemCostList { canManage: boolean; items: { itemCode: string; name: string; unit: string; unitCost: string; effectiveFrom: string; source: string; versions: number }[] }
+export interface StaffRateRow { id: string; cadre: string; name: string; hourlyRate: string; effectiveFrom: string; status: 'PROPOSED' | 'APPROVED' | 'REJECTED'; inForce: boolean; proposedBy: string; proposedAt: string; decidedBy: string | null; decidedAt: string | null; canDecide: boolean }
+export interface StaffRateList { canManage: boolean; canApprove: boolean; rates: StaffRateRow[] }
+export type TariffChangeStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+export interface TariffChangeRow {
+  id: string; requestNo: string; title: string; status: TariffChangeStatus; currency: string; effectiveFrom: string; appliedFrom: string | null; lines: number; approvals: number; approvalsRequired: number | null;
+  requestedBy: string; createdAt: string; submittedAt: string | null; decidedAt: string | null; publishedAt: string | null; awaitingMe: boolean;
+}
+export interface TariffChangeList { canManage: boolean; canApprove: boolean; requests: TariffChangeRow[] }
+export interface TariffCostRow { id: string; kind: 'ITEM' | 'STAFF' | 'OTHER'; ref: string; description: string; quantity: string; unitCost: string; cost: string }
+export interface TariffChangeLine {
+  id: string; serviceId: string; serviceCode: string; serviceName: string; category: string; payer: PayerRef | null; schemeCode: string | null;
+  currentPrice: string | null; proposedPrice: string; change: string | null; changePct: string | null; note: string | null; costs: TariffCostRow[]; directCost: string; margin: string; marginPct: string | null;
+}
+export interface TariffChangeDetail {
+  id: string; companyId: string; requestNo: string; title: string; reason: string; currency: string; status: TariffChangeStatus; effectiveFrom: string; appliedFrom: string | null; reviewId: string | null;
+  requestedBy: string; createdAt: string; submittedAt: string | null; decidedAt: string | null; publishedAt: string | null; returnNote: string | null;
+  approvalsRequired: number; approvalsSoFar: number; approvals: { name: string; decision: 'APPROVE' | 'REJECT'; note: string | null; decidedAt: string }[];
+  lines: TariffChangeLine[]; payers: Required<PayerRef>[];
+  canEdit: boolean; canSubmit: boolean; canWithdraw: boolean; canDecide: boolean; whyNotDecide: string | null;
+}
+export type TariffReviewState = 'UPCOMING' | 'DUE' | 'OVERDUE' | 'DONE_ON_TIME' | 'DONE_LATE';
+export interface TariffReviewRow { id: string; dueDate: string; completedOn: string | null; completedBy: string | null; outcome: string | null; notes: string | null; state: TariffReviewState; requests: { id: string; requestNo: string; status: TariffChangeStatus }[] }
+export interface TariffSchedule { id: string; departmentCode: string; name: string; frequency: 'QUARTERLY' | 'HALF_YEARLY' | 'ANNUAL'; firstDue: string; active: boolean; owner: { id: string; name: string } | null; reviews: TariffReviewRow[] }
+export interface TariffReviewList { year: string; canManage: boolean; summary: { scheduled: number; dueSoFar: number; done: number; onTime: number; overdue: number; dueSoon: number }; schedules: TariffSchedule[] }
+export type PriceCheckResult = 'ABOVE_TARIFF' | 'BELOW_TARIFF' | 'NO_TARIFF' | 'UNKNOWN_SERVICE';
+export interface TariffExceptionRow {
+  id: string; invoiceId: string; invoiceNumber: string; invoiceDate: string; facility: string | null; serviceCode: string; serviceName: string | null; payer: PayerRef | null; schemeCode: string | null;
+  quantity: string; billedPrice: string; tariffPrice: string | null; difference: string | null; lineDifference: string | null; result: PriceCheckResult; status: 'OPEN' | 'CORRECTED' | 'ACCEPTED';
+  createdAt: string; resolvedBy: string | null; resolvedAt: string | null; resolution: string | null;
+}
+export interface TariffExceptionList { canManage: boolean; summary: { open: number; above: number; below: number; noTariff: number; netDifference: string }; exceptions: TariffExceptionRow[] }

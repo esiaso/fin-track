@@ -124,6 +124,11 @@ async function setUp() {
     groupDpo: { id: dpo.id, roles: [{ role: 'DATA_PROTECTION_OFFICER', companyId: null, facilityId: null }] },
     creditManager: await fopPerson('credit.control@demo.fintrack.local', 'Rose Credit Control Manager', 'CREDIT_CONTROL_MANAGER'),
     kpiOwner: await fopPerson('billing.lead@demo.fintrack.local', 'Tom Billing Lead', 'KPI_OWNER'),
+    // Tariff governance (Increment 25): the Tariff & Costing Manager, the compliance officer and two committee members.
+    tariffManager: await fopPerson('tariff@demo.fintrack.local', 'Tina Tariff & Costing Manager', 'TARIFF_COSTING_MANAGER'),
+    tariffOfficer: await fopPerson('tariff.compliance@demo.fintrack.local', 'Victor Tariff Compliance Officer', 'TARIFF_COMPLIANCE_OFFICER'),
+    committee1: await fopPerson('dr.grace@demo.fintrack.local', 'Dr Grace Tariff Committee', 'TARIFF_COMMITTEE_MEMBER'),
+    committee2: await fopPerson('peter.otieno@demo.fintrack.local', 'Peter Tariff Committee', 'TARIFF_COMMITTEE_MEMBER'),
   };
   for (const [k, u] of Object.entries(users)) tokens[k] = jwt.sign({ sub: u.id, roles: u.roles });
   const people = await prisma.user.findMany({ where: { id: { in: Object.values(users).map((u) => u.id) } }, select: { id: true, email: true, displayName: true } });
@@ -943,6 +948,104 @@ async function governance(ref: { facilities: { nbo: { id: string } }; users: Rec
   log(`cash flow November: operating ${cf?.current?.operating?.total ?? '?'}, net change ${cf?.current?.netChange ?? '?'}, ${cf?.ties ? 'ties to cash' : 'does not tie'}`);
 }
 
+// ─────────────────────────────────────────── tariff governance ───────────────────────────────────────────
+
+async function tariff() {
+  section('Tariff: chargemaster, costs, price changes with the Tariff Committee, reviews and the billed price check');
+  const T = '/tariff';
+  const today = new Date().toISOString().slice(0, 10);
+  const plus = (days: number) => new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10);
+  const csv = (rows: string[][]) => Buffer.from(rows.map((r) => r.join(',')).join('\n')).toString('base64');
+  // Services from CliniTrack, then the rest of the chargemaster from the go-live import.
+  const svc = (code: string, name: string, category: string, dept: string, components?: { service_code: string; quantity: string }[]) =>
+    send('CLINITRACK', 'clinitrack.service.upserted', 'service', n(code), { service_code: code, name, category, department_code: dept, active: true, ...(components ? { components } : {}) });
+  await svc('CONS-GP', 'General practitioner consultation', 'CONSULTATION', 'OPD');
+  await svc('CONS-SPEC', 'Specialist consultation', 'CONSULTATION', 'OPD');
+  await svc('LAB-FBC', 'Full blood count', 'LABORATORY', 'LAB');
+  await svc('LAB-MAL', 'Malaria rapid test', 'LABORATORY', 'LAB');
+  await svc('PH-PARA', 'Paracetamol 500 mg (10)', 'PHARMACY', 'PHARM');
+  await svc('MAT-NVD', 'Normal delivery package', 'PACKAGE', 'OPD', [{ service_code: 'CONS-SPEC', quantity: '2' }, { service_code: 'LAB-FBC', quantity: '1' }, { service_code: 'BED-GEN', quantity: '2' }]);
+  await call('tariffManager', 'POST', `${T}/imports`, { companyId: C, kind: 'SERVICES', fileName: 'chargemaster-go-live.csv', content: csv([
+    ['code', 'name', 'category', 'department_code', 'components'],
+    ['BED-GEN', 'General ward bed day', 'BED', 'OPD', ''],
+    ['XR-CHEST', 'Chest X-ray', 'IMAGING', 'OPD', ''],
+    ['PROC-SUTURE', 'Wound suturing', 'PROCEDURE', 'OPD', ''],
+    ['THR-CS', 'Caesarean section package', 'PACKAGE', 'OPD', 'CONS-SPEC:3;LAB-FBC:2;BED-GEN:4'],
+  ]) });
+  await call('tariffManager', 'POST', `${T}/imports`, { companyId: C, kind: 'ITEM_COSTS', fileName: 'item-costs.csv', content: csv([
+    ['item_code', 'name', 'unit', 'unit_cost', 'effective_from'],
+    ['REAGENT-FBC', 'FBC reagent kit', 'test', '210.00', plus(-30)],
+    ['MAL-RDT', 'Malaria RDT cassette', 'test', '95.00', plus(-30)],
+    ['GLOVE', 'Examination gloves', 'pair', '20.00', plus(-30)],
+    ['PARA-500', 'Paracetamol 500 mg', 'tablet', '1.50', plus(-30)],
+    ['SUTURE-KIT', 'Suture kit', 'kit', '650.00', plus(-30)],
+  ]) });
+  // Staff cost rates: proposed by Tina, approved by a committee member; the radiographer rate still waits.
+  const rates: [string, string, string][] = [['GP', 'Medical officer', '1800.00'], ['NURSE', 'Registered nurse', '480.00'], ['LAB_TECH', 'Laboratory technologist', '600.00'], ['RADIOGRAPHER', 'Radiographer', '900.00']];
+  for (const [cadre, name, hourlyRate] of rates) {
+    const r = await call('tariffManager', 'POST', `${T}/staff-rates`, { companyId: C, cadre, name, hourlyRate, effectiveFrom: today });
+    if (r?.id && cadre !== 'RADIOGRAPHER') await call('committee1', 'POST', `${T}/staff-rates/${r.id}/approve`);
+  }
+  const services = ((await call('tariffManager', 'GET', `${T}/services?companyId=${C}`))?.services ?? []) as Json[];
+  const S_ = (code: string) => services.find((x) => x.code === code)?.id;
+  const payers = Object.fromEntries((((await call('arOfficer', 'GET', `/ar/payers?companyId=${C}`)) ?? []) as Json[]).map((p: Json) => [p.code, p.id]));
+  const line = (id: string, b: Json) => call('tariffManager', 'POST', `${T}/changes/${id}/lines`, b);
+
+  // TCR-000001: the opening tariff, approved by both committee members and published to CliniTrack today.
+  const open = await call('tariffManager', 'POST', `${T}/changes`, { companyId: C, title: 'Opening tariff', reason: 'Go-live price list agreed by the Tariff Committee', effectiveFrom: today });
+  if (open?.id) {
+    await line(open.id, { serviceId: S_('CONS-GP'), proposedPrice: '1500', costs: [{ kind: 'STAFF', ref: 'GP', quantity: '15' }, { kind: 'STAFF', ref: 'NURSE', quantity: '5' }, { kind: 'ITEM', ref: 'GLOVE', quantity: '1' }] });
+    await line(open.id, { serviceId: S_('CONS-GP'), payerId: payers.SHA, proposedPrice: '1200' });
+    await line(open.id, { serviceId: S_('CONS-GP'), payerId: payers.SHA, schemeCode: 'SHA-INPATIENT', proposedPrice: '1100' });
+    await line(open.id, { serviceId: S_('CONS-SPEC'), proposedPrice: '3500', costs: [{ kind: 'STAFF', ref: 'GP', quantity: '30' }] });
+    await line(open.id, { serviceId: S_('LAB-FBC'), proposedPrice: '800', costs: [{ kind: 'ITEM', ref: 'REAGENT-FBC', quantity: '1' }, { kind: 'STAFF', ref: 'LAB_TECH', quantity: '15' }, { kind: 'ITEM', ref: 'GLOVE', quantity: '2' }] });
+    await line(open.id, { serviceId: S_('LAB-MAL'), proposedPrice: '450', costs: [{ kind: 'ITEM', ref: 'MAL-RDT', quantity: '1' }, { kind: 'STAFF', ref: 'LAB_TECH', quantity: '10' }] });
+    await line(open.id, { serviceId: S_('PH-PARA'), proposedPrice: '50', costs: [{ kind: 'ITEM', ref: 'PARA-500', quantity: '10' }] });
+    await line(open.id, { serviceId: S_('BED-GEN'), proposedPrice: '4000', costs: [{ kind: 'STAFF', ref: 'NURSE', quantity: '240' }, { kind: 'OTHER', ref: 'LINEN', description: 'Linen and cleaning', quantity: '1', unitCost: '600' }] });
+    await line(open.id, { serviceId: S_('MAT-NVD'), proposedPrice: '45000' });
+    await line(open.id, { serviceId: S_('MAT-NVD'), payerId: payers.SHA, proposedPrice: '30000' });
+    await call('tariffManager', 'POST', `${T}/changes/${open.id}/submit`);
+    await call('committee1', 'POST', `${T}/changes/${open.id}/decide`, { decision: 'APPROVE' });
+    await call('committee2', 'POST', `${T}/changes/${open.id}/decide`, { decision: 'APPROVE', note: 'Margins reviewed' });
+  }
+  // Departmental reviews: Outpatient done on time, Laboratory late and leading to TCR-000002, Pharmacy overdue.
+  await call('tariffManager', 'POST', `${T}/reviews/schedules`, { companyId: C, departmentCode: 'OPD', name: 'Outpatient', frequency: 'ANNUAL', firstDue: plus(-10), ownerUserId: undefined });
+  await call('tariffManager', 'POST', `${T}/reviews/schedules`, { companyId: C, departmentCode: 'LAB', name: 'Laboratory', frequency: 'QUARTERLY', firstDue: plus(-20) });
+  await call('tariffManager', 'POST', `${T}/reviews/schedules`, { companyId: C, departmentCode: 'PHARM', name: 'Pharmacy', frequency: 'HALF_YEARLY', firstDue: plus(-3) });
+  const rv = await call('tariffManager', 'GET', `${T}/reviews?companyId=${C}&year=${plus(-20).slice(0, 4)}`);
+  const first = (dept: string) => rv?.schedules?.find((x: Json) => x.departmentCode === dept)?.reviews?.[0];
+  const opd = first('OPD');
+  if (opd) await call('tariffManager', 'POST', `${T}/reviews/${opd.id}/complete`, { outcome: 'NO_CHANGE', completedOn: plus(-12), notes: 'Prices in line with the market survey' });
+  // TCR-000002: laboratory prices from next month, approved by one committee member so far.
+  const lab = first('LAB');
+  const next = await call('tariffManager', 'POST', `${T}/changes`, { companyId: C, title: 'Laboratory prices', reason: 'Reagent costs rose in the new supply contract', effectiveFrom: plus(30), reviewId: lab?.id });
+  if (next?.id) {
+    await line(next.id, { serviceId: S_('LAB-FBC'), proposedPrice: '900', costs: [{ kind: 'ITEM', ref: 'REAGENT-FBC', quantity: '1', unitCost: '260' }, { kind: 'STAFF', ref: 'LAB_TECH', quantity: '15' }, { kind: 'ITEM', ref: 'GLOVE', quantity: '2' }] });
+    await call('tariffManager', 'POST', `${T}/changes/${next.id}/submit`);
+    await call('committee1', 'POST', `${T}/changes/${next.id}/decide`, { decision: 'APPROVE' });
+  }
+  if (lab) await call('tariffManager', 'POST', `${T}/reviews/${lab.id}/complete`, { outcome: 'CHANGE_REQUESTED', notes: 'Reagent prices up 24%' });
+  // TCR-000003: an X-ray price still in draft.
+  const xr = await call('tariffManager', 'POST', `${T}/changes`, { companyId: C, title: 'Imaging prices', reason: 'X-ray has no approved price yet', effectiveFrom: plus(7) });
+  if (xr?.id) await line(xr.id, { serviceId: S_('XR-CHEST'), proposedPrice: '2500', costs: [{ kind: 'STAFF', ref: 'GP', quantity: '5' }] });
+
+  // Invoices from CliniTrack with service codes, quantities and unit prices: one on tariff, two off it, one unknown service.
+  const billed = (num: string, payer: string | undefined, type: string, lines: [string, string, string, string][], scheme?: string) =>
+    send('CLINITRACK', 'clinitrack.invoice.finalized', 'invoice', num, {
+      invoice_number: num, currency: 'KES', invoice_date: today, debtor_type: type, debtor_ref: type === 'PATIENT' ? 'SELF' : 'MBR-REDACTED', payer_code: payer, patient_ref: type === 'PATIENT' ? 'PT-9T4R22' : undefined, encounter_ref: `ENC-${num.slice(-4)}`,
+      ...(scheme ? { scheme_code: scheme } : {}),
+      lines: lines.map(([code, key, qty, price], i) => ({ line_id: `${num}-L${i + 1}`, service_line: key, revenue_mapping_key: key, department_code: key === 'LAB' ? 'LAB' : key === 'PHARMACY' ? 'PHARM' : 'OPD', amount: (Number(qty) * Number(price)).toFixed(2), service_code: code, quantity: qty, unit_price: price })),
+    });
+  await billed(n('NBO-INV-25001'), 'SHA', 'SHA', [['CONS-GP', 'CONSULTATION', '1', '1200.00'], ['LAB-FBC', 'LAB', '1', '800.00']]);
+  await billed(n('NBO-INV-25002'), 'SHA', 'SHA', [['CONS-GP', 'CONSULTATION', '1', '1300.00'], ['LAB-MAL', 'LAB', '1', '450.00']], 'SHA-INPATIENT');
+  await billed(n('NBO-INV-25003'), undefined, 'PATIENT', [['CONS-GP', 'CONSULTATION', '1', '1400.00'], ['PH-PARA', 'PHARMACY', '2', '50.00'], ['ECG-12', 'CONSULTATION', '1', '1800.00']]);
+  const ex = await call('tariffOfficer', 'GET', `${T}/exceptions?companyId=${C}`);
+  const cov = await call('tariffManager', 'GET', `${T}/services?companyId=${C}`);
+  const covered = (cov?.services ?? []).filter((x: Json) => x.active && x.priced).length;
+  log(`chargemaster: ${(cov?.services ?? []).length} services, ${covered} with an approved price; 3 staff rates approved, 1 waiting; TCR-000001 published, TCR-000002 with the committee (1 of 2), TCR-000003 draft`);
+  log(`billed price check: ${ex?.summary?.open ?? '?'} open exceptions (${ex?.summary?.above ?? '?'} above, ${ex?.summary?.below ?? '?'} below, ${ex?.summary?.noTariff ?? '?'} without a tariff)`);
+}
+
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
 
 async function main() {
@@ -970,6 +1073,7 @@ async function main() {
   await monthEnd();
   await treasury(ref);
   await governance(ref, A);
+  await tariff();
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {
     console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);

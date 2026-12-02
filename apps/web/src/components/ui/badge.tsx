@@ -161,6 +161,17 @@ const tones: Record<string, string> = {
   VALID: 'bg-green-soft text-green',
   RENEWAL_DUE: 'bg-amber-soft text-amber',
   EXPIRED: 'bg-red-soft text-red',
+  // tariff governance
+  DUE: 'bg-amber-soft text-amber',
+  DONE_ON_TIME: 'bg-green-soft text-green',
+  DONE_LATE: 'bg-blue-soft text-blue',
+  WITHDRAWN: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  ABOVE_TARIFF: 'bg-red-soft text-red',
+  BELOW_TARIFF: 'bg-amber-soft text-amber',
+  NO_TARIFF: 'bg-amber-soft text-amber',
+  UNKNOWN_SERVICE: 'bg-amber-soft text-amber',
+  CORRECTED: 'bg-green-soft text-green',
+  INACTIVE: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

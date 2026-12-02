@@ -29,6 +29,8 @@ export const REPORT_SECTIONS = [
   { code: 'FOP_KPIS', title: 'Finance operations KPIs', permission: Permission.FOP_READ },
   { code: 'CREDIT_REVIEW', title: 'Credit review and suspension list', permission: Permission.AR_READ },
   { code: 'ASSET_REGISTER', title: 'Fixed asset register', permission: Permission.ASSET_READ },
+  { code: 'TARIFF_EXCEPTIONS', title: 'Billed prices that differ from the tariff', permission: Permission.TARIFF_READ },
+  { code: 'TARIFF_REVIEWS', title: 'Tariff reviews and pending price changes', permission: Permission.TARIFF_READ },
 ] as const;
 export type ReportSectionCode = (typeof REPORT_SECTIONS)[number]['code'];
 export const REPORT_SECTION_CODES = REPORT_SECTIONS.map((s) => s.code) as ReportSectionCode[];
