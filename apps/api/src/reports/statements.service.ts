@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { d, Decimal, Permission } from '@fintrack/shared';
+import { buildCashFlow, CashFlowAccount, CashFlowClass, d, Decimal, defaultCashFlowClass, Permission } from '@fintrack/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
@@ -91,6 +91,53 @@ export class StatementsService {
     };
   }
 
+  /**
+   * Cash flow statement, indirect method (increment 24): the surplus, non-cash items added back, working capital
+   * movements, then investing and financing, tying to the movement in cash and cash equivalents over the range.
+   */
+  async cashFlow(user: AuthUser, q: { companyId: string; from?: string; to?: string; periodId?: string; compareFrom?: string; compareTo?: string }) {
+    assertScope(user, Permission.REPORT_READ, q.companyId);
+    let { from, to } = q;
+    let periodCode: string | null = null;
+    let cmp: { from: string; to: string } | null = q.compareFrom && q.compareTo ? { from: q.compareFrom, to: q.compareTo } : null;
+    if (q.periodId) {
+      const p = await this.prisma.fiscalPeriod.findUnique({ where: { id: q.periodId } });
+      if (!p || p.companyId !== q.companyId) throw NotFound('Period', q.periodId);
+      from = iso(p.startDate);
+      to = iso(p.endDate);
+      periodCode = p.code;
+    }
+    if (!from || !to || !ISO.test(from) || !ISO.test(to)) throw new DomainError('VALIDATION', 'Give a period or from and to dates (YYYY-MM-DD)', 400);
+    if (to < from) throw new DomainError('VALIDATION', 'The period ends before it starts', 422);
+    cmp ??= comparativeRange(from, to);
+    const company = await this.prisma.company.findUniqueOrThrow({ where: { id: q.companyId }, select: { baseCurrency: true, name: true } });
+    const classes = await cashFlowClasses(this.prisma, q.companyId);
+    const build = async (f: string, t: string) => {
+      const rows = await this.prisma.$queryRaw<{ id: string; mv: string; op: string; fx: string }[]>`
+        SELECT jl.account_id AS id,
+               COALESCE(SUM(jl.base_debit - jl.base_credit) FILTER (WHERE j.journal_date BETWEEN ${f}::date AND ${t}::date), 0)::text AS mv,
+               COALESCE(SUM(jl.base_debit - jl.base_credit) FILTER (WHERE j.journal_date < ${f}::date), 0)::text AS op,
+               COALESCE(SUM(jl.base_debit - jl.base_credit) FILTER (WHERE j.journal_date BETWEEN ${f}::date AND ${t}::date AND jl.debit = 0 AND jl.credit = 0), 0)::text AS fx
+          FROM journal_lines jl
+          JOIN journals j ON j.id = jl.journal_id
+         WHERE j.company_id = ${q.companyId}::uuid AND j.status IN ('POSTED', 'REVERSED') AND j.journal_date <= ${t}::date
+         GROUP BY jl.account_id`;
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const accounts: CashFlowAccount[] = classes
+        .filter((a) => byId.has(a.id))
+        .map((a) => ({ accountId: a.id, code: a.code, name: a.name, type: a.type, cls: a.cls, movement: byId.get(a.id)!.mv, opening: byId.get(a.id)!.op, fxMovement: a.cls === 'CASH' ? byId.get(a.id)!.fx : '0' }));
+      return buildCashFlow(accounts);
+    };
+    const [current, comparative] = await Promise.all([build(from, to), build(cmp.from, cmp.to)]);
+    return { companyName: company.name, currency: company.baseCurrency, periodCode, from, to, compareFrom: cmp.from, compareTo: cmp.to, current, comparative, ties: d(current.difference).isZero() };
+  }
+
+  async cashFlowClasses(user: AuthUser, companyId: string) {
+    assertScope(user, Permission.REPORT_READ, companyId);
+    const rows = (await cashFlowClasses(this.prisma, companyId)).filter((a) => a.type !== 'REVENUE' && a.type !== 'EXPENSE').sort((a, b) => a.code.localeCompare(b.code));
+    return rows.map((a) => ({ accountId: a.id, code: a.code, name: a.name, type: a.type, controlType: a.controlType, set: a.cashFlowClass, derived: a.derived, cls: a.cls }));
+  }
+
   async balanceSheet(user: AuthUser, q: { companyId: string; asOf: string; compareAsOf?: string }) {
     assertScope(user, Permission.REPORT_READ, q.companyId);
     if (!ISO.test(q.asOf) || (q.compareAsOf && !ISO.test(q.compareAsOf))) throw new DomainError('VALIDATION', 'Dates must be YYYY-MM-DD', 400);
@@ -132,6 +179,23 @@ export class StatementsService {
       difference: f2(d(assets.total.current).minus(d(liabEq.current))),
     };
   }
+}
+
+/** Each account's cash flow class: its own setting, else the default from how the account is used (A-GOV-05). */
+export async function cashFlowClasses(db: PrismaService, companyId: string) {
+  const [accounts, floats, cats] = await Promise.all([
+    db.account.findMany({ where: { companyId }, select: { id: true, code: true, name: true, type: true, controlType: true, cashFlowClass: true } }),
+    db.pettyCashFloat.findMany({ where: { companyId }, select: { accountId: true } }),
+    db.assetCategory.findMany({ where: { companyId }, select: { costAccountId: true, accumAccountId: true } }),
+  ]);
+  const cash = new Set(floats.map((f) => f.accountId));
+  const cost = new Set(cats.map((c) => c.costAccountId));
+  const accum = new Set(cats.map((c) => c.accumAccountId));
+  return accounts.map((a) => ({
+    ...a,
+    derived: defaultCashFlowClass({ type: a.type, controlType: a.controlType, isCashAccount: cash.has(a.id), isAssetCost: cost.has(a.id), isAccumulatedDepreciation: accum.has(a.id) }),
+    cls: (a.cashFlowClass ?? defaultCashFlowClass({ type: a.type, controlType: a.controlType, isCashAccount: cash.has(a.id), isAssetCost: cost.has(a.id), isAccumulatedDepreciation: accum.has(a.id) })) as CashFlowClass,
+  }));
 }
 
 function section(type: string, title: string, rows: { id: string; code: string; name: string; type: string; cur: string; cmp: string }[], sign: 1 | -1): StatementSection {

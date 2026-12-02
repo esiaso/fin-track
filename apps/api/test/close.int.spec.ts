@@ -104,7 +104,10 @@ describe('Month-end close (Increment 18)', () => {
 
     const blocked = await http.post(`/api/v1/periods/${nov()}/soft-close`).set(auth(u().controller)).send({}).expect(409);
     expect(blocked.body.code).toBe('CLOSE_CHECKLIST_INCOMPLETE');
-    expect(blocked.body.details.items.sort()).toEqual(['AP_WAITING', 'GRNI_ACCRUAL']);
+    expect(blocked.body.details.items.sort()).toEqual(['AP_WAITING', 'BS_RECONCILIATIONS', 'GRNI_ACCRUAL']);
+    // C4 (13th item): no reconciliation register yet, so every balance sheet account with a balance is listed.
+    expect(item(c, 'BS_RECONCILIATIONS')).toMatchObject({ status: 'EXCEPTION', title: 'Balance sheet reconciliations reviewed' });
+    expect(item(c, 'BS_RECONCILIATIONS').summary).toMatch(/not in the register/);
 
     // Only the finance controller (period:manage) signs off, always with a reason, and only a real exception.
     await http.post(`/api/v1/close/periods/${nov()}/signoffs`).set(auth(u().checker)).send({ itemCode: 'AP_WAITING', reason: 'ok' }).expect(403);
@@ -223,6 +226,8 @@ describe('Month-end close (Increment 18)', () => {
     expect(ap.length).toBeGreaterThan(0);
     expect(ap.every((r: { difference: string }) => d(r.difference).isZero())).toBe(true);
 
+    // The register is exercised in governance.int.spec.ts; here the controller accepts it with a reason (C4 allows that).
+    await http.post(`/api/v1/close/periods/${nov()}/signoffs`).set(auth(u().controller)).send({ itemCode: 'BS_RECONCILIATIONS', reason: 'Register being set up this month; reconciliations held on file' }).expect(201);
     expect((await checklist(nov())).ready).toBe(true);
     const sc = await http.post(`/api/v1/periods/${nov()}/soft-close`).set(auth(u().controller)).send({}).expect(200);
     expect(sc.body.status).toBe('SOFT_CLOSED');

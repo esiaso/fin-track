@@ -2,7 +2,9 @@ import {
   LayoutDashboard, BookOpenText, FileWarning, Wallet, Clock3, FilePlus2, Scale, CalendarClock, Inbox, ShieldCheck, Settings,
   Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, FileSpreadsheet, ArrowLeftRight, BadgeCheck, Repeat, Undo2, Building, TrendingUp, SlidersHorizontal, Gavel, Briefcase, FileBarChart, Filter, AlarmClock, Lock, Eye, UserSearch, Coins, RefreshCcw, type LucideIcon,
   UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList, HardDrive, TrendingDown, Scale3d, Tags,
-  FileUp,
+  FileUp, Gauge, Flag, CreditCard, Mail, PenLine, CalendarRange, Sliders,
+  Vault, Crosshair, ListOrdered, Handshake, WalletCards, Store,
+  ScrollText, BookCheck, Waves, CalendarDays, FileBadge, ListTodo,
 } from 'lucide-react';
 
 import { Permission, permissionsFor } from '@fintrack/shared';
@@ -65,8 +67,22 @@ export const NAV: NavGroup[] = [
     items: [
       { title: 'Close checklist', href: '/close', icon: ListChecks },
       { title: 'Received not invoiced', href: '/close/accruals', icon: PackageCheck },
+      { title: 'Account reconciliations', href: '/close/reconciliations', icon: BookCheck },
+      { title: 'Reconciliation register', href: '/close/reconciliations/register', icon: ScrollText },
       { title: 'Income statement', href: '/reports/income-statement', icon: FileText, perm: P.REPORT_READ },
       { title: 'Balance sheet', href: '/reports/balance-sheet', icon: LayoutList, perm: P.REPORT_READ },
+      { title: 'Cash flow statement', href: '/reports/cash-flow', icon: Waves, perm: P.REPORT_READ },
+    ],
+  },
+  {
+    id: 'compliance',
+    label: 'Compliance',
+    icon: CalendarDays,
+    perm: P.COMPLIANCE_READ,
+    items: [
+      { title: 'Compliance calendar', href: '/compliance', icon: CalendarDays },
+      { title: 'Returns and reports', href: '/compliance/obligations', icon: ListTodo },
+      { title: 'Licences and renewals', href: '/compliance/licences', icon: FileBadge },
     ],
   },
   {
@@ -109,6 +125,19 @@ export const NAV: NavGroup[] = [
       { title: 'Payer file uploads', href: '/ar/uploads', icon: FileUp },
       { title: 'Collections', href: '/ar/collections', icon: PhoneCall },
       { title: 'Write-offs & provisions', href: '/ar/write-offs', icon: FileX2 },
+    ],
+  },
+  {
+    id: 'credit',
+    label: 'Credit control',
+    icon: CreditCard,
+    perm: P.AR_READ,
+    items: [
+      { title: 'Credit accounts', href: '/credit', icon: CreditCard },
+      { title: 'Letters', href: '/credit/letters', icon: Mail },
+      { title: 'Payment plans', href: '/credit/plans', icon: CalendarRange },
+      { title: 'Letter wording', href: '/credit/templates', icon: PenLine },
+      { title: 'Credit rules', href: '/credit/settings', icon: Sliders },
     ],
   },
   {
@@ -165,6 +194,21 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    id: 'treasury',
+    label: 'Treasury',
+    icon: Vault,
+    perm: P.CASH_READ,
+    items: [
+      { title: 'Liquidity', href: '/treasury', icon: Vault },
+      { title: 'Forecast accuracy', href: '/treasury/accuracy', icon: Crosshair },
+      { title: 'Payment planning', href: '/treasury/payments', icon: ListOrdered },
+      { title: 'Payables meeting', href: '/treasury/payables-meeting', icon: Handshake, perm: P.AP_READ },
+      { title: 'Petty cash', href: '/treasury/petty-cash', icon: WalletCards },
+      { title: 'Cashiers and tills', href: '/treasury/cashiers', icon: Store },
+      { title: 'Treasury rules', href: '/treasury/rules', icon: Sliders, perm: [P.CASH_READ, P.AR_READ] },
+    ],
+  },
+  {
     id: 'kpis',
     label: 'Performance',
     icon: Target,
@@ -174,6 +218,8 @@ export const NAV: NavGroup[] = [
       { title: 'Targets & weights', href: '/kpis/targets', icon: SlidersHorizontal },
       { title: 'Appeals', href: '/kpis/appeals', icon: Gavel },
       { title: 'Officer portfolios', href: '/kpis/portfolios', icon: Briefcase },
+      { title: 'Finance operations KPIs', href: '/fop', icon: Gauge, perm: P.FOP_READ },
+      { title: 'KPI owners & targets', href: '/fop/targets', icon: Flag, perm: P.FOP_READ },
     ],
   },
   {

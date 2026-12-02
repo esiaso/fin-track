@@ -39,6 +39,8 @@ export const TESTERS: Tester[] = [
   { key: 'dpo', name: 'Pauline Data Protection Officer', role: 'Data Protection Officer (company)', does: 'Access log, holds, data requests' },
   { key: 'admin', name: 'Sam System Administrator', role: 'System Administrator', does: 'Adds people and asks for role changes; disables leavers' },
   { key: 'groupDpo', name: 'Ruth Group Data Protection Officer', role: 'Data Protection Officer (group)', does: 'Retention runs and group legal holds' },
+  { key: 'creditManager', name: 'Rose Credit Control Manager', role: 'Credit Control Manager', does: 'Approves credit limits and payment plans, owns letter wording; owns debtor days; reads the credit control KPIs' },
+  { key: 'kpiOwner', name: 'Tom Billing Lead', role: 'KPI owner (job role held in CliniTrack)', does: 'Owns the billing error KPI' },
 ];
 
 export const CASES: UatCase[] = [
@@ -368,6 +370,58 @@ export const CASES: UatCase[] = [
     steps: ['Open Schedules; the weekly cash & collections pack ran once. Choose Run now on the month-end pack.'],
     expected: ['The run appears with its files; recipients can download it.'],
   },
+  // ── Finance operations KPIs ──
+  {
+    id: 'FO-01', area: 'Finance operations KPIs', tester: 'controller', title: 'Read the register and the records behind a KPI',
+    why: 'All 24 framework KPIs are in one place, each with its owner, its target and the records it was measured on.',
+    steps: [
+      'Open Performance → Finance operations KPIs.',
+      'Open 2.3 Claims rejection rate. Under Period choose 2026-11, then 2026-10.',
+      'Open 3.1 Days sales outstanding and choose period 2026-11.',
+      'Back on the register, choose Export PDF.',
+    ],
+    expected: [
+      'The register lists 24 KPIs under 8 areas. Ten show Awaiting data (1.1, 1.3, 2.1, 4.1, 5.2, 5.3, 6.1, 6.2, 6.3 and 8.3), each saying where the data will come from.',
+      'Targets show "not approved" with "1 awaiting approval". 3.1 is owned by Rose Credit Control Manager; the others show Not named.',
+      '2.3 for 2026-11 is 5.28%: 3,500 rejected of 66,350 claimed, listing JUB-C-7781 (2,500) and SHA-CLM-0901 (1,000) as against the KPI. October is 0.00% (21,375 claimed, nothing rejected).',
+      '3.1 for 2026-11 is 213.54 days: 549,025 open over 938,450 billed in the 365 days to 30 Nov, with NBO-INV-30108 (100,000) the largest open item.',
+      'The PDF has a Finance operations KPIs section with all 24 KPIs.',
+    ],
+  },
+  {
+    id: 'FO-02', area: 'Finance operations KPIs', tester: 'checker', with: 'controller', control: true, title: 'Approve KPI targets (maker-checker) and freeze results',
+    why: 'A target counts only when a second person agrees it, and a result once frozen never changes.',
+    steps: [
+      'As the Finance Controller, open Performance → KPI owners & targets. Look at the 24 targets awaiting approval (the framework defaults from 1 Oct 2026).',
+      'Sign in as the Chief Accountant and open KPI owners & targets.',
+      'On 3.1 Days sales outstanding, try Reject with no note, then type "Hold at 60 days until the SHA backlog clears" and Reject.',
+      'Approve every other target.',
+      'As the Finance Controller, propose 3.1 target 60, amber band 15, from 1 Oct 2026. As the Chief Accountant, approve it.',
+      'As the Finance Controller, choose Freeze ended periods now, then open 2.3 Claims rejection rate for 2026-10 and for 2026-11.',
+    ],
+    expected: [
+      'At step 1 the Controller has no Approve button on targets they proposed ("you: someone else decides").',
+      'Reject stays unavailable until a note is typed. 3.1 moves to Decided targets as Rejected with the note.',
+      'After step 5 the register shows 3.1 at 213.54 days in red against at most 60, 2.3 for 2026-11 red against at most 3%, 5.1 and 8.1 green.',
+      'After step 6, periods that ended more than their grace days ago (10 days for monthly KPIs, 3 for weekly) show frozen with the date; later periods stay live. Proposing and approving a new target afterwards does not change a frozen result.',
+    ],
+  },
+  {
+    id: 'FO-03', area: 'Finance operations KPIs', tester: 'controller', with: 'kpiOwner', control: true, title: 'Name KPI owners, who see only their own KPIs',
+    why: 'Each KPI has one accountable owner who holds the matching role, and people only see the KPIs that concern them.',
+    steps: [
+      'Open KPI owners & targets. Under Name an owner choose 3.2 Debt over 90 days and look at the Person list.',
+      'Choose 1.2 Billing error rate, person Tom Billing Lead, whole company, from 1 Dec 2026, and Name owner.',
+      'Sign in as Tom Billing Lead and open Performance → Finance operations KPIs. Open 1.2, then try the address /fop/CREDIT_DSO.',
+      'Sign in as Rose Credit Control Manager and open the register.',
+    ],
+    expected: [
+      'The 3.2 list is empty, with a note that nobody holds the Senior credit officer role yet.',
+      'Tom appears under Owners for 1.2 from 1 Dec 2026.',
+      'Tom sees only 1.2 Billing error rate. Opening 3.1 is refused: he does not own it and cannot read receivables.',
+      'Rose sees the billing, claims and credit control KPIs and the reporting and tariff KPIs, but not treasury, payroll or procurement.',
+    ],
+  },
   // ── Data protection ──
   {
     id: 'DP-01', area: 'Data protection', tester: 'dpo', title: 'Access log shows who saw personal data',
@@ -424,7 +478,7 @@ export const CASES: UatCase[] = [
     why: 'A month is closed only when the ledgers agree and every open item has been dealt with or knowingly accepted.',
     steps: ['Open Month-end close → Close checklist and choose 2026-11.', 'Open each item that needs attention.', 'Choose Soft close 2026-11 (it is disabled), then open Periods and choose Soft close on 2026-11.'],
     expected: [
-      'Needing attention: the unposted journal “Reclass prepaid insurance”; AFD-1177 waiting with a match exception; the resent KMS 8902 invoice that was dead-lettered; bank and cash accounts not reconciled to 30 Nov; USD balances not revalued at 30 Nov; three PO lines (290,500) received and not invoiced; depreciation not posted (FA-000001 CT scanner, 100,000 for October and November); the asset register short of the ledger on 1600 by 1,242,624 (the ultrasound probes not yet capitalised). Cases already run (AP-01, CB-03, FX-04, FA-01 to FA-03) may have cleared some of these.',
+      'Needing attention: the unposted journal “Reclass prepaid insurance”; AFD-1177 waiting with a match exception; the resent KMS 8902 invoice that was dead-lettered; bank and cash accounts not reconciled to 30 Nov; USD balances not revalued at 30 Nov; three PO lines (290,500) received and not invoiced; depreciation not posted (FA-000001 CT scanner, 100,000 for October and November); the asset register short of the ledger on 1600 by 1,242,624 (the ultrasound probes not yet capitalised); balance sheet reconciliations not reviewed (only 1500 Prepayments is reviewed; 1400 is not in the register). Cases already run (AP-01, CB-03, FX-04, FA-01 to FA-03) may have cleared some of these.',
       'Receivables, payables, payroll and doctors’ fund reconciliations pass: each control account agrees with its sub-ledger.',
       'Periods → Soft close is refused with a message naming the items that need attention.',
     ],
@@ -535,6 +589,117 @@ export const CASES: UatCase[] = [
       'After the stray journal, Asset register vs ledger needs attention with 1600 differing by 1,500. Reverse the journal to clear it.',
     ],
   },
+  // ── Credit control ──
+  {
+    id: 'CC-01', area: 'Credit control', tester: 'creditManager', with: 'debtManager', control: true, title: 'A credit limit applies only after a second person approves it',
+    why: 'Credit limits are set by one person and agreed by another, and each payer has a review date.',
+    steps: ['As the Debt Manager, open Credit control → Credit accounts and find the AAR limit of 50,000 waiting for approval. Try Approve.', 'Sign in as Rose Credit Control Manager, open Credit accounts and try Reject with no note.', 'Approve the AAR limit.', 'Open AAR Insurance.'],
+    expected: ['At step 1 the Debt Manager is refused: they may propose limits but not approve them.', 'Reject needs a note.', 'After approval AAR shows a 50,000 limit with review date 31 Mar 2027, and the review lists who proposed and who approved it.'],
+  },
+  {
+    id: 'CC-02', area: 'Credit control', tester: 'creditManager', with: 'auditor', control: true, title: 'A payer over its limit is suspended and CliniTrack is told',
+    why: 'Exposure is measured against the limit and ageing; a suspended account is sent to CliniTrack so new credit can be stopped at registration.',
+    steps: ['Open Credit accounts. Look at the counts at the top, then at KPC (Kenya Pipeline Company) and MOH (Ministry of Health).', 'Choose Re-check all accounts.', 'As the Internal Auditor, open Audit trail and filter on CREDIT_STATUS_CHANGED.'],
+    expected: ['Two accounts are Suspended: KPC, with 28,000 exposure against a 25,000 limit (112% used), and MOH, whose oldest item is over 90 days past due. SHA is On watch (over 60 days).', 'Re-checking changes nothing and adds no second notice.', 'The audit trail has one CREDIT_STATUS_CHANGED entry per account that changed, each from Active.'],
+  },
+  {
+    id: 'CC-03', area: 'Credit control', tester: 'arOfficer', title: 'Reminder letters go once per step, by email or print',
+    why: 'Statements at 30 days, reminders at 45 and 60, legal referral at 90; each item gets each step only once, and every dispatch is logged.',
+    steps: ['Open Credit control → Letters. Open the SHA second reminder and read it.', 'Choose Run with today’s date.', 'Choose Print letters as PDF and open the file.', 'Look for letters to KPC or the Ministry of Health.'],
+    expected: ['There are three letters: a statement each for SHA and AAR, and a second reminder to SHA for NBO-INV-24001 (over 60 days past due).', 'Running again produces no new letters for the same items.', 'The PDF has one page per letter and the letters move to Printed. If email is configured, letters to payers with an email address are sent instead and show Sent.', 'There are none: both have an open promise to pay, so their reminders are paused.'],
+  },
+  {
+    id: 'CC-04', area: 'Credit control', tester: 'creditManager', with: 'debtManager', control: true, title: 'Change letter wording with a reason and keep the history',
+    why: 'Letter wording is editable only by credit administrators, and every change is kept as a version.',
+    steps: ['As the Debt Manager, open Credit control → Letter wording, change a word in the Second reminder and try Save as new version.', 'As Rose Credit Control Manager, add the line "Account reference: {{payer.code}}", give a reason and save.', 'Try adding {{patient.name}} and save.', 'Open version 1 from the history.'],
+    expected: ['The Debt Manager is refused.', 'Version 2 is in use, showing Rose’s name and the reason.', 'Refused: patient.name is not an allowed placeholder.', 'Version 1 still shows the starting wording; letters made before the change keep it.'],
+  },
+  {
+    id: 'CC-05', area: 'Credit control', tester: 'creditManager', with: 'debtManager', control: true, title: 'Approve a payment plan',
+    why: 'Instalment plans are agreed by a second person within their approval limit, and pause reminders while kept.',
+    steps: ['As the Debt Manager, open Credit control → Payment plans and try Approve on the Ministry of Health plan.', 'As Rose Credit Control Manager, approve it.', 'Try proposing a second plan for the Ministry of Health.'],
+    expected: ['The Debt Manager is refused: they proposed it.', 'The plan becomes Active with its next instalment of 20,000 on 15 Jan 2027.', 'Refused: the debtor already has an active plan.'],
+  },
+  {
+    id: 'CC-06', area: 'Credit control', tester: 'creditManager', with: 'checker', control: true, title: 'A large write-off needs two approvers',
+    why: 'Write-offs above the threshold need a second, different approver (C6).',
+    steps: ['As Rose, open Credit control → Credit rules and set "Write-offs above this amount" to 10,000. Save.', 'As the Debt Manager, open invoice NBO-INV-24150 (KPC) and request a write-off of 12,000 on the 22,000 laboratory line, with a reason.', 'As the Chief Accountant, open Write-offs & provisions, type a note and Approve.', 'Approve it again as the Chief Accountant, then as the Finance Controller.', 'Set the threshold back to 500,000.'],
+    expected: ['After step 3 the request shows First approved, awaiting second approver; nothing is posted.', 'The Chief Accountant is refused the second approval; the Finance Controller’s approval posts the write-off journal.'],
+  },
+  // ── Treasury and cash ──
+  {
+    id: 'TR-01', area: 'Treasury and cash', tester: 'checker', with: 'maker', control: true, title: 'Change a rule in the treasury rules table with a second person',
+    why: 'Float and voucher limits, the release threshold, the cashier tolerance and the longest payment plan are kept as dated versions; one person proposes a change, another approves it.',
+    steps: ['As Amina Accountant, open Treasury → Treasury rules. Find "Petty cash vouchers needing approval" waiting at 1,500 from 1 Jan 2027 and try Approve.', 'As Brian Chief Accountant, open the same page, try Reject with no note, then Approve.', 'Look at "Cashier variance tolerance" and the history column.', 'As Amina, propose "Largest petty cash float" of 60,000 for Nairobi from today, then Withdraw it.'],
+    expected: ['Amina is not offered Approve on her own change (only Withdraw); the server refuses it as well.', 'Reject needs a note. After approval the 1,500 change shows Approved from 1 Jan 2027, and today the value is still 2,000 (starting value).', 'The cashier tolerance shows 50 for NBO, set by Amina and approved by Brian.', 'The withdrawn change shows Cancelled and never took effect.'],
+  },
+  {
+    id: 'TR-02', area: 'Treasury and cash', tester: 'controller', with: 'treasury', control: true, title: 'A payment run above the release threshold needs two signatories',
+    why: 'Bank signatory matrix (C3): runs above 1,000,000 (base currency) need two different releasers; at or below it, one.',
+    steps: ['As George Treasury Officer, open Treasury → Liquidity and find the run for Madison Medical Indemnity (MMI-2027-001) under Runs awaiting release. Open it.', 'Read the signature panel, then choose Sign release to bank again.', 'Sign in as Carol Finance Controller, open the same run and choose Sign release to bank.', 'As the Internal Auditor, open Audit trail and filter on PAYMENT_RELEASE_FIRST_SIGNATURE and AP_RUN_RELEASED.'],
+    expected: ['The run (1,250,000) is Approved, shows George as the first signatory and "Waiting for a second signatory".', 'George is refused: ALREADY_SIGNED.', 'After Carol signs, the run moves to Executing with both names under the signatures and the payment instruction is issued.', 'Both entries are there; AP_RUN_RELEASED lists both signatories.'],
+  },
+  {
+    id: 'TR-03', area: 'Treasury and cash', tester: 'treasury', title: 'Forecast accuracy matches a hand calculation (KPI 4.1)',
+    why: 'Each Monday the 13-week forecast is frozen; accuracy = 100 − |actual − forecast| ÷ actual × 100, where actual is the book cash in the bank accounts at the end of that week.',
+    steps: ['Open Treasury → Forecast accuracy. Note the Forecast and Actual for the week of 2 Nov 2026.', 'Open Reports → Trial balance as at 8 Nov 2026 and add up accounts 1000, 1010 and 1050.', 'Work out 100 − |actual − forecast| ÷ |actual| × 100 by hand. (Book cash is below zero in the UAT company because no opening bank balance was loaded; use the figures without their sign in the divisor.)', 'For November, add up the four weekly differences and the four actuals, all without sign, and work out 100 − total difference ÷ total actual × 100.', 'Choose Freeze with the date empty, then Freeze again.'],
+    expected: ['The actual at step 1 equals the trial balance total at step 2.', 'The week’s accuracy equals the hand figure to two decimals.', 'The November accuracy equals the hand figure; Finance operations KPIs → 4.1 shows the same value for November.', 'The first freeze adds this week as Manual; the second is refused with ALREADY_FROZEN. Snapshots never change once frozen.'],
+  },
+  {
+    id: 'TR-04', area: 'Treasury and cash', tester: 'checker', with: 'treasury', control: true, title: 'Petty cash: approve a voucher, replenish and count',
+    why: 'Floats are capped by the rules table; vouchers above the threshold need approval; replenishment posts to the ledger once a second person approves; counts are recorded.',
+    steps: ['As George, open Treasury → Petty cash → PC-NBO-OPD. Try to approve the 3,500 Nairobi Water voucher.', 'As Brian, approve it.', 'As Amina, choose Prepare replenishment. Try Approve and post as Amina.', 'As Brian, choose Approve and post and open the journal.', 'Look at the Position and Cash counts.'],
+    expected: ['George cannot approve (no cash:approve, and he recorded it).', 'The voucher moves to Approved.', 'A replenishment of 5,550 is prepared; Amina is refused (SOD_VIOLATION).', 'The journal debits 6100 Utilities 4,350 and 6000 Medical Supplies 1,200 and credits 1000 Bank 5,550. The three vouchers show Replenished.', 'In the box is back to 20,000. The earlier count shows 17,900 against 17,950, 50 short, with George’s note and the witness.'],
+  },
+  {
+    id: 'TR-05', area: 'Treasury and cash', tester: 'treasury', title: 'Balance cashier drawers and the M-PESA till',
+    why: 'CliniTrack sends each cashier session’s closing totals; FinTrack compares the count with what was expected, the expected with the receipts it holds, and the till with the M-PESA statement.',
+    steps: ['Open Treasury → Cashiers and tills with dates covering 1 Dec 2026.', 'Untick Exceptions only.', 'Look at the M-PESA and card tills table.', 'For Wanjiru’s session type "Cashier short; recovered from her float" and choose Reviewed.'],
+    expected: ['Wanjiru Kamau (NBO) is an Exception: cash counted 4,300 against 4,500 expected, Short 200 (beyond the 50 tolerance); M-PESA 6,200 is OK; FinTrack holds matching receipts.', 'Otieno Ouma (KSM) shows Balanced.', 'NBO M-PESA on 1 Dec: counted 6,200, receipts 6,200, statement 6,000, Short by 200.', 'The session shows who reviewed it and the note; the audit trail has CASHIER_SESSION_REVIEWED.'],
+  },
+  {
+    id: 'TR-06', area: 'Treasury and cash', tester: 'treasury', with: 'apOfficer', title: 'Plan the week’s payments and prepare the payables meeting',
+    why: 'The priority list orders what is due (statutory, salaries, doctors, suppliers) against cash available; the payables pack shows what blocks payment.',
+    steps: ['Open Treasury → Payment planning and set Week from to 30 Nov 2026.', 'Check the order of the list and the Fits column.', 'As Faith AP Officer, open Treasury → Payables meeting.', 'As the Finance Controller, run a management pack with Liquidity and runway, Cash forecast accuracy, Payment priority list and Payables meeting pack.'],
+    expected: ['Cash available is book cash plus the week’s expected receipts; totals by category are shown.', 'Salaries come first (no statutory item falls due that week), then doctors, then suppliers; within a category the oldest due date first. UAT book cash is below zero, so nothing fits and the shortfall is the whole amount due plus the overdraft; once one payment does not fit, none below it is marked as fitting.', 'AFD-1177 appears under match exceptions (price), KMS-9015 under invoices on hold, and the PO-2003 reagent kits under goods received, not invoiced.', 'The pack has the four sections with the same figures as the screens.'],
+  },
+  // ── Reconciliation and reporting governance ──
+  {
+    id: 'GOV-01', area: 'Reconciliation and reporting governance', tester: 'controller', control: true, title: 'Name a preparer and a reviewer for every balance sheet account',
+    why: 'Balance sheet reconciliation register (C4): every account with a balance has an owner, a different reviewer and a frequency.',
+    steps: ['Open Month-end close → Reconciliation register.', 'Choose Add on 1400 VAT Input Recoverable, pick Amina Accountant as preparer and reviewer, and try to save.', 'Pick Brian Chief Accountant as reviewer, frequency Monthly, and Save.', 'As Amina Accountant, open the same page.'],
+    expected: ['Every balance sheet account with a balance except 1400 is in the register (29 accounts): monthly, fixed asset accounts quarterly and equity yearly, each with Amina preparing and Brian reviewing. 1400 shows no entry.', 'Save stays disabled while the preparer and reviewer are the same person (the server refuses it too: SOD_VIOLATION).', '1400 is added and shows on Account reconciliations for November as Not started.', 'Amina sees the register but has no Add or Change buttons (period:manage is needed).'],
+  },
+  {
+    id: 'GOV-02', area: 'Reconciliation and reporting governance', tester: 'maker', with: 'checker', control: true, title: 'Prepare and review a reconciliation; the ledger moving makes it stale',
+    why: 'A reconciliation is prepared with nothing left unexplained and signed off by the named reviewer, never the preparer; a later posting to the period reopens the question.',
+    steps: ['Open Month-end close → Account reconciliations, period 2026-11. Note the Reviewed count.', 'Open 1500 Prepayments (Reviewed) and read the support, the reconciling item and the attached schedule.', 'Open 2300 Accrued Expenses (Awaiting review). As Amina, look for a Review button. Then as Brian Chief Accountant choose Review and sign off.', 'Choose Start on 1100 Debtors - SHA as Amina. Read the supporting balance that is filled in.', 'Back on the list, as Brian approve and post the journal "Reclass prepaid insurance" (41,666.67, dated 18 Nov). Re-open Account reconciliations.'],
+    expected: ['1 of 27 due accounts is reviewed (1500), 2300 is awaiting review and 1400 is Not in register; quarterly and yearly accounts are Not due in November.', 'Ledger 500,000.00, support 458,333.33 from the prepayment schedule, one item of 41,666.67, unexplained 0.00; reviewed by Brian.', 'Amina sees no Review button. After Brian signs, 2300 is Reviewed and the Reviewed count goes up by one.', 'The supporting balance is the receivables sub-ledger total, filled in automatically with its source; any difference to the ledger shows as unexplained.', '1500 shows Ledger moved (the ledger balance at 30 Nov is no longer what Brian reviewed); its detail page explains the late posting.'],
+  },
+  {
+    id: 'GOV-03', area: 'Reconciliation and reporting governance', tester: 'controller', control: true, title: 'The close checklist waits for reviewed reconciliations',
+    why: 'The 13th close checklist item (C4): a period cannot pass while a due account is unreviewed, unless the Finance Controller signs it off with a reason.',
+    steps: ['Open Month-end close, period 2026-11, and expand Balance sheet reconciliations reviewed.', 'As Brian Chief Accountant, try to sign the item off.', 'As Carol, sign it off with the reason "Debtors and creditors reviewed in the December pack".'],
+    expected: ['The item needs attention and lists each due account that is not reviewed, with its state.', 'Brian cannot sign off; only the Finance Controller can.', 'The item shows as Signed off with Carol\u2019s name and reason; it lapses if another reconciliation changes state.'],
+  },
+  {
+    id: 'GOV-04', area: 'Reconciliation and reporting governance', tester: 'maker', with: 'checker', control: true, title: 'A large manual journal needs a supporting document',
+    why: 'Supporting documents (C5): manual journals above 100,000 need an attachment before validation and approval. Each file is hashed; a changed file is refused.',
+    steps: ['Open Journals and the posted journal "Opening balance: annual insurance prepaid". Download its attachment.', 'Create a manual journal dated 25 Nov 2026: 6100 debit 150,000 / 2300 credit 150,000. Choose Validate.', 'Attach a PDF in Supporting documents and choose Validate again.', 'As Brian, approve the journal, then try to remove Amina\u2019s attachment.', 'As Dan Internal Auditor, open Audit trail and filter on DOCUMENT_ATTACHED.'],
+    expected: ['The PDF opens. The panel shows its size, who attached it and the start of its SHA-256 hash.', 'Validation is refused: SUPPORT_REQUIRED, with the total and the 100,000 threshold.', 'The journal validates.', 'Approval works. No Remove button shows for Brian; once approved, nobody can remove the support.', 'Each attachment is listed with the file name, hash and size.'],
+  },
+  {
+    id: 'GOV-05', area: 'Reconciliation and reporting governance', tester: 'payrollAccountant', with: 'controller', control: true, title: 'Record statutory submissions on the compliance calendar (KPI 5.3)',
+    why: 'Returns, payments and reports are tracked against their due dates with the acknowledgement attached; on-time share feeds KPI 5.3. Instalment tax is four 25% payments on 20 Apr, Jun, Sep and Dec.',
+    steps: ['Open Compliance → Calendar with From 1 Nov 2026 and To 30 Nov 2026.', 'Choose the Affordable Housing Levy item for 2026-10. Try Record submission without an attachment.', 'Attach the acknowledgement, enter today\u2019s date and reference AHL-2026-10 and choose Record submission.', 'Set the range to 1 Jan 2027 – 31 Dec 2027 and look for Instalment tax.', 'As Carol, open Compliance → Obligations and change the instalment tax estimate to 6,000,000.'],
+    expected: ['Six items are submitted (NSSF late, on 12 Nov), the housing levy is Overdue; Submitted on time shows 5 of 7 (71.43%).', 'Record submission is disabled until a file is attached (the server refuses it: EVIDENCE_REQUIRED).', 'The item shows Submitted late with Kevin\u2019s name, the reference and one document.', 'Four instalments of 1,200,000 each, due 20 Apr, 20 Jun, 20 Sep and 20 Dec 2027.', 'The four open instalments become 1,500,000 each.'],
+  },
+  {
+    id: 'GOV-06', area: 'Reconciliation and reporting governance', tester: 'controller', with: 'maker', title: 'Licence renewals and the cash flow statement',
+    why: 'Regulatory licences are reminded ahead of expiry and renewed with the new certificate; the cash flow statement (indirect method) ties to the movement in cash.',
+    steps: ['Open Compliance → Licences. Choose the KMPDC hospital operating licence.', 'Try Record renewal with a new expiry a year on, without attaching anything. Attach a certificate and try again.', 'Open Reports → Cash flow statement, period 2026-11. Export PDF and Excel.', 'In "Where each balance sheet account goes", set 1510 Supplier Advances to Investing and look at the statement again.'],
+    expected: ['KMPDC is Renewal due (inside its 60-day window); Carol, its owner, is emailed a reminder at the next compliance sweep (when the worker starts and every 6 hours); PPB shows one renewal; KNRA is Valid.', 'The first try is refused (attach the new certificate first); after attaching, the licence is Valid with the new expiry and the renewal is listed.', 'The statement shows operating, investing and financing sections, opening and closing cash, and Ties to cash with a difference of 0.00; both exports carry the same figures.', 'Supplier advances move from working capital to investing; the statement still ties to cash.'],
+  },
   // ── Users and access ──
   {
     id: 'AC-01', area: 'Users and access', tester: 'controller', with: 'admin', control: true, title: 'Approve a new starter’s role',
@@ -593,6 +758,10 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Month-end close', checks: ['CL-01 to CL-04 passed', 'Close checklist items and who may sign them off agreed (A-CLOSE-01 to A-CLOSE-03)', 'Received-not-invoiced accrual basis agreed with the auditors (A-CLOSE-04)'], signer: 'Finance Controller' },
   { area: 'Fixed assets', checks: ['FA-01 to FA-05 passed', 'Asset categories, useful lives and the capitalisation threshold agreed (A-FA-01, A-FA-02)', 'Depreciation, disposal and transfer rules agreed with the auditors (A-FA-03 to A-FA-06)'], signer: 'Chief Accountant / Finance Controller' },
   { area: 'Performance and reports', checks: ['KP-01, KP-02, RP-01, RP-02 passed', 'KPI targets and weights signed off (A-KPI-*)'], signer: 'Finance Controller' },
+  { area: 'Finance operations KPIs', checks: ['FO-01 to FO-03 passed', 'KPI definitions, default targets and amber bands agreed (A-FOP-01 to A-FOP-04)', 'Owners named for every KPI that has data'], signer: 'Finance Controller / Chief Accountant' },
+  { area: 'Credit control', checks: ['CC-01 to CC-06 passed', 'Status thresholds, escalation days and the large write-off threshold agreed (A-CC-*)', 'Letter wording approved, including any legal wording'], signer: 'Credit Control Manager / Finance Controller' },
+  { area: 'Treasury and cash', checks: ['TR-01 to TR-06 passed', 'Rules table starting values agreed: release threshold, float and voucher limits, cashier tolerance (A-TR-*)', 'Signatories for payment and salary runs confirmed with the bank mandate'], signer: 'Treasury Manager / Finance Controller' },
+  { area: 'Reconciliation and reporting governance', checks: ['GOV-01 to GOV-06 passed', 'Register owners, reviewers and frequencies agreed; support threshold for manual journals and document retention agreed (A-GOV-*)', 'Compliance calendar and due dates confirmed by finance and the tax adviser (A-GOV-05)'], signer: 'Finance Controller' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
   { area: 'Users and access', checks: ['AC-01 to AC-03 passed', 'Role conflicts list and who approves access agreed (A-ACC-*)', 'Joiner, mover and leaver procedure agreed with HR (docs/runbook.md)'], signer: 'Finance Controller' },
   { area: 'Access, audit and go-live', checks: ['X-01 to X-04 passed', 'SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03)', 'All Fail results fixed and re-tested, or accepted in writing', 'Runbook go-live checklist complete (docs/runbook.md)'], signer: 'Finance Director' },

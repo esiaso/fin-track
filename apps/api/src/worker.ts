@@ -15,6 +15,12 @@ import { DoctorEntitlementsService } from './doctors/entitlements.service';
 import { SYSTEM_ACTOR_ID } from './common/system-actor';
 import { PacksService } from './reports/packs.service';
 import { PrivacyService } from './privacy/privacy.service';
+import { FopService } from './fop/fop.service';
+import { CreditService } from './credit/credit.service';
+import { LettersService } from './credit/letters.service';
+import { PlansService } from './credit/plans.service';
+import { SnapshotsService } from './treasury/snapshots.service';
+import { ComplianceService } from './governance/compliance.service';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
@@ -23,7 +29,8 @@ class WorkerExtras {}
  * Background worker: consumes the inbox queue, sweeps stuck/retry-due inbox rows, relays the outbox and
  * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page,
  * syncs doctor fee entitlements from matched collections (hourly), produces scheduled management packs (every minute)
- * and applies the data retention policy (daily).
+ * evaluates payer credit status and payment plans (hourly), produces dunning letters (daily), freezes the weekly cash forecast snapshot,
+ * extends the compliance calendar and emails licence renewal reminders (every 6 hours), applies the data retention policy (daily) and freezes finance operations KPI results for ended periods (at start-up, then every 6 hours).
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
 async function main() {
@@ -106,7 +113,45 @@ async function main() {
     privacy.runScheduled().catch((err) => log.error(err));
   }, Number(process.env.DP_RETENTION_INTERVAL_MS ?? 86_400_000));
 
+  // Finance operations KPIs: freeze results for periods past their grace days. Frozen rows are unique per
+  // KPI/scope/period and inserted with skipDuplicates, so replicas running this at the same time are harmless.
+  const fop = app.get(FopService);
+  fop.freezeAll().catch((err) => log.error(err));
+  const fopSweep = setInterval(() => {
+    fop.freezeAll().catch((err) => log.error(err));
+  }, Number(process.env.FOP_FREEZE_INTERVAL_MS ?? 21_600_000));
+
+  // Credit control: account status and payment plans hourly (status changes go to CliniTrack through the outbox);
+  // statements and dunning letters produced daily, waiting for a person to send or print them.
+  const credit = app.get(CreditService);
+  const plans = app.get(PlansService);
+  const creditSweep = setInterval(() => {
+    plans.evaluateAll().then(() => credit.evaluateAll()).catch((err) => log.error(err));
+  }, Number(process.env.CREDIT_SWEEP_INTERVAL_MS ?? 3_600_000));
+  const letters = app.get(LettersService);
+  const dunningSweep = setInterval(() => {
+    letters.runAll().catch((err) => log.error(err));
+  }, Number(process.env.DUNNING_INTERVAL_MS ?? 86_400_000));
+
+  // Treasury: freeze this week's 13-week cash forecast for every company (once per week; later runs do nothing).
+  const snapshots = app.get(SnapshotsService);
+  const snapshotSweep = setInterval(() => {
+    snapshots.freezeAll().catch((err) => log.error(err));
+  }, Number(process.env.FORECAST_SNAPSHOT_INTERVAL_MS ?? 21_600_000));
+
+  // Compliance calendar: create due items a year ahead and send licence renewal reminders (once per licence and stage).
+  const compliance = app.get(ComplianceService);
+  compliance.sweep().catch((err) => log.error(err));
+  const complianceSweep = setInterval(() => {
+    compliance.sweep().catch((err) => log.error(err));
+  }, Number(process.env.COMPLIANCE_SWEEP_INTERVAL_MS ?? 21_600_000));
+
   const stop = async () => {
+    clearInterval(complianceSweep);
+    clearInterval(snapshotSweep);
+    clearInterval(creditSweep);
+    clearInterval(dunningSweep);
+    clearInterval(fopSweep);
     clearInterval(retentionSweep);
     clearInterval(packSweep);
     clearInterval(sweep);

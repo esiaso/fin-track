@@ -18,6 +18,25 @@ export const ROLE_LABEL: Record<Role, string> = {
   TREASURY_OFFICER: 'Treasury officer',
   AUDITOR: 'Internal auditor',
   DATA_PROTECTION_OFFICER: 'Data protection officer',
+  CLAIMS_AUDIT_LEAD: 'Claims audit lead',
+  CREDIT_CLAIMS_LEAD: 'Credit control & claims lead',
+  CREDIT_CONTROL_MANAGER: 'Credit control manager',
+  SENIOR_CREDIT_OFFICER: 'Senior credit officer',
+  DEBT_COLLECTIONS_LEAD: 'Debt collections lead',
+  TREASURY_MANAGER: 'Treasury manager',
+  TREASURY_ACCOUNTANT: 'Treasury accountant',
+  SENIOR_GENERAL_ACCOUNTANT: 'Senior general accountant',
+  FINANCIAL_REPORTING_LEAD: 'Financial reporting lead',
+  TARIFF_COSTING_MANAGER: 'Tariff & costing manager',
+  FINANCIAL_ANALYST: 'Financial analyst',
+  TARIFF_COMPLIANCE_OFFICER: 'Tariff compliance officer',
+  PAYROLL_MANAGER: 'Payroll manager',
+  SENIOR_PAYROLL_OFFICER: 'Senior payroll officer',
+  HR_FINANCE_LEAD: 'HR & finance lead',
+  PROCUREMENT_MANAGER: 'Procurement manager',
+  SUPPLY_CHAIN_ANALYST: 'Supply chain analyst',
+  STORES_INVENTORY_CONTROLLER: 'Stores & inventory controller',
+  KPI_OWNER: 'KPI owner (role held in another app)',
   INTEGRATION_CLIENT: 'Integration client',
 };
 
@@ -33,6 +52,14 @@ export const SOD_CONFLICTS: { roles: [Role, Role]; reason: string }[] = [
   { roles: ['PAYROLL_ACCOUNTANT', 'TREASURY_OFFICER'], reason: 'prepares pay runs and releases them to the bank' },
   { roles: ['AR_OFFICER', 'DEBT_MANAGER'], reason: 'applies receipts and writes off the same debts' },
   { roles: ['ACCOUNTANT', 'TREASURY_OFFICER'], reason: 'drafts bank entries and also handles the cash they describe' },
+  // Increment 21 roles
+  { roles: ['AR_OFFICER', 'CREDIT_CONTROL_MANAGER'], reason: 'applies receipts and writes off the same debts' },
+  { roles: ['TREASURY_ACCOUNTANT', 'TREASURY_MANAGER'], reason: 'prepares bank reconciliations and entries and approves them' },
+  { roles: ['TREASURY_ACCOUNTANT', 'TREASURY_OFFICER'], reason: 'drafts bank entries and also releases payments' },
+  { roles: ['SENIOR_GENERAL_ACCOUNTANT', 'CHIEF_ACCOUNTANT'], reason: 'drafts and approves the same journals' },
+  { roles: ['PAYROLL_MANAGER', 'TREASURY_OFFICER'], reason: 'prepares pay runs and releases them to the bank' },
+  { roles: ['SENIOR_PAYROLL_OFFICER', 'TREASURY_OFFICER'], reason: 'prepares pay runs and releases them to the bank' },
+  { roles: ['PROCUREMENT_MANAGER', 'AP_OFFICER'], reason: 'orders from suppliers and records their invoices' },
 ];
 
 /** Roles that only read; holding one with a role that changes the books is a conflict for an auditor. */

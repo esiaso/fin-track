@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { CollectionActivityType, DebtorType, Prisma, PromiseToPay } from '@prisma/client';
-import { d, Decimal, Permission } from '@fintrack/shared';
+import { d, Decimal, DEFAULT_CREDIT_SETTINGS, Permission } from '@fintrack/shared';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { JournalsService } from '../ledger/journals.service';
@@ -151,7 +151,7 @@ export class CollectionsService {
   async requestWriteOff(user: AuthUser, itemId: string, amount: string, reason: string) {
     return this.prisma.tx(async (tx) => {
       await lockItems(tx, [itemId]);
-      const it = await tx.arItem.findUnique({ where: { id: itemId }, include: { invoice: true, writeOffs: { where: { status: 'REQUESTED' } } } });
+      const it = await tx.arItem.findUnique({ where: { id: itemId }, include: { invoice: true, writeOffs: { where: { status: { in: ['REQUESTED', 'FIRST_APPROVED'] } } } } });
       if (!it) throw NotFound('Receivable item', itemId);
       assertScope(user, Permission.AR_MANAGE, it.companyId, it.invoice.facilityId);
       if (it.controlState === 'DISPUTED') throw new DomainError('DISPUTED', 'Resolve the dispute before writing off', 409);
@@ -165,7 +165,11 @@ export class CollectionsService {
     });
   }
 
-  /** Approve and post: DR Allowance for doubtful debts / CR AR control. Approver must differ from requester. */
+  /**
+   * Approve and post: DR Allowance for doubtful debts / CR AR control. Approver must differ from requester. A write-off
+   * above the company's second-approval amount (base currency, C6) is approved twice by two different people; it
+   * posts on the second approval.
+   */
   async decideWriteOff(user: AuthUser, id: string, approve: boolean, note: string) {
     return this.prisma.tx(async (tx) => {
       const w0 = await tx.arWriteOff.findUnique({ where: { id } });
@@ -173,13 +177,23 @@ export class CollectionsService {
       await lockItems(tx, [w0.itemId]);
       const w = await tx.arWriteOff.findUniqueOrThrow({ where: { id }, include: { item: { include: { invoice: true } } } });
       assertScope(user, Permission.AR_APPROVE, w.companyId, w.item.invoice.facilityId);
-      if (w.status !== 'REQUESTED') throw new DomainError('INVALID_STATUS', `Write-off is ${w.status}`, 409);
+      if (w.status !== 'REQUESTED' && w.status !== 'FIRST_APPROVED') throw new DomainError('INVALID_STATUS', `Write-off is ${w.status}`, 409);
       if (w.requestedBy === user.id) throw new DomainError('SOD_VIOLATION', 'The requester cannot approve their own write-off', 403);
+      if (w.status === 'FIRST_APPROVED' && w.firstApprovedBy === user.id) throw new DomainError('SOD_VIOLATION', 'A large write-off needs a second approver other than the first', 403);
       if (!approve) {
         await this.audit.record(tx, { actorId: user.id, action: 'AR_WRITE_OFF_REJECTED', entityType: 'ar_write_off', entityId: id, companyId: w.companyId, data: { note } });
         return tx.arWriteOff.update({ where: { id }, data: { status: 'REJECTED', decidedBy: user.id, decidedAt: new Date(), decisionNote: note } });
       }
       const amt = dec(w.amount);
+      if (w.status === 'REQUESTED') {
+        const settings = await tx.creditSettingsRow.findUnique({ where: { companyId: w.companyId } });
+        const threshold = settings ? dec(settings.writeOffSecondApprovalAbove) : d(DEFAULT_CREDIT_SETTINGS.writeOffSecondApprovalAbove);
+        const inBase = amt.times(dec(w.item.fxRate));
+        if (inBase.gt(threshold)) {
+          await this.audit.record(tx, { actorId: user.id, action: 'AR_WRITE_OFF_FIRST_APPROVED', entityType: 'ar_write_off', entityId: id, companyId: w.companyId, data: { amount: s4(amt), threshold: s4(threshold), note } });
+          return tx.arWriteOff.update({ where: { id }, data: { status: 'FIRST_APPROVED', firstApprovedBy: user.id, firstApprovedAt: new Date(), firstApprovalNote: note } });
+        }
+      }
       await assertApprovalLimit(tx, user, w.companyId, 'AR_WRITE_OFF', amt);
       if (w.item.controlState === 'DISPUTED') throw new DomainError('DISPUTED', 'Item went into dispute; resolve it first', 409);
       if (amt.gt(itemOpen(w.item))) throw new DomainError('OVER_ALLOCATION', `Only ${itemOpen(w.item).toFixed(2)} is still open`, 409);
@@ -208,7 +222,7 @@ export class CollectionsService {
   async writeOffs(user: AuthUser, companyId: string, status?: string) {
     assertScope(user, Permission.AR_READ, companyId);
     return this.prisma.arWriteOff.findMany({
-      where: { companyId, status: status as 'REQUESTED' | 'POSTED' | 'REJECTED' | undefined },
+      where: { companyId, status: status as 'REQUESTED' | 'FIRST_APPROVED' | 'POSTED' | 'REJECTED' | undefined },
       include: { item: { include: { invoice: { select: { id: true, invoiceNumber: true } }, payer: { select: { code: true, name: true } } } } },
       orderBy: { createdAt: 'desc' },
     });

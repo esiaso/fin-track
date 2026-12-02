@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
+import { ReleaseSignatures } from '@/components/treasury/release-signatures';
 import { formatAmount, formatDate } from '@/lib/utils';
 import { sum } from '@fintrack/shared';
 
@@ -68,9 +69,10 @@ export default function RunPage({ params }: { params: Promise<{ id: string }> })
               <div className="flex justify-between"><span>Method</span><span className="text-dark dark:text-white">{run.method.replace('_', ' ').toLowerCase()}</span></div>
               <div className="flex justify-between"><span>Total gross</span><span className="font-semibold text-dark dark:text-white">{formatAmount(total!.toFixed(4), run.currency)}</span></div>
               {run.status === 'DRAFT' && <Button className="w-full" onClick={() => act.mutate('approve')}>Approve</Button>}
-              {run.status === 'APPROVED' && <Button className="w-full" onClick={() => act.mutate('execute')}>Release to bank</Button>}
+              {run.status === 'APPROVED' && <Button className="w-full" onClick={() => act.mutate('execute')}>Sign release to bank</Button>}
+              {run.status !== 'DRAFT' && run.status !== 'CANCELLED' && run.id && <ReleaseSignatures docType="AP_PAYMENT_RUN" docId={run.id} status={run.status} currency={run.currency} />}
               {(run.status === 'DRAFT' || run.status === 'APPROVED') && <Button variant="outline" className="w-full" onClick={() => act.mutate('cancel')}>Cancel run</Button>}
-              <p className="text-xs">The preparer cannot approve or release their own run. Ledger postings happen only when the bank confirms payment.</p>
+              <p className="text-xs">The preparer cannot approve or release their own run. Above the treasury threshold two different signatories must sign. Ledger postings happen only when the bank confirms payment.</p>
             </CardBody>
           </Card>
         </div>

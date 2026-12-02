@@ -11,6 +11,7 @@ import { assertScope } from '../auth/scope';
 import { checkBalance } from './balance';
 import { PeriodsService } from './periods.service';
 import { FxRatesService } from './fx-rates.service';
+import { RulesService } from '../treasury/rules.service';
 
 export interface LineInput {
   accountId: string;
@@ -68,6 +69,7 @@ export class JournalsService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly fx: FxRatesService,
+    private readonly rules: RulesService,
   ) {}
 
   // ───────────── manual (maker-checker) flow ─────────────
@@ -90,6 +92,7 @@ export class JournalsService {
       this.expectStatus(j, 'DRAFT');
       this.assertBalanced(j.lines);
       await this.periods.assertOpen(tx, j.periodId);
+      await this.assertSupport(tx, j);
       await this.audit.record(tx, { actorId: user.id, action: 'JOURNAL_VALIDATED', entityType: 'journal', entityId: j.id, companyId: j.companyId });
       return tx.journal.update({ where: { id }, data: { status: 'VALIDATED', validatedAt: new Date() }, include: { lines: true } });
     });
@@ -101,6 +104,7 @@ export class JournalsService {
       this.expectStatus(j, 'VALIDATED');
       if (j.createdBy === user.id) throw new DomainError('SOD_VIOLATION', 'Maker cannot approve their own journal', 403);
       await this.assertApprovalLimit(tx, user, j);
+      await this.assertSupport(tx, j);
       await this.audit.record(tx, { actorId: user.id, action: 'JOURNAL_APPROVED', entityType: 'journal', entityId: j.id, companyId: j.companyId });
       return tx.journal.update({ where: { id }, data: { status: 'APPROVED', approvedBy: user.id, approvedAt: new Date() }, include: { lines: true } });
     });
@@ -348,6 +352,19 @@ export class JournalsService {
     const p = await tx.fiscalPeriod.findUnique({ where: { id: j.periodId } });
     if (p?.status === 'OPEN') return j.journalDate.toISOString().slice(0, 10);
     return new Date().toISOString().slice(0, 10);
+  }
+
+  /**
+   * C5: a manual journal above JOURNAL_ATTACHMENT_ABOVE (base currency, the rule in force on the day it is checked) needs at
+   * least one supporting document attached before it is validated or approved. System and integration journals are exempt.
+   */
+  private async assertSupport(tx: Tx, j: JournalWithLines) {
+    if (j.source !== 'MANUAL') return;
+    const total = j.lines.reduce((acc, l) => acc.plus(d(l.baseDebit.toString())), d(0));
+    const threshold = await this.rules.value(tx, j.companyId, 'JOURNAL_ATTACHMENT_ABOVE');
+    if (total.lte(threshold)) return;
+    const docs = await tx.docFile.count({ where: { entityType: 'JOURNAL', entityId: j.id, removedAt: null } });
+    if (!docs) throw new DomainError('SUPPORT_REQUIRED', `This journal totals ${total.toFixed(2)}, above ${threshold.toFixed(2)}: attach a supporting document first`, 422, { total: total.toFixed(2), threshold: threshold.toFixed(2) });
   }
 
   private async assertApprovalLimit(tx: Tx, user: AuthUser, j: JournalWithLines) {

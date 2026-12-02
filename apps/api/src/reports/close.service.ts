@@ -14,6 +14,7 @@ import { DoctorReportsService } from '../doctors/reports.service';
 import { AssetsService } from '../assets/assets.service';
 import { DepreciationService } from '../assets/depreciation.service';
 import { DomainError, NotFound, isUniqueViolation } from '../common/errors';
+import { ReconService } from '../governance/recon.service';
 import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
 
@@ -30,6 +31,7 @@ export const CLOSE_ITEMS = [
   { code: 'GRNI_ACCRUAL', title: 'Received-not-invoiced accrual', description: 'Goods and services received by the period end but not yet invoiced are accrued (posted).', link: '/close/accruals' },
   { code: 'DEPRECIATION', title: 'Depreciation posted', description: 'Every asset in use is depreciated to the period end by a posted depreciation run.', link: '/assets/depreciation' },
   { code: 'ASSET_RECONCILIATION', title: 'Asset register vs ledger', description: 'Each asset category\'s cost and accumulated depreciation accounts agree with the register at the period end, and no capitalisation is waiting for approval.', link: '/assets/reconciliation' },
+  { code: 'BS_RECONCILIATIONS', title: 'Balance sheet reconciliations reviewed', description: 'Every balance sheet account with a balance is in the reconciliation register, and every account due this period has a reviewed reconciliation that still matches the ledger (C4).', link: '/close/reconciliations' },
 ] as const;
 export type CloseItemCode = (typeof CLOSE_ITEMS)[number]['code'];
 
@@ -64,6 +66,7 @@ export class CloseService implements OnModuleInit {
     private readonly doctors: DoctorReportsService,
     private readonly assets: AssetsService,
     private readonly depreciation: DepreciationService,
+    private readonly recon: ReconService,
   ) {}
 
   onModuleInit() {
@@ -275,6 +278,19 @@ export class CloseService implements OnModuleInit {
           summary: parts.length ? parts.join('; ') : rows.length ? `${rows.length} account(s) agree with the register` : 'No asset categories set up',
           rows: out,
           fingerprintData: { off: off.map((r) => `${r.accountId}:${r.difference}`), waiting: waiting.map((a) => `${a.id}:${a.cost}`) },
+        };
+      }
+      case 'BS_RECONCILIATIONS': {
+        const rows = await this.recon.periodRows(this.prisma, p);
+        const label: Record<string, string> = { NOT_IN_REGISTER: 'not in the register', NOT_STARTED: 'not started', DRAFT: 'being prepared', PREPARED: 'waiting for review', STALE: 'ledger moved since review' };
+        const open = rows.filter((r) => r.state !== 'REVIEWED' && r.state !== 'NOT_DUE');
+        const due = rows.filter((r) => r.state !== 'NOT_DUE' && r.state !== 'NOT_IN_REGISTER');
+        const counts = Object.entries(open.reduce<Record<string, number>>((a, r) => ({ ...a, [r.state]: (a[r.state] ?? 0) + 1 }), {})).map(([k, n]) => `${n} ${label[k]}`);
+        return {
+          code, ok: !open.length, count: open.length,
+          summary: open.length ? `${open.length} account(s) not reviewed: ${counts.join(', ')}` : due.length ? `${due.length} reconciliation(s) reviewed` : 'No balance sheet account is due',
+          rows: open.slice(0, MAX_ROWS).map((r) => ({ ref: r.code, label: r.name, amount: r.ledgerBalance, note: `${label[r.state]}${r.preparer ? ` · preparer ${r.preparer.name ?? ''}` : ''}` })),
+          fingerprintData: open.map((r) => `${r.accountId}:${r.state}:${r.ledgerBalance}`),
         };
       }
     }

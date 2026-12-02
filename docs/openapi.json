@@ -249,6 +249,45 @@
         ]
       }
     },
+    "/api/v1/accounts/{id}/cash-flow-class": {
+      "post": {
+        "operationId": "LedgerController_setCashFlowClass",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashFlowClassDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the cash flow statement section of a balance sheet account (null: derive it from the account's use)",
+        "tags": [
+          "ledger"
+        ]
+      }
+    },
     "/api/v1/periods": {
       "get": {
         "operationId": "LedgerController_listPeriods",
@@ -1403,6 +1442,105 @@
           }
         ],
         "summary": "Income statement in base currency for a period (or from/to), optionally for one facility, with a comparative period",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/cash-flow": {
+      "get": {
+        "operationId": "ReportsController_cashFlow",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "periodId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "compareFrom",
+            "required": false,
+            "in": "query",
+            "description": "Defaults to the previous month (or the same number of days before)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "compareTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cash flow statement (indirect method) in base currency for a period (or from/to), with a comparative period; ties to the movement in cash",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/cash-flow-classes": {
+      "get": {
+        "operationId": "ReportsController_cashFlowClasses",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The cash flow section of every balance sheet account: its own setting or the one derived from its use",
         "tags": [
           "reports"
         ]
@@ -6172,6 +6310,3191 @@
         ],
         "tags": [
           "kpis"
+        ]
+      }
+    },
+    "/api/v1/fop/catalogue": {
+      "get": {
+        "operationId": "FopController_catalogue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The 24 finance operations KPIs: formula, numerator, denominator, exclusions, frequency, default target and owner role",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/register": {
+      "get": {
+        "operationId": "FopController_register",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One line per KPI the caller may see: current and last period, red/amber/green, owner and trend",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/kpis/{code}": {
+      "get": {
+        "operationId": "FopController_detail",
+        "parameters": [
+          {
+            "name": "code",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "frequency",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "description": "Period key, e.g. 2026-11, 2026-W48, 2026-Q4",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One KPI for a period with the records behind it, 24-period history, owners and targets",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/owners": {
+      "get": {
+        "operationId": "FopController_owners",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fop"
+        ]
+      },
+      "post": {
+        "operationId": "FopController_assignOwner",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopOwnerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Name the owner of a KPI from a date; the previous owner ends the day before",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/owner-candidates": {
+      "get": {
+        "operationId": "FopController_ownerCandidates",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kpiCode",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Active users holding the KPI owner role",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/owners/{id}/end": {
+      "post": {
+        "operationId": "FopController_endOwner",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopEndOwnerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/targets": {
+      "get": {
+        "operationId": "FopController_targets",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fop"
+        ]
+      },
+      "post": {
+        "operationId": "FopController_proposeTarget",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopTargetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose a target and amber band; it applies only once approved by someone else",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/targets/defaults": {
+      "post": {
+        "operationId": "FopController_proposeDefaults",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopDefaultsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose the framework default target for every KPI that has none",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/targets/{id}/approve": {
+      "post": {
+        "operationId": "FopController_approveTarget",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/targets/{id}/reject": {
+      "post": {
+        "operationId": "FopController_rejectTarget",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/freeze": {
+      "post": {
+        "operationId": "FopController_freeze",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopCompanyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Freeze results for periods past their grace days now (the worker also does this daily)",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/credit/settings": {
+      "get": {
+        "operationId": "CreditController_settings",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      },
+      "put": {
+        "operationId": "CreditController_saveSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Credit thresholds: watch %, watch and suspension days past due, write-off second-approval amount",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/accounts": {
+      "get": {
+        "operationId": "CreditController_accounts",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Payer credit accounts: limit, exposure, utilisation, oldest days past due and status",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/accounts/{payerId}": {
+      "get": {
+        "operationId": "CreditController_account",
+        "parameters": [
+          {
+            "name": "payerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/accounts/{payerId}/contact": {
+      "patch": {
+        "operationId": "CreditController_contact",
+        "parameters": [
+          {
+            "name": "payerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Where letters go: contact name, email (letters are emailed) and postal address (printed letters)",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/evaluate": {
+      "post": {
+        "operationId": "CreditController_evaluate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Re-evaluate every account now (the worker does this hourly); status changes are published to CliniTrack",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/reviews": {
+      "get": {
+        "operationId": "CreditController_reviews",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      },
+      "post": {
+        "operationId": "CreditController_propose",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose a credit limit, next review date and assessment; applies once another person approves",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/reviews/{id}/approve": {
+      "post": {
+        "operationId": "CreditController_approveReview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/reviews/{id}/reject": {
+      "post": {
+        "operationId": "CreditController_rejectReview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/templates": {
+      "get": {
+        "operationId": "CreditController_templates",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Letter templates with every version of their wording and the placeholders allowed",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/templates/{id}/versions": {
+      "post": {
+        "operationId": "CreditController_saveTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save new wording as the next version (credit:admin only; a reason is required)",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/rules": {
+      "get": {
+        "operationId": "CreditController_rules",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      },
+      "put": {
+        "operationId": "CreditController_saveRules",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DunningRulesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace the dunning ladder: which letter goes out at how many days past due",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/dunning/run": {
+      "post": {
+        "operationId": "CreditController_run",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DunningRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Produce the statements and letters due (the worker does this daily); each item gets each step once",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/letters": {
+      "get": {
+        "operationId": "CreditController_list",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "payerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/letters/{id}": {
+      "get": {
+        "operationId": "CreditController_letter",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/letters/send": {
+      "post": {
+        "operationId": "CreditController_send",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LetterIdsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Email the queued (and failed) email letters, or the ones named, through Mailtrap",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/letters/print": {
+      "post": {
+        "operationId": "CreditController_print",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LetterIdsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A PDF of the letters queued for print (or the ones named), one per page; marks them printed",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/plans": {
+      "get": {
+        "operationId": "CreditController_planList",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      },
+      "post": {
+        "operationId": "CreditController_proposePlan",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose a payment plan (instalments) for a debtor; approved by another person within their AR_PAYMENT_PLAN limit",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/plans/{id}/approve": {
+      "post": {
+        "operationId": "CreditController_approvePlan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/plans/{id}/reject": {
+      "post": {
+        "operationId": "CreditController_rejectPlan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/plans/{id}/cancel": {
+      "post": {
+        "operationId": "CreditController_cancelPlan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/governance/documents": {
+      "get": {
+        "operationId": "GovernanceController_listDocs",
+        "parameters": [
+          {
+            "name": "entityType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "JOURNAL",
+                "RECONCILIATION",
+                "COMPLIANCE_ITEM",
+                "LICENCE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Documents attached to a journal, reconciliation, compliance item or licence (removed ones included, marked)",
+        "tags": [
+          "governance"
+        ]
+      },
+      "post": {
+        "operationId": "GovernanceController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Attach a document; it is hashed and kept in the document store (MinIO or S3) for the retention period",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/documents/{id}/content": {
+      "get": {
+        "operationId": "GovernanceController_content",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Download a document; its hash is checked against the one taken at upload",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/documents/{id}/remove": {
+      "post": {
+        "operationId": "GovernanceController_removeDoc",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove (hide) a document, with a reason; the stored file is kept",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/recon/register": {
+      "get": {
+        "operationId": "GovernanceController_register",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Balance sheet accounts with their register entry (preparer, reviewer, frequency) and the people who can be named",
+        "tags": [
+          "governance"
+        ]
+      },
+      "post": {
+        "operationId": "GovernanceController_setEntry",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add an account to the register or change its entry (finance controller: period:manage)",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/recon/periods/{periodId}": {
+      "get": {
+        "operationId": "GovernanceController_period",
+        "parameters": [
+          {
+            "name": "periodId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Every balance sheet account for a period: due or not, reconciliation state, ledger balance and unexplained difference",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/recon/periods/{periodId}/start/{registerId}": {
+      "post": {
+        "operationId": "GovernanceController_start",
+        "parameters": [
+          {
+            "name": "periodId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "registerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start an account's reconciliation for the period (named preparer); control and bank accounts fill in their support",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/recon/{id}": {
+      "get": {
+        "operationId": "GovernanceController_getRecon",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/recon/{id}/support": {
+      "patch": {
+        "operationId": "GovernanceController_support",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the supporting balance and where it comes from (preparer, draft only)",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/recon/{id}/items": {
+      "post": {
+        "operationId": "GovernanceController_addItem",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/recon/{id}/items/{itemId}": {
+      "delete": {
+        "operationId": "GovernanceController_removeItem",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/recon/{id}/prepare": {
+      "post": {
+        "operationId": "GovernanceController_prepare",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Submit for review; nothing may be left unexplained",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/recon/{id}/review": {
+      "post": {
+        "operationId": "GovernanceController_review",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionalNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sign off as reviewer (the named reviewer, never the preparer)",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/recon/{id}/return": {
+      "post": {
+        "operationId": "GovernanceController_sendBack",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequiredNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/recon/{id}/reopen": {
+      "post": {
+        "operationId": "GovernanceController_reopen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequiredNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/compliance/calendar": {
+      "get": {
+        "operationId": "GovernanceController_calendar",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Returns, tax payments and management reports due between two dates, with their state, owner and evidence",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/compliance/obligations": {
+      "get": {
+        "operationId": "GovernanceController_obligations",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "governance"
+        ]
+      },
+      "post": {
+        "operationId": "GovernanceController_createObligation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObligationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add an obligation to the calendar (compliance:admin); its due items are created a year ahead",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/compliance/obligations/standard": {
+      "post": {
+        "operationId": "GovernanceController_standard",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StandardCalendarDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add the standard calendar (PAYE, SHIF, NSSF, housing levy, withholding tax, VAT, instalment tax, income tax return, management accounts)",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/compliance/obligations/{id}": {
+      "patch": {
+        "operationId": "GovernanceController_updateObligation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObligationUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/compliance/items/{id}/submit": {
+      "post": {
+        "operationId": "GovernanceController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a submission: date, acknowledgement reference and at least one attached proof",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/compliance/items/{id}/not-applicable": {
+      "post": {
+        "operationId": "GovernanceController_notApplicable",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/compliance/licences": {
+      "get": {
+        "operationId": "GovernanceController_licences",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "governance"
+        ]
+      },
+      "post": {
+        "operationId": "GovernanceController_createLicence",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LicenceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/compliance/licences/{id}": {
+      "patch": {
+        "operationId": "GovernanceController_updateLicence",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LicenceUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/governance/compliance/licences/{id}/renew": {
+      "post": {
+        "operationId": "GovernanceController_renew",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a renewal with the new expiry date; attach the new certificate first",
+        "tags": [
+          "governance"
+        ]
+      }
+    },
+    "/api/v1/treasury/rules": {
+      "get": {
+        "operationId": "TreasuryController_ruleList",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The maintained rules table: each rule, the value in force, facility overrides and every dated version",
+        "tags": [
+          "treasury"
+        ]
+      },
+      "post": {
+        "operationId": "TreasuryController_propose",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleProposalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose a new dated value for a rule; it applies once another person approves it",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/rules/{id}/approve": {
+      "post": {
+        "operationId": "TreasuryController_approveRule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/rules/{id}/reject": {
+      "post": {
+        "operationId": "TreasuryController_rejectRule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/rules/{id}/withdraw": {
+      "post": {
+        "operationId": "TreasuryController_withdrawRule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/release-status": {
+      "get": {
+        "operationId": "TreasuryController_releaseStatus",
+        "parameters": [
+          {
+            "name": "docType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "AP_PAYMENT_RUN",
+                "PAYROLL_PAY_RUN"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "docId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Signatures on a payment run and whether a second signatory is still needed",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/snapshots": {
+      "get": {
+        "operationId": "TreasuryController_snapshotList",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      },
+      "post": {
+        "operationId": "TreasuryController_freeze",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreezeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Freeze the 13-week forecast for a week now (the worker does this every Monday)",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/forecast-accuracy": {
+      "get": {
+        "operationId": "TreasuryController_accuracy",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Forecast accuracy (KPI 4.1) by week and month: week-1 forecast closing cash against actual closing cash",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/liquidity": {
+      "get": {
+        "operationId": "TreasuryController_liquidityView",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cash by account and currency, committed outflows over 13 weeks, runway in days and runs awaiting release",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/payment-plan": {
+      "get": {
+        "operationId": "TreasuryController_paymentPlan",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day of the week; defaults to today",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Weekly payment-priority list: statutory, salaries, doctors, suppliers, against cash available",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/payables-pack": {
+      "get": {
+        "operationId": "TreasuryController_payablesPack",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Payables meeting pack: match exceptions, goods received not invoiced, invoices on hold or disputed",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats": {
+      "get": {
+        "operationId": "TreasuryController_floats",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      },
+      "post": {
+        "operationId": "TreasuryController_createFloat",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FloatDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set up an imprest float for a facility; funded from the bank once another person approves",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/custodians": {
+      "get": {
+        "operationId": "TreasuryController_custodians",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "People who may hold a float: active users with cash:manage for the company or the facility",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats/{id}": {
+      "get": {
+        "operationId": "TreasuryController_float",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats/{id}/approve": {
+      "post": {
+        "operationId": "TreasuryController_approveFloat",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats/{id}/reject": {
+      "post": {
+        "operationId": "TreasuryController_rejectFloat",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats/{id}/vouchers": {
+      "post": {
+        "operationId": "TreasuryController_voucher",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoucherDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a petty cash voucher (the custodian); above the approval threshold it waits for approval",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/vouchers/{id}/approve": {
+      "post": {
+        "operationId": "TreasuryController_approveVoucher",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/vouchers/{id}/reject": {
+      "post": {
+        "operationId": "TreasuryController_rejectVoucher",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats/{id}/replenish": {
+      "post": {
+        "operationId": "TreasuryController_replenish",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Prepare a replenishment of the approved vouchers; posts to the ledger once another person approves",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/replenishments/{id}/approve": {
+      "post": {
+        "operationId": "TreasuryController_approveReplenishment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/replenishments/{id}/reject": {
+      "post": {
+        "operationId": "TreasuryController_rejectReplenishment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats/{id}/counts": {
+      "post": {
+        "operationId": "TreasuryController_count",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a cash count sheet: notes and coins counted against imprest less approved vouchers",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/cashier-sessions": {
+      "get": {
+        "operationId": "TreasuryController_sessions",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exceptionsOnly",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cashier sessions from CliniTrack compared with receipts in FinTrack; shortages and overages listed",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/cashier-sessions/{id}/review": {
+      "post": {
+        "operationId": "TreasuryController_reviewSession",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequiredNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a cashier session reviewed, with what was found",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/tills": {
+      "get": {
+        "operationId": "TreasuryController_tills",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "M-PESA and card till balancing by facility and day: counted, receipts and bank or till statement",
+        "tags": [
+          "treasury"
         ]
       }
     },
@@ -11502,6 +14825,23 @@
           "type"
         ]
       },
+      "CashFlowClassDto": {
+        "type": "object",
+        "properties": {
+          "cashFlowClass": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "OPERATING",
+              "INVESTING",
+              "FINANCING",
+              "NON_CASH"
+            ],
+            "nullable": true,
+            "description": "Null returns the account to the class derived from its use"
+          }
+        }
+      },
       "CreatePeriodDto": {
         "type": "object",
         "properties": {
@@ -11740,17 +15080,26 @@
                 "TRIAL_BALANCE",
                 "INCOME_STATEMENT",
                 "BALANCE_SHEET",
+                "CASH_FLOW",
+                "RECON_REGISTER",
+                "COMPLIANCE_CALENDAR",
                 "AR_AGEING",
                 "CLAIM_TO_CASH",
                 "AP_AGEING",
                 "CASH_POSITION",
                 "CASH_FORECAST",
+                "LIQUIDITY",
+                "FORECAST_ACCURACY",
+                "PAYMENT_PRIORITY",
+                "PAYABLES_MEETING",
                 "RECON_EXCEPTIONS",
                 "BUDGET_VS_ACTUAL",
                 "PAYROLL_LIABILITIES",
                 "STATUTORY_AGEING",
                 "DOCTOR_FUND",
                 "KPI_SCORECARDS",
+                "FOP_KPIS",
+                "CREDIT_REVIEW",
                 "ASSET_REGISTER"
               ]
             }
@@ -11811,17 +15160,26 @@
                 "TRIAL_BALANCE",
                 "INCOME_STATEMENT",
                 "BALANCE_SHEET",
+                "CASH_FLOW",
+                "RECON_REGISTER",
+                "COMPLIANCE_CALENDAR",
                 "AR_AGEING",
                 "CLAIM_TO_CASH",
                 "AP_AGEING",
                 "CASH_POSITION",
                 "CASH_FORECAST",
+                "LIQUIDITY",
+                "FORECAST_ACCURACY",
+                "PAYMENT_PRIORITY",
+                "PAYABLES_MEETING",
                 "RECON_EXCEPTIONS",
                 "BUDGET_VS_ACTUAL",
                 "PAYROLL_LIABILITIES",
                 "STATUTORY_AGEING",
                 "DOCTOR_FUND",
                 "KPI_SCORECARDS",
+                "FOP_KPIS",
+                "CREDIT_REVIEW",
                 "ASSET_REGISTER"
               ]
             }
@@ -11896,17 +15254,26 @@
                 "TRIAL_BALANCE",
                 "INCOME_STATEMENT",
                 "BALANCE_SHEET",
+                "CASH_FLOW",
+                "RECON_REGISTER",
+                "COMPLIANCE_CALENDAR",
                 "AR_AGEING",
                 "CLAIM_TO_CASH",
                 "AP_AGEING",
                 "CASH_POSITION",
                 "CASH_FORECAST",
+                "LIQUIDITY",
+                "FORECAST_ACCURACY",
+                "PAYMENT_PRIORITY",
+                "PAYABLES_MEETING",
                 "RECON_EXCEPTIONS",
                 "BUDGET_VS_ACTUAL",
                 "PAYROLL_LIABILITIES",
                 "STATUTORY_AGEING",
                 "DOCTOR_FUND",
                 "KPI_SCORECARDS",
+                "FOP_KPIS",
+                "CREDIT_REVIEW",
                 "ASSET_REGISTER"
               ]
             }
@@ -13295,6 +16662,922 @@
           "note"
         ]
       },
+      "FopOwnerDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Omit for company-wide; only for KPIs measured per facility"
+          },
+          "kpiCode": {
+            "type": "string",
+            "example": "CREDIT_DSO"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Must hold the KPI owner role"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-01"
+          }
+        },
+        "required": [
+          "companyId",
+          "kpiCode",
+          "userId",
+          "effectiveFrom"
+        ]
+      },
+      "FopEndOwnerDto": {
+        "type": "object",
+        "properties": {
+          "effectiveTo": {
+            "type": "string",
+            "example": "2026-12-31"
+          }
+        },
+        "required": [
+          "effectiveTo"
+        ]
+      },
+      "FopTargetDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Omit for company-wide"
+          },
+          "kpiCode": {
+            "type": "string",
+            "example": "CREDIT_DSO"
+          },
+          "target": {
+            "type": "string",
+            "example": "45",
+            "description": "In the KPI unit (percent, hours, days)"
+          },
+          "amber": {
+            "type": "string",
+            "example": "10",
+            "description": "Amber band: how far past the target still counts as amber"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId",
+          "kpiCode",
+          "target",
+          "amber",
+          "effectiveFrom"
+        ]
+      },
+      "FopDefaultsDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-01"
+          }
+        },
+        "required": [
+          "companyId",
+          "effectiveFrom"
+        ]
+      },
+      "FopDecisionDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "Required to reject"
+          }
+        }
+      },
+      "FopCompanyDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
+      "CreditSettingsDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "watchUtilisationPct": {
+            "type": "string",
+            "example": "90",
+            "description": "Exposure at or above this % of the limit puts the account on watch"
+          },
+          "watchOverdueDays": {
+            "type": "number",
+            "example": 60
+          },
+          "suspendOverdueDays": {
+            "type": "number",
+            "example": 90
+          },
+          "writeOffSecondApprovalAbove": {
+            "type": "string",
+            "example": "500000",
+            "description": "Write-offs above this (base currency) need a second approver"
+          }
+        },
+        "required": [
+          "companyId",
+          "watchUtilisationPct",
+          "watchOverdueDays",
+          "suspendOverdueDays",
+          "writeOffSecondApprovalAbove"
+        ]
+      },
+      "ContactDto": {
+        "type": "object",
+        "properties": {
+          "contactName": {
+            "type": "string"
+          },
+          "contactEmail": {
+            "type": "string"
+          },
+          "postalAddress": {
+            "type": "string"
+          }
+        }
+      },
+      "CreditReviewDto": {
+        "type": "object",
+        "properties": {
+          "payerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "creditLimit": {
+            "type": "string",
+            "example": "2000000"
+          },
+          "reviewDate": {
+            "type": "string",
+            "example": "2027-06-30",
+            "description": "Next review date"
+          },
+          "assessment": {
+            "type": "string",
+            "description": "Credit assessment: payment history, financial standing, contract terms"
+          }
+        },
+        "required": [
+          "payerId",
+          "creditLimit",
+          "reviewDate",
+          "assessment"
+        ]
+      },
+      "DecisionDto": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "approve",
+          "note"
+        ]
+      },
+      "TemplateVersionDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Wording; placeholders in {{ }} from the list on GET /credit/templates"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the wording changed"
+          }
+        },
+        "required": [
+          "subject",
+          "body",
+          "reason"
+        ]
+      },
+      "DunningRuleDto": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "number",
+            "example": 1
+          },
+          "code": {
+            "type": "string",
+            "example": "STATEMENT"
+          },
+          "name": {
+            "type": "string",
+            "example": "Statement of account"
+          },
+          "daysOverdue": {
+            "type": "number",
+            "example": 30
+          },
+          "templateCode": {
+            "type": "string",
+            "example": "STATEMENT"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "step",
+          "code",
+          "name",
+          "daysOverdue",
+          "templateCode",
+          "active"
+        ]
+      },
+      "DunningRulesDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DunningRuleDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "rules"
+        ]
+      },
+      "DunningRunDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asOf": {
+            "type": "string",
+            "example": "2026-12-02",
+            "description": "Defaults to today"
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
+      "LetterIdsDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ids": {
+            "description": "Omit for every letter waiting (email: queued or failed; print: queued for print)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
+      "InstalmentDto": {
+        "type": "object",
+        "properties": {
+          "dueDate": {
+            "type": "string",
+            "example": "2027-01-15"
+          },
+          "amount": {
+            "type": "string",
+            "example": "50000"
+          }
+        },
+        "required": [
+          "dueDate",
+          "amount"
+        ]
+      },
+      "PaymentPlanDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "party": {
+            "type": "string",
+            "enum": [
+              "PAYER",
+              "PATIENT"
+            ]
+          },
+          "payerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patientRef": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "example": "KES"
+          },
+          "note": {
+            "type": "string"
+          },
+          "instalments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstalmentDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "party",
+          "instalments"
+        ]
+      },
+      "DocumentUploadDto": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "JOURNAL",
+              "RECONCILIATION",
+              "COMPLIANCE_ITEM",
+              "LICENCE"
+            ]
+          },
+          "entityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string",
+            "example": "kra-acknowledgement.pdf"
+          },
+          "content": {
+            "type": "string",
+            "description": "The file, base64-encoded (PDF, image, spreadsheet, Word, CSV, text or email; at most 5 MB)"
+          }
+        },
+        "required": [
+          "entityType",
+          "entityId",
+          "fileName",
+          "content"
+        ]
+      },
+      "RegisterEntryDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "QUARTERLY",
+              "ANNUAL"
+            ]
+          },
+          "preparerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reviewerId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Must be a different person from the preparer"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId",
+          "accountId",
+          "frequency",
+          "preparerId",
+          "reviewerId"
+        ]
+      },
+      "SupportDto": {
+        "type": "object",
+        "properties": {
+          "supportingBalance": {
+            "type": "string",
+            "example": "1250000.00",
+            "description": "Supporting balance, debit positive like the ledger (a liability is negative)"
+          },
+          "supportingSource": {
+            "type": "string",
+            "example": "Supplier statement, Madison Medical, 30 Nov"
+          }
+        },
+        "required": [
+          "supportingBalance",
+          "supportingSource"
+        ]
+      },
+      "ReconItemDto": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "example": "Cheque 004512 not yet presented"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "example": "-12500.00",
+            "description": "+ where the ledger is above the support, − where it is below"
+          },
+          "itemDate": {
+            "type": "string",
+            "example": "2026-11-28"
+          }
+        },
+        "required": [
+          "description",
+          "amount"
+        ]
+      },
+      "OptionalNoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "RequiredNoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "ObligationDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "NHIF-RETURN"
+          },
+          "name": {
+            "type": "string",
+            "example": "SHIF contributions"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STATUTORY_RETURN",
+              "TAX_PAYMENT",
+              "MANAGEMENT_REPORT"
+            ]
+          },
+          "authority": {
+            "type": "string",
+            "example": "KRA"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "QUARTERLY",
+              "ANNUAL",
+              "INSTALMENT_TAX"
+            ]
+          },
+          "dueDay": {
+            "type": "number",
+            "example": 9
+          },
+          "dueMonthsAfter": {
+            "type": "number",
+            "example": 1,
+            "description": "Months after the end of the period covered (ignored for instalment tax)"
+          },
+          "annualAmount": {
+            "type": "string",
+            "example": "4800000",
+            "description": "Instalment tax: the estimated tax for the year"
+          },
+          "ownerRole": {
+            "type": "string",
+            "example": "PAYROLL_MANAGER"
+          },
+          "ownerUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": "string"
+          },
+          "firstDueFrom": {
+            "type": "string",
+            "example": "2026-12-01",
+            "description": "Create due items from this date (default today)"
+          }
+        },
+        "required": [
+          "companyId",
+          "code",
+          "name",
+          "kind",
+          "authority",
+          "frequency",
+          "dueDay"
+        ]
+      },
+      "StandardCalendarDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "firstDueFrom": {
+            "type": "string",
+            "example": "2026-12-01"
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
+      "ObligationUpdateDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "authority": {
+            "type": "string"
+          },
+          "dueDay": {
+            "type": "number"
+          },
+          "dueMonthsAfter": {
+            "type": "number"
+          },
+          "annualAmount": {
+            "type": "object",
+            "nullable": true
+          },
+          "ownerRole": {
+            "type": "object",
+            "nullable": true
+          },
+          "ownerUserId": {
+            "type": "object",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "SubmissionDto": {
+        "type": "object",
+        "properties": {
+          "submittedOn": {
+            "type": "string",
+            "example": "2026-12-08"
+          },
+          "reference": {
+            "type": "string",
+            "example": "KRA-ACK-2026-12-0045"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "submittedOn",
+          "reference"
+        ]
+      },
+      "LicenceDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Hospital operating licence"
+          },
+          "authority": {
+            "type": "string",
+            "example": "KMPDC"
+          },
+          "licenceNo": {
+            "type": "string"
+          },
+          "expiryDate": {
+            "type": "string",
+            "example": "2027-01-31"
+          },
+          "reminderDays": {
+            "type": "number",
+            "example": 60
+          },
+          "ownerUserId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "companyId",
+          "name",
+          "authority",
+          "expiryDate"
+        ]
+      },
+      "LicenceUpdateDto": {
+        "type": "object",
+        "properties": {
+          "reminderDays": {
+            "type": "number"
+          },
+          "ownerUserId": {
+            "type": "object",
+            "format": "uuid",
+            "nullable": true
+          },
+          "licenceNo": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RenewalDto": {
+        "type": "object",
+        "properties": {
+          "newExpiry": {
+            "type": "string",
+            "example": "2028-01-31"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "licenceNo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "newExpiry"
+        ]
+      },
+      "RuleProposalDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only for rules a facility may override"
+          },
+          "key": {
+            "type": "string",
+            "enum": [
+              "RELEASE_DUAL_ABOVE",
+              "PETTY_FLOAT_MAX",
+              "PETTY_VOUCHER_MAX",
+              "PETTY_VOUCHER_APPROVAL_ABOVE",
+              "CASHIER_VARIANCE_TOLERANCE",
+              "JOURNAL_ATTACHMENT_ABOVE",
+              "DOCUMENT_RETENTION_YEARS",
+              "PLAN_MAX_INSTALMENTS"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "example": "500000"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2027-01-01"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId",
+          "key",
+          "value",
+          "effectiveFrom",
+          "reason"
+        ]
+      },
+      "FreezeDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asOf": {
+            "type": "string",
+            "example": "2026-11-23",
+            "description": "A Monday; defaults to this week"
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
+      "FloatDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "PC-NBO-OPD"
+          },
+          "name": {
+            "type": "string",
+            "example": "Nairobi outpatient petty cash"
+          },
+          "custodianId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "imprest": {
+            "type": "string",
+            "example": "30000"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The petty cash asset account"
+          },
+          "bankMappingKey": {
+            "type": "string",
+            "example": "BANK:DEFAULT",
+            "description": "Bank the float is funded and replenished from"
+          }
+        },
+        "required": [
+          "companyId",
+          "facilityId",
+          "code",
+          "name",
+          "custodianId",
+          "imprest",
+          "accountId"
+        ]
+      },
+      "VoucherDto": {
+        "type": "object",
+        "properties": {
+          "voucherDate": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Expense account"
+          },
+          "amount": {
+            "type": "string",
+            "example": "1500"
+          }
+        },
+        "required": [
+          "voucherDate",
+          "payee",
+          "description",
+          "accountId",
+          "amount"
+        ]
+      },
+      "CountDto": {
+        "type": "object",
+        "properties": {
+          "denominations": {
+            "type": "object",
+            "example": {
+              "50": 3,
+              "500": 4,
+              "1000": 12
+            },
+            "description": "Number of each note and coin"
+          },
+          "witnessName": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "Required when the count differs"
+          }
+        },
+        "required": [
+          "denominations"
+        ]
+      },
       "RetentionPolicyDto": {
         "type": "object",
         "properties": {
@@ -13486,21 +17769,6 @@
           "userId",
           "kind",
           "justification"
-        ]
-      },
-      "DecisionDto": {
-        "type": "object",
-        "properties": {
-          "approve": {
-            "type": "boolean"
-          },
-          "note": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "approve",
-          "note"
         ]
       },
       "RejectDto": {

@@ -113,7 +113,18 @@ async function setUp() {
     secret: process.env.JWT_SECRET ?? 'change-me-dev-only',
     signOptions: { issuer: process.env.JWT_ISSUER ?? 'fintrack', expiresIn: Number(process.env.UAT_TOKEN_TTL_SECONDS ?? 14 * 86400), ...(audience ? { audience } : {}) },
   });
-  const users: Record<string, { id: string; roles: unknown[] }> = { ...ref.users, groupDpo: { id: dpo.id, roles: [{ role: 'DATA_PROTECTION_OFFICER', companyId: null, facilityId: null }] } };
+  // Finance operations KPI owners (Increment 21): a FinTrack owner role, and a KPI owner whose job role lives in another app.
+  const fopPerson = async (email: string, displayName: string, role: string) => {
+    const u = await prisma.user.create({ data: { email: email.replace('@', `${S.toLowerCase()}@`), displayName } });
+    await prisma.roleAssignment.create({ data: { userId: u.id, role, companyId: C, facilityId: null } });
+    return { id: u.id, roles: [{ role, companyId: C, facilityId: null }] };
+  };
+  const users: Record<string, { id: string; roles: unknown[] }> = {
+    ...ref.users,
+    groupDpo: { id: dpo.id, roles: [{ role: 'DATA_PROTECTION_OFFICER', companyId: null, facilityId: null }] },
+    creditManager: await fopPerson('credit.control@demo.fintrack.local', 'Rose Credit Control Manager', 'CREDIT_CONTROL_MANAGER'),
+    kpiOwner: await fopPerson('billing.lead@demo.fintrack.local', 'Tom Billing Lead', 'KPI_OWNER'),
+  };
   for (const [k, u] of Object.entries(users)) tokens[k] = jwt.sign({ sub: u.id, roles: u.roles });
   const people = await prisma.user.findMany({ where: { id: { in: Object.values(users).map((u) => u.id) } }, select: { id: true, email: true, displayName: true } });
   const out = Object.fromEntries(Object.entries(users).map(([k, u]) => {
@@ -134,6 +145,8 @@ async function ledger(A: Record<string, string>) {
     const c = await call('maker', 'POST', '/journals', { companyId: C, journalDate: date, description: desc, lines: [{ accountId: A[dr], currency: 'KES', debit: amt, credit: '0' }, { accountId: A[cr], currency: 'KES', debit: '0', credit: amt }] });
     const id = c?.journal?.id;
     if (!id) return;
+    // Manual journals above the support threshold (100,000 by default) need a document before validation (C5).
+    if (Number(amt) > 100000) await attach('maker', 'JOURNAL', id, `${desc.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}.pdf`, desc);
     await call('maker', 'POST', `/journals/${id}/validate`, {});
     if (!post) return;
     await call('checker', 'POST', `/journals/${id}/approve`, {});
@@ -492,10 +505,10 @@ async function budgets(A: Record<string, string>, payers: Record<string, string>
 
 // ─────────────────────────────────────────── cash & bank ───────────────────────────────────────────
 
-async function cash(A: Record<string, string>) {
+async function cash(A: Record<string, string>, nboId: string) {
   section('Cash & bank: accounts, a November statement, matching, reconciliation, transfer');
   const eq = await call('controller', 'POST', '/cash/bank-accounts', { companyId: C, accountId: A['1000'], code: 'EQ-OPS', name: 'Equity Bank operating account', bankName: 'Equity Bank Kenya', branch: 'Upper Hill', accountNoLast4: '9012' });
-  await call('controller', 'POST', '/cash/bank-accounts', { companyId: C, accountId: A['1050'], code: 'MPESA-PB', name: 'M-PESA paybill 400200', kind: 'MPESA', bankName: 'Safaricom M-PESA' });
+  await call('controller', 'POST', '/cash/bank-accounts', { companyId: C, accountId: A['1050'], code: 'MPESA-PB', name: 'M-PESA paybill 400200 (Nairobi)', kind: 'MPESA', bankName: 'Safaricom M-PESA', facilityId: nboId });
   const till = await call('controller', 'POST', '/cash/bank-accounts', { companyId: C, accountId: A['1010'], code: 'CASH-NBO', name: 'Nairobi cash office', kind: 'CASH', staleDays: 3 });
   await call('controller', 'POST', '/cash/rules', { companyId: C, name: 'Bank charges and duty', kind: 'BANK_CHARGE', keywords: 'LEDGER FEE|EXCISE DUTY|SMS CHARGES|RTGS CHARGE', offsetAccountId: A['6900'], priority: 50 });
   if (!eq?.id) return;
@@ -697,6 +710,33 @@ async function access() {
   log('1 new starter and 1 conflicting grant waiting for approval; Peter Leaver holds AR Officer');
 }
 
+// ─────────────────────────────────────────── finance operations KPIs ───────────────────────────────────────────
+
+async function financeOperationsKpis() {
+  section('Finance operations KPIs: framework default targets proposed, one owner named');
+  const d = await call('controller', 'POST', '/fop/targets/defaults', { companyId: C, effectiveFrom: '2026-10-01' });
+  const dso = (await call('controller', 'GET', `/fop/owner-candidates?companyId=${C}&kpiCode=CREDIT_DSO`))?.people?.[0];
+  if (dso?.id) await call('controller', 'POST', '/fop/owners', { companyId: C, kpiCode: 'CREDIT_DSO', userId: dso.id, effectiveFrom: '2026-10-01' });
+  log(`${d?.proposed ?? 0} default targets waiting for approval; Rose Credit Control Manager owns 3.1`);
+}
+
+// ─────────────────────────────────────────── credit control ───────────────────────────────────────────
+
+async function creditControl(payers: Record<string, string>) {
+  section('Credit control: a limit in force, one waiting for approval, a plan to approve, and the reminder ladder');
+  await call('creditManager', 'PATCH', `/credit/accounts/${payers.KPC}/contact`, { contactName: 'Jane Wambui, Accounts Payable', contactEmail: 'ap@kpc.example.com', postalAddress: 'Kenya Pipeline Company, PO Box 73442-00200, Nairobi' });
+  // KPC: 28,000 invoiced on 30 Jul against a 25,000 limit, so the account is suspended and CliniTrack is told.
+  const kpc = await call('debtManager', 'POST', '/credit/reviews', { payerId: payers.KPC, creditLimit: '25000', reviewDate: '2027-06-30', assessment: 'Staff scheme; pays in 70 to 90 days, slower since the August restructuring' });
+  if (kpc?.id) await call('creditManager', 'POST', `/credit/reviews/${kpc.id}/approve`, { note: 'Agreed at the November credit meeting' });
+  await call('debtManager', 'POST', '/credit/reviews', { payerId: payers.AAR, creditLimit: '50000', reviewDate: '2027-03-31', assessment: 'Contract renewed to March 2027; pays within 45 days on average' });
+  await call('debtManager', 'POST', '/credit/plans', { companyId: C, party: 'PAYER', payerId: payers.MOH, note: 'Agreed with the PS office after the exchequer release', instalments: [{ dueDate: '2027-01-15', amount: '20000' }, { dueDate: '2027-02-15', amount: '20000' }] });
+  await call('arOfficer', 'POST', '/credit/evaluate', { companyId: C });
+  const accounts = (await call('arOfficer', 'GET', `/credit/accounts?companyId=${C}`)) as Json[];
+  const run = await call('arOfficer', 'POST', '/credit/dunning/run', { companyId: C });
+  log(`suspended: ${accounts.filter((a: Json) => a.status === 'SUSPENDED').map((a: Json) => a.payer.code).join(', ')}; on watch: ${accounts.filter((a: Json) => a.status === 'WATCH').map((a: Json) => a.payer.code).join(', ') || 'none'}`);
+  log(`KPC limit 25,000 in force; AAR limit and a MOH plan waiting for approval; ${run?.letters?.length ?? 0} letters produced (${(run?.letters ?? []).map((l: Json) => `${l.payerCode} ${l.ruleCode}`).join(', ')})`);
+}
+
 // ─────────────────────────────────────────── prepayments, retention, returns ───────────────────────────────────────────
 
 async function apAdvances(ref: { facilities: { nbo: { id: string } } }) {
@@ -762,6 +802,147 @@ async function fixedAssets(ref: { facilities: { nbo: { id: string } } }) {
   log(`categories MEDICAL_EQUIPMENT (1600/1610/6600) and BUILDINGS (1700/1710/6600); ${ct.assetNo} CT scanner on the register; ${cand.length} supplier invoice line(s) on asset accounts waiting to be capitalised`);
 }
 
+// ─────────────────────────────────────────── treasury and cash ───────────────────────────────────────────
+
+async function treasury(ref: { facilities: { nbo: { id: string } }; users: Record<string, { id: string }> }) {
+  section('Treasury: rules table, a run waiting for its second signatory, forecast snapshots, petty cash and cashier sessions');
+  const nbo = ref.facilities.nbo.id;
+  // Rules table: a Nairobi cashier tolerance in force, and a lower voucher approval threshold from January waiting for approval.
+  const tol = await call('maker', 'POST', '/treasury/rules', { companyId: C, facilityId: nbo, key: 'CASHIER_VARIANCE_TOLERANCE', value: '50', effectiveFrom: new Date().toISOString().slice(0, 10), reason: 'Coins and rounding at the Nairobi tills' });
+  if (tol?.id) await call('checker', 'POST', `/treasury/rules/${tol.id}/approve`, { note: 'Agreed with the finance controller' });
+  await call('maker', 'POST', '/treasury/rules', { companyId: C, key: 'PETTY_VOUCHER_APPROVAL_ABOVE', value: '1500', effectiveFrom: '2027-01-01', reason: 'Internal audit asked for a second look at vouchers above 1,500' });
+
+  // The annual malpractice cover, 1,250,000 on its own expense account (no vote head, December, so no November figure
+  // moves), is above the 1,000,000 release threshold: George signs, a second signatory is still needed.
+  const ins = await prisma.account.create({ data: { companyId: C, code: '6200', name: 'Insurance Premiums', type: 'EXPENSE', normalBalance: 'DEBIT' } });
+  await prisma.accountMapping.create({ data: { companyId: C, mappingKey: 'AP_EXPENSE:INSURANCE', accountId: ins.id } });
+  const sup = n('S-INSURE');
+  await send('SUPPLYTRACK', 'supplytrack.supplier.approved', 'supplier', sup, { supplier_id: sup, code: sup, name: 'Madison Medical Indemnity Ltd', currency: 'KES', payment_terms_days: 30, withholding_rate: '0', payee_ref: `vault:${sup}` });
+  await send('SUPPLYTRACK', 'supplytrack.invoice.received', 'supplier_invoice', `SI-${n('MMI-2027-001')}`, { supplier_id: sup, invoice_number: n('MMI-2027-001'), match_type: 'NON_PO', invoice_date: '2026-12-01', currency: 'KES', subtotal: '1250000.00', tax_amount: '0.00', total: '1250000.00', lines: [{ description: 'Medical malpractice cover, calendar 2027', qty: '1', unit_price: '1250000', tax_amount: '0.00', expense_key: 'AP_EXPENSE:INSURANCE' }] });
+  const inv = await prisma.apInvoice.findFirst({ where: { companyId: C, invoiceNumber: n('MMI-2027-001') }, include: { exceptions: true } });
+  for (const x of inv?.exceptions ?? []) await call('controller', 'POST', `/ap/exceptions/${x.id}/override`, { note: 'Annual insurance premium; no purchase order by policy' });
+  if (inv) await call('checker', 'POST', `/ap/invoices/${inv.id}/approve`, {});
+  const run = inv ? await call('apOfficer', 'POST', '/ap/payment-runs', { companyId: C, paymentDate: '2026-12-04', currency: 'KES', items: [{ invoiceId: inv.id, amount: '1250000.00' }] }) : null;
+  if (run?.id) {
+    await call('checker', 'POST', `/ap/payment-runs/${run.id}/approve`, {});
+    const first = await call('treasury', 'POST', `/ap/payment-runs/${run.id}/execute`, {});
+    if (first?.release?.release !== false) problems.push(`[${step}] ${run.runNo} was released on one signature`);
+  } else problems.push(`[${step}] could not prepare the insurance payment run`);
+
+  // Forecast snapshots for the November weeks, frozen from today's records (go-live), so accuracy can be measured.
+  for (const monday of ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23']) await call('treasury', 'POST', '/treasury/snapshots', { companyId: C, asOf: monday });
+
+  // Petty cash: a 20,000 float at Nairobi outpatients held by George, two small vouchers, one waiting for approval, and a count 50 short.
+  const pc = await prisma.account.create({ data: { companyId: C, code: '1015', name: 'Petty Cash - Nairobi', type: 'ASSET', normalBalance: 'DEBIT' } });
+  const fl = await call('maker', 'POST', '/treasury/petty-cash/floats', { companyId: C, facilityId: nbo, code: 'PC-NBO-OPD', name: 'Nairobi outpatient petty cash', custodianId: ref.users.treasury.id, imprest: '20000', accountId: pc.id });
+  let pcv = '';
+  if (fl?.id) {
+    await call('checker', 'POST', `/treasury/petty-cash/floats/${fl.id}/approve`, {});
+    const acct = async (code: string) => (await prisma.account.findFirstOrThrow({ where: { companyId: C, code } })).id;
+    const today = new Date().toISOString().slice(0, 10);
+    await call('treasury', 'POST', `/treasury/petty-cash/floats/${fl.id}/vouchers`, { voucherDate: today, payee: 'Kamau Hardware', description: 'Light bulbs for ward 3', accountId: await acct('6100'), amount: '850' });
+    await call('treasury', 'POST', `/treasury/petty-cash/floats/${fl.id}/vouchers`, { voucherDate: today, payee: 'Speedy Couriers', description: 'Lab samples to the referral lab', accountId: await acct('6000'), amount: '1200' });
+    const big = await call('treasury', 'POST', `/treasury/petty-cash/floats/${fl.id}/vouchers`, { voucherDate: today, payee: 'Nairobi Water', description: 'Emergency plumbing repair, maternity', accountId: await acct('6100'), amount: '3500' });
+    pcv = big?.voucherNo ?? '';
+    await call('maker', 'POST', `/treasury/petty-cash/floats/${fl.id}/counts`, { denominations: { '1000': 17, '500': 1, '200': 2 }, witnessName: 'Grace Nurse In-charge', note: '50 short; custodian to check the courier change' });
+  }
+
+  // Cashier sessions on 1 December: Wanjiru at Nairobi is 200 short in cash; Otieno at Kisumu balances.
+  const day = '2026-12-01';
+  const rc = (no: string, method: string, amount: string, session: string, facility?: string) =>
+    send('CLINITRACK', 'clinitrack.payment.received', 'receipt', n(no), { receipt_number: n(no), patient_ref: `PT-${no}`, method, amount, currency: 'KES', received_date: day, cashier_session_id: n(session) }, { facility });
+  await rc('RCPT-81001', 'CASH', '2500.00', 'CS-NBO-0412');
+  await rc('RCPT-81002', 'CASH', '2000.00', 'CS-NBO-0412');
+  await rc('RCPT-81003', 'MPESA', '6200.00', 'CS-NBO-0412');
+  await rc('RCPT-81010', 'CASH', '1800.00', 'CS-KSM-0077', fac.ksm);
+  const session = (id: string, cashier: string, name: string, totals: Json[], facility?: string) =>
+    send('CLINITRACK', 'clinitrack.cashier_session.closed', 'cashier_session', n(id), { session_id: n(id), cashier_ref: cashier, cashier_name: name, till_ref: 'TILL-1', business_date: day, opened_at: `${day}T07:00:00+03:00`, closed_at: `${day}T19:00:00+03:00`, currency: 'KES', totals }, { facility });
+  await session('CS-NBO-0412', 'CSH-07', 'Wanjiru Kamau', [{ tender: 'CASH', expected: '4500.00', counted: '4300.00', receipts: 2 }, { tender: 'MPESA', expected: '6200.00', counted: '6200.00', receipts: 1 }]);
+  await session('CS-KSM-0077', 'CSH-21', 'Otieno Ouma', [{ tender: 'CASH', expected: '1800.00', counted: '1800.00', receipts: 1 }], fac.ksm);
+  // The paybill statement for 1 December shows 6,000: 200 less than the receipts (an M-PESA reversal still to be traced).
+  const mp = await prisma.bankAccount.findFirst({ where: { companyId: C, code: 'MPESA-PB' } });
+  if (mp) {
+    const csv = ['Safaricom M-PESA,Statement of account,Paybill 400200', 'Date,Value Date,Narrative,Reference,Debit,Credit,Balance', '01/12/2026,01/12/2026,"PAYBILL SETTLEMENT 01 DEC",MP-0112,,6000.00,6000.00'];
+    await call('maker', 'POST', '/cash/statements', { bankAccountId: mp.id, format: 'CSV', content: csv.join('\n'), statementRef: n('MPESA-PB/2026-12-01'), openingBalance: '0.00', periodFrom: day, periodTo: day });
+  }
+  log(`rules: Nairobi cashier tolerance 50 in force, voucher approval 1,500 from January waiting; ${run?.runNo ?? 'insurance run'} (1,250,000) waiting for a second signatory; 4 November snapshots; PC-NBO-OPD with ${pcv} waiting for approval and a count 50 short; ${n('CS-NBO-0412')} 200 short in cash, ${n('CS-KSM-0077')} balanced; paybill 200 short of receipts on ${day}`);
+}
+
+// ─────────────────────────────────────────── reconciliation and reporting governance ───────────────────────────────────────────
+
+/** A one-page PDF with a line of text, as the supporting document a user would attach. */
+const pdf = (text: string) => Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj 4 0 obj<</Length ${text.length + 40}>>stream\nBT /F1 12 Tf 50 780 Td (${text.replace(/[()\\]/g, '')}) Tj ET\nendstream endobj 5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n`).toString('base64');
+async function attach(who: string, entityType: string, entityId: string, fileName: string, text: string) {
+  return call(who, 'POST', '/governance/documents', { entityType, entityId, fileName, content: pdf(text) });
+}
+
+async function governance(ref: { facilities: { nbo: { id: string } }; users: Record<string, { id: string }> }, A: Record<string, string>) {
+  section('Governance: reconciliation register, compliance calendar, licences and the cash flow statement');
+  const G = '/governance';
+  const U = ref.users;
+  const nov = ((await call('auditor', 'GET', `/periods?companyId=${C}`)) as Json[]).find((p: Json) => p.code === '2026-11');
+  // Register (C4): Amina prepares and Brian reviews the main balance sheet accounts monthly; equity yearly.
+  // Every balance sheet account with a balance goes in, except 1400 VAT Input Recoverable, left for GOV-01.
+  const reg: Record<string, string> = {};
+  const accounts = ((await call('controller', 'GET', `${G}/recon/register?companyId=${C}`))?.accounts ?? []) as Json[];
+  const freq = (code: string) => (code.startsWith('3') ? 'ANNUAL' : ['1600', '1610', '1700', '1710'].includes(code) ? 'QUARTERLY' : 'MONTHLY');
+  for (const a of accounts.filter((x) => Number(x.balance) !== 0 && x.code !== '1400')) {
+    const e = await call('controller', 'POST', `${G}/recon/register`, { companyId: C, accountId: a.accountId, frequency: freq(a.code), preparerId: U.maker.id, reviewerId: U.checker.id });
+    if (e?.id) reg[a.code] = e.id;
+  }
+  if (nov && reg['1500'] && reg['2300']) {
+    // Prepayments: the schedule is 41,666.67 lower because November's amortisation is still waiting for approval.
+    const pre = await call('maker', 'POST', `${G}/recon/periods/${nov.id}/start/${reg['1500']}`, {});
+    if (pre?.id) {
+      await call('maker', 'PATCH', `${G}/recon/${pre.id}/support`, { supportingBalance: '458333.33', supportingSource: 'Prepayment schedule at 30 November' });
+      await call('maker', 'POST', `${G}/recon/${pre.id}/items`, { description: 'November insurance amortisation, journal awaiting approval', amount: '41666.67', reference: 'Reclass prepaid insurance' });
+      await attach('maker', 'RECONCILIATION', pre.id, 'prepayment-schedule-nov-2026.pdf', 'Prepayment schedule 30 November 2026');
+      await call('maker', 'POST', `${G}/recon/${pre.id}/prepare`, {});
+      await call('checker', 'POST', `${G}/recon/${pre.id}/review`, { note: 'Agreed to the schedule and the pending reclass' });
+    }
+    // Accrued expenses: prepared to the accruals listing, waiting for Brian's review.
+    const acc = await call('maker', 'POST', `${G}/recon/periods/${nov.id}/start/${reg['2300']}`, {});
+    if (acc?.id) {
+      const v = await call('maker', 'GET', `${G}/recon/${acc.id}`);
+      await call('maker', 'PATCH', `${G}/recon/${acc.id}/support`, { supportingBalance: v.ledgerBalance, supportingSource: 'Accruals listing at 30 November' });
+      await call('maker', 'POST', `${G}/recon/${acc.id}/prepare`, {});
+    }
+  } else problems.push(`[${step}] could not set up the November reconciliations`);
+  const rp = nov ? await call('auditor', 'GET', `${G}/recon/periods/${nov.id}`) : null;
+
+  // Compliance calendar from 1 November: payroll returns for October filed, one late; the housing levy still overdue.
+  await call('controller', 'POST', `${G}/compliance/obligations/standard`, { companyId: C, firstDueFrom: '2026-11-01' });
+  const obl = await call('auditor', 'GET', `${G}/compliance/obligations?companyId=${C}`);
+  const it = obl?.obligations?.find((o: Json) => o.code === 'INSTALMENT-TAX');
+  if (it) await call('controller', 'PATCH', `${G}/compliance/obligations/${it.id}`, { annualAmount: '4800000' });
+  const cal = await call('auditor', 'GET', `${G}/compliance/calendar?companyId=${C}&from=2026-11-01&to=2026-11-30`);
+  const due = (code: string) => cal?.items?.find((i: Json) => i.code === code);
+  for (const [code, who, on, refNo] of [['PAYE', 'payrollAccountant', '2026-11-08', 'KRA-PAYE-2026-10'], ['SHIF', 'payrollAccountant', '2026-11-09', 'SHA-2026-10-7731'], ['NSSF', 'payrollAccountant', '2026-11-12', 'NSSF-2026-10-118'], ['WHT', 'maker', '2026-11-19', 'KRA-WHT-2026-10'], ['VAT', 'maker', '2026-11-20', 'KRA-VAT-2026-10'], ['MGMT-ACCOUNTS', 'checker', '2026-11-10', 'Board pack October']] as const) {
+    const i = due(code);
+    if (!i) { problems.push(`[${step}] ${code} is not on the November calendar`); continue; }
+    await attach(who, 'COMPLIANCE_ITEM', i.id, `${code.toLowerCase()}-acknowledgement.pdf`, `${code} acknowledgement ${refNo}`);
+    await call(who, 'POST', `${G}/compliance/items/${i.id}/submit`, { submittedOn: on, reference: refNo });
+  }
+  const after = await call('auditor', 'GET', `${G}/compliance/calendar?companyId=${C}&from=2026-11-01&to=2026-11-30`);
+
+  // Licences: the Nairobi operating licence is inside its reminder window; the pharmacy licence was renewed.
+  const today = new Date();
+  const plus = (days: number) => new Date(today.getTime() + days * 86400000).toISOString().slice(0, 10);
+  await call('maker', 'POST', `${G}/compliance/licences`, { companyId: C, facilityId: ref.facilities.nbo.id, name: 'Hospital operating licence', authority: 'KMPDC', licenceNo: n('KMPDC-H-0042'), expiryDate: plus(45), reminderDays: 60, ownerUserId: U.controller.id });
+  const ppb = await call('maker', 'POST', `${G}/compliance/licences`, { companyId: C, facilityId: ref.facilities.nbo.id, name: 'Pharmacy premises licence', authority: 'PPB', licenceNo: n('PPB-P-1188'), expiryDate: plus(10), reminderDays: 30 });
+  if (ppb?.id) {
+    await attach('maker', 'LICENCE', ppb.id, 'ppb-licence-2027.pdf', 'PPB pharmacy premises licence 2027');
+    await call('maker', 'POST', `${G}/compliance/licences/${ppb.id}/renew`, { newExpiry: plus(375), reference: 'PPB receipt 55120' });
+  }
+  await call('maker', 'POST', `${G}/compliance/licences`, { companyId: C, name: 'Radiation protection licence', authority: 'KNRA', licenceNo: n('KNRA-0931'), expiryDate: plus(300), reminderDays: 90 });
+
+  const cf = nov ? await call('auditor', 'GET', `/reports/cash-flow?companyId=${C}&periodId=${nov.id}`) : null;
+  if (cf && !cf.ties) problems.push(`[${step}] the November cash flow statement does not tie to cash (difference ${cf.current?.difference})`);
+  log(`register: ${Object.keys(reg).length} accounts; November: ${rp ? `${rp.summary.reviewed} of ${rp.summary.due} reviewed, ${rp.summary.waiting} awaiting review, ${rp.summary.notInRegister} not in register` : 'not available'}`);
+  log(`compliance: ${after?.summary ? `${after.summary.onTime} of ${after.summary.due} November items on time (${after.summary.pct}%), ${after.summary.overdue} overdue` : 'not available'}; instalment tax 4,800,000 a year; 3 licences (KMPDC renewal due, PPB renewed)`);
+  log(`cash flow November: operating ${cf?.current?.operating?.total ?? '?'}, net change ${cf?.current?.netChange ?? '?'}, ${cf?.ties ? 'ties to cash' : 'does not tie'}`);
+}
+
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
 
 async function main() {
@@ -777,14 +958,18 @@ async function main() {
   await payroll();
   await doctors(ref.payers);
   await budgets(A, ref.payers);
-  await cash(A);
+  await cash(A, ref.facilities.nbo.id);
   await kpis(ref.payers, ref.users);
   await privacy();
   await fx(A);
   await access();
+  await financeOperationsKpis();
+  await creditControl(ref.payers);
   await apAdvances(ref);
   await fixedAssets(ref);
   await monthEnd();
+  await treasury(ref);
+  await governance(ref, A);
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {
     console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);

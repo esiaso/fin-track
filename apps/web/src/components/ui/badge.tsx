@@ -1,6 +1,13 @@
 import { cn } from '@/lib/utils';
 
 const tones: Record<string, string> = {
+  // finance operations KPI register (red/amber/green)
+  GREEN: 'bg-green-soft text-green',
+  AMBER: 'bg-amber-soft text-amber',
+  RED: 'bg-red-soft text-red',
+  NO_TARGET: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  NO_DATA: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  AWAITING: 'bg-blue-soft text-blue',
   // data protection
   FULFILLED: 'bg-green-soft text-green',
   VIEW: 'bg-blue-soft text-blue',
@@ -126,6 +133,34 @@ const tones: Record<string, string> = {
   DAILY: 'bg-primary-soft text-primary',
   WEEKLY: 'bg-blue-soft text-blue',
   MONTHLY: 'bg-green-soft text-green',
+  // credit control
+  WATCH: 'bg-amber-soft text-amber',
+  SUSPENDED: 'bg-red-soft text-red',
+  FIRST_APPROVED: 'bg-blue-soft text-blue',
+  SENT: 'bg-green-soft text-green',
+  PRINTED: 'bg-green-soft text-green',
+  EMAIL: 'bg-primary-soft text-primary',
+  PRINT: 'bg-blue-soft text-blue',
+  // treasury
+  BALANCED: 'bg-green-soft text-green',
+  BACKDATED: 'bg-amber-soft text-amber',
+  SCHEDULED: 'bg-primary-soft text-primary',
+  REPLENISHED: 'bg-blue-soft text-blue',
+  // reconciliation register, compliance calendar, licences
+  NOT_IN_REGISTER: 'bg-red-soft text-red',
+  NOT_STARTED: 'bg-amber-soft text-amber',
+  PREPARED: 'bg-primary-soft text-primary',
+  REVIEWED: 'bg-green-soft text-green',
+  STALE: 'bg-red-soft text-red',
+  NOT_DUE: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  UPCOMING: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  DUE_SOON: 'bg-amber-soft text-amber',
+  SUBMITTED_ON_TIME: 'bg-green-soft text-green',
+  SUBMITTED_LATE: 'bg-amber-soft text-amber',
+  NOT_APPLICABLE: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  VALID: 'bg-green-soft text-green',
+  RENEWAL_DUE: 'bg-amber-soft text-amber',
+  EXPIRED: 'bg-red-soft text-red',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

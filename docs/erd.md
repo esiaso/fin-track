@@ -606,3 +606,81 @@ erDiagram
   ar_payer_import_lines }o--o| ar_claims : "decides"
   ar_payer_import_lines }o--o| ar_remittances : "recorded as"
 ```
+
+## Finance operations KPI register (Increment 21)
+
+`fop_owners` name the owner of a KPI (by catalogue code) for the company or one facility from `effective_from` to `effective_to` (open-ended while current); naming a new owner ends the previous one the day before. `fop_targets` hold a target and amber band in the KPI's unit from `effective_from`, DRAFT → APPROVED | REJECTED (by someone other than the proposer), and SUPERSEDED when another target for the same KPI, scope and date is approved. `fop_results` are frozen results: period key and dates, status (COMPUTED or NO_DATA), numerator, denominator and value, the target, amber band and target id in force, red/amber/green, the owner, and `detail` (note, counts and up to 200 records behind the result). One row per company, scope (`ALL` or a facility id), KPI, frequency and period; a trigger makes rows immutable.
+
+```mermaid
+erDiagram
+  companies ||--o{ fop_owners : "names"
+  companies ||--o{ fop_targets : "sets"
+  companies ||--o{ fop_results : "freezes"
+  users ||--o{ fop_owners : "owns"
+  facilities |o--o{ fop_owners : "for"
+  facilities |o--o{ fop_targets : "for"
+  fop_targets |o--o{ fop_results : "measured against"
+```
+
+## Treasury and cash (Increment 23)
+
+`tr_policy_rules` hold dated rule versions per company or facility, proposed and decided by different people (CHECK). `tr_forecast_snapshots` (unique per company and Monday) keep the frozen 13 weeks as JSON plus the opening, first-week and final closing cash. `tr_release_authorisations` record each signature on a payment run (unique per run and signer). `pc_floats` (status DRAFT → ACTIVE), `pc_vouchers` (number `PCV-nnnnnn`), `pc_replenishments` (number `PCR-nnnnnn`, with the posted journal) and `pc_counts` (append-only, with the denominations) make up petty cash. `tr_cashier_sessions` (unique per company and CliniTrack session id, with version and review) have `tr_cashier_session_tenders`; `ar_remittances` gain `cashier_session_ref`.
+
+```mermaid
+erDiagram
+  companies ||--o{ tr_policy_rules : rules
+  facilities |o--o{ tr_policy_rules : "facility value"
+  companies ||--o{ tr_forecast_snapshots : "weekly snapshot"
+  companies ||--o{ tr_release_authorisations : "run signatures"
+  facilities ||--o{ pc_floats : floats
+  pc_floats ||--o{ pc_vouchers : vouchers
+  pc_floats ||--o{ pc_replenishments : replenishments
+  pc_replenishments |o--o{ pc_vouchers : covers
+  pc_replenishments |o--o| journals : posts
+  pc_floats ||--o{ pc_counts : counts
+  facilities ||--o{ tr_cashier_sessions : sessions
+  tr_cashier_sessions ||--|{ tr_cashier_session_tenders : tenders
+  tr_cashier_sessions |o..o{ ar_remittances : "cashier_session_ref"
+```
+
+## Reconciliation and reporting governance (Increment 24)
+
+`accounts` gain `cash_flow_class` (null: derived). `doc_files` hold every supporting document (entity type and id, SHA-256, size, storage driver and key, retain-until, removal with reason; never deleted). `gl_recon_accounts` is the register (unique per company and account; preparer ≠ reviewer). `gl_reconciliations` (unique per register entry and period; DRAFT → PREPARED → REVIEWED, with the ledger balance stored at preparation) have `gl_recon_items`. `cmp_obligations` (unique per company and code) generate `cmp_due_items` (unique per obligation and period label, with the instalment number and amount for instalment tax). `cmp_licences` have `cmp_licence_renewals`; `cmp_reminders` (unique per kind, entity and stage) make each reminder go once.
+
+```mermaid
+erDiagram
+  companies ||--o{ doc_files : documents
+  companies ||--o{ gl_recon_accounts : register
+  accounts ||--o| gl_recon_accounts : "register entry"
+  users ||--o{ gl_recon_accounts : "preparer / reviewer"
+  gl_recon_accounts ||--o{ gl_reconciliations : "per period"
+  fiscal_periods ||--o{ gl_reconciliations : period
+  gl_reconciliations ||--o{ gl_recon_items : items
+  companies ||--o{ cmp_obligations : obligations
+  cmp_obligations ||--o{ cmp_due_items : "due items"
+  companies ||--o{ cmp_licences : licences
+  facilities |o--o{ cmp_licences : facility
+  cmp_licences ||--o{ cmp_licence_renewals : renewals
+  journals |o..o{ doc_files : "entity JOURNAL"
+  gl_reconciliations |o..o{ doc_files : "entity RECONCILIATION"
+  cmp_due_items |o..o{ doc_files : "entity COMPLIANCE_ITEM"
+  cmp_licences |o..o{ doc_files : "entity LICENCE"
+```
+
+## Credit control (Increment 22)
+
+`ar_credit_accounts` hold one row per payer: the approved limit, review date and assessment (from the approved `ar_credit_reviews` row), contact details for letters, unbilled work in progress and the last measured exposure, oldest days past due and status. `ar_credit_reviews` are proposed and decided by different people (CHECK). `ar_credit_settings` hold the company's thresholds. `ar_dunning_rules` are the ladder steps. `ar_letter_templates` point at their current version in `ar_letter_template_versions` (append-only). `ar_letters` (number `LTR-nnnnnn`) record the rendered subject and body, channel, recipient, status and attempts; `ar_letter_items` (append-only, unique per item and step) the items each letter covered. `ar_payment_plans` (number `PPL-nnnnnn`) have `ar_payment_plan_instalments`. `ar_write_offs` gain the first approver for large write-offs.
+
+```mermaid
+erDiagram
+  ar_payers ||--|| ar_credit_accounts : "credit account"
+  ar_payers ||--o{ ar_credit_reviews : "limit reviews"
+  ar_credit_reviews |o--o| ar_credit_accounts : "approved limit"
+  ar_letter_templates ||--|{ ar_letter_template_versions : versions
+  ar_letter_template_versions ||--o{ ar_letters : "rendered from"
+  ar_payers ||--o{ ar_letters : "sent to"
+  ar_letters ||--|{ ar_letter_items : covers
+  ar_items ||--o{ ar_letter_items : "step reached"
+  ar_payers |o--o{ ar_payment_plans : "plan for"
+  ar_payment_plans ||--|{ ar_payment_plan_instalments : instalments
+```

@@ -132,6 +132,72 @@ flowchart LR
 * Reports: debtor ageing (`/ar/ageing`, 6 buckets), debtor statements (`/ar/statement`), collections worklist, claims pipeline, provision matrix.
 * CliniTrack events consumed: `clinitrack.invoice.finalized` (now with `payer_code`, `patient_ref`, per-line `patient_share`), `clinitrack.invoice.credited`, `clinitrack.claim.submitted` (a higher version is a resubmission), `clinitrack.claim.status_changed`, `clinitrack.claim.adjudicated`, `clinitrack.payment.received`.
 
+### Treasury and cash (Increment 23)
+
+```mermaid
+flowchart LR
+  PR[(tr_policy_rules: dated versions, DRAFT → APPROVED by another person)] --> RS[RulesService.value: facility, else company, else default]
+  RS --> REL[ReleaseService.sign]
+  APR[AP payment run / payroll pay run: execute or release] --> REL
+  REL -->|first of two| RA[(tr_release_authorisations: append-only)]
+  REL -->|enough signatures| BANK[instructions to the bank]
+  CF[CashForecastService.build] -->|every Monday, worker| SN[(tr_forecast_snapshots: append-only)]
+  SN --> ACC[SnapshotsService.accuracyRows] --> KPI[FOP KPI 4.1]
+  GL[(journal lines on bank accounts)] -->|book cash at week end| ACC
+  RS --> PC[PettyCashService] --> J[(journals: funding, replenishment)]
+  CT[CliniTrack] -->|clinitrack.cashier_session.closed| CS[(tr_cashier_sessions + tenders)]
+  CT -->|clinitrack.payment.received + cashier_session_id| REM[(ar_remittances)]
+  CS --> CASH[CashierService: drawer, receipts, tills]
+  REM --> CASH
+  ST[(bank statement lines: M-PESA, card)] --> CASH
+  CF --> DIS[DisbursementService: priority list, payables pack]
+```
+
+* `TreasuryCoreModule` is global and holds the rules and signatory services, so AP, payroll and credit read rules and sign releases without importing the treasury feature module (which itself imports cash and AP).
+* The rule resolution, forecast accuracy formula, runway, variance classification, cashier event contract and payment ordering are pure and shared (`packages/shared/src/treasury.ts`, unit-tested).
+* A release locks the run row first, so two signatories signing at once cannot both release it; a signatory can sign a run once (unique on run and signer). The threshold is compared with the run total at the approved rate on the payment date.
+* Rule versions once decided, snapshots, release signatures and petty cash counts cannot be changed or deleted (trigger, `FT_TREASURY_HISTORY_IMMUTABLE`). Floats, vouchers and replenishments are changed under a row lock on the float.
+
+### Credit control (Increment 22)
+
+```mermaid
+flowchart LR
+  R[(ar_credit_reviews: DRAFT → APPROVED by another person)] --> A[(ar_credit_accounts: limit, review date, contact, status)]
+  AR[(ar_items: open, days past due)] --> CS[CreditService.evaluateIn]
+  WIP[unbilled WIP from CliniTrack, Increment 26] --> CS
+  CS -->|status changed| OB[(outbox: fintrack.credit_status.changed)] --> CT[CliniTrack]
+  RULES[(ar_dunning_rules)] --> LS[LettersService.runCompany: daily]
+  AR --> LS
+  TPL[(ar_letter_template_versions: append-only)] --> LS
+  LS --> L[(ar_letters + ar_letter_items: one per item and step)]
+  L -->|person sends| MAIL[MailerService: Mailtrap]
+  L -->|person prints| PDF[PDF batch]
+  P[(ar_payment_plans: DRAFT → ACTIVE → COMPLETED / BROKEN)] -->|active plan pauses| LS
+```
+
+* Status rules, the ladder step choice, placeholder rendering and plan state are pure and shared (`packages/shared/src/credit.ts`, unit-tested), as is the outbound event contract `CreditStatusChangedEvent`.
+* `evaluateIn` locks the account row, so concurrent checks publish a status change once. The ladder runs under an advisory lock per company, and `ar_letter_items` is unique on (item, step), so an item can never get the same step twice.
+* Template versions and letter items cannot be changed or deleted (trigger, `FT_LETTER_HISTORY_IMMUTABLE`); each letter keeps the version it was rendered from.
+* Sending claims each letter by incrementing its attempts before calling the mail service; a failure is kept on the letter and retried on the next send.
+
+### Finance operations KPI register (Increment 21)
+
+```mermaid
+flowchart LR
+  CAT[FOP_CATALOGUE: 24 KPIs<br/>packages/shared/src/fop.ts] --> SVC[FopService]
+  SVC -->|computed KPIs| M[FopMetricsService<br/>SQL over AR, claims, cash, AP, GL, payroll, budgets]
+  M --> LIVE[live result + records]
+  T[(fop_targets: DRAFT → APPROVED by another person)] --> SVC
+  O[(fop_owners: effective-dated, owner role required)] --> SVC
+  W[worker: start-up, then every 6 h] -->|period ended + grace days, target approved| FR[(fop_results: frozen, trigger-protected)]
+  LIVE --> UI[register, detail, pack section FOP_KPIS]
+  FR --> UI
+```
+
+* The catalogue, period keys (daily, ISO week, month, quarter, half-year), business-day arithmetic and red/amber/green are pure and shared (`packages/shared/src/fop.ts`, unit-tested). `FopMetricsService` (`src/fop/fop-metrics.service.ts`) measures the 14 KPIs FinTrack has data for; credit control reuses `KpiMetricsService.itemFacts`, the same receivable facts the Increment 8 scorecards use, and spend within budget reuses the budget figures.
+* `fop_results` is unique per company, scope (`ALL` or a facility), KPI, frequency and period, written with `skipDuplicates`, so several workers can freeze at once. A trigger refuses any update or delete (`FT_FOP_RESULT_FROZEN`).
+* Visibility: `fop:manage`, `fop:approve` and `audit:read` see every KPI; anyone else sees the KPIs they own and those whose module they can read (each KPI names that permission).
+
 ### Payer file uploads (Increment 20)
 
 ```mermaid
@@ -147,6 +213,31 @@ flowchart LR
 * Parsing is pure and shared (`packages/shared/src/payer-files.ts`, unit-tested): column aliases, status wording, value checks, template rows and the claim-level spread. `PayerImportsService` (`src/ar/payer-imports.service.ts`) previews on upload by running the real remittance matcher without locks (`ReceiptsService.planMatch`), and on apply re-plans under an advisory lock per payer and does everything in one transaction through `ClaimsService.decide` / `changeStatus` and `ReceiptsService.createRemittanceInTx`, the same code CliniTrack events and typed remittances use.
 * A file with any row in error cannot be applied; warnings are skipped or left unapplied. A partial unique index keeps one live copy of a file per company and kind.
 
+
+### Reconciliation and reporting governance (Increment 24)
+
+```mermaid
+flowchart LR
+  REG[(gl_recon_accounts: preparer ≠ reviewer, frequency)] --> RS[ReconService.periodRows]
+  GL[(posted journal lines at period end)] --> RS
+  CB[(approved bank reconciliation at period end)] -->|support + items| START[ReconService.start]
+  SUB[AR / AP / payroll / doctors / statutory sub-ledger checks] -->|support| START
+  START --> REC[(gl_reconciliations DRAFT → PREPARED → REVIEWED + gl_recon_items)]
+  RS --> CL[Close checklist item 13 BS_RECONCILIATIONS]
+  RS --> K52[FOP KPI 5.2]
+  DOC[DocumentsService: SHA-256 on upload and download] --> ST[StorageService: MinIO / S3, local in development]
+  DOC --> DF[(doc_files: never deleted)]
+  J[JournalsService validate / approve, MANUAL above JOURNAL_ATTACHMENT_ABOVE] -->|needs a live document| DOC
+  OB[(cmp_obligations)] -->|items a year ahead, worker sweep| DI[(cmp_due_items)]
+  DI -->|submit: reference + document| K53[FOP KPI 5.3]
+  LIC[(cmp_licences)] -->|sweep: reminder once per stage| MAIL[MailerService]
+  CFS[StatementsService.cashFlow: indirect method] --> PACK[PDF / Excel / packs]
+```
+
+* The reconciliation states, frequencies, unexplained difference, bank items, document types and retention, obligation occurrences (including instalment tax), due states, on-time rate, licence states and the indirect cash flow build are pure and shared (`packages/shared/src/governance.ts`, unit-tested).
+* Reconciliation state is computed when read: REVIEWED becomes STALE if the ledger balance at the period end no longer equals the one stored at preparation, so a late posting reopens the question without a background job.
+* Database guards: `doc_files` rows cannot be deleted and only the removal fields can be set, once (`FT_DOCUMENT_IMMUTABLE`); a reviewed reconciliation and its items cannot change except by reopening (`FT_RECONCILIATION_FROZEN`); a recorded submission and licence renewal history cannot change (`FT_SUBMISSION_RECORDED`); preparer ≠ reviewer is a CHECK.
+* Objects are written once under `company/entity/id/uuid-name`, never overwritten (the local driver opens with `wx`); the hash is stored before any download can happen, and a mismatch on download returns 409 `DOCUMENT_TAMPERED` and writes `DOCUMENT_INTEGRITY_FAILED` to the audit trail.
 ## Payroll liabilities (Increment 4)
 
 ```mermaid

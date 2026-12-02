@@ -231,6 +231,8 @@ export const PatientPaymentPayload = z.object({
   amount: money,
   currency: z.string().length(3),
   received_date: z.string().date(),
+  /** CliniTrack cashier session the receipt was taken in (Increment 23), for drawer and till balancing. */
+  cashier_session_id: z.string().max(80).optional(),
 });
 export type PatientPaymentPayload = z.infer<typeof PatientPaymentPayload>;
 

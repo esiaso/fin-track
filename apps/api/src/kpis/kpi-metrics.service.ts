@@ -37,8 +37,12 @@ function ratio(num: Decimal, den: Decimal, excluded = 0, sample: Measure['eviden
 }
 const none = (why: string): Measure => ({ numerator: null, denominator: null, actual: null, excluded: 0, evidence: { sample: [], counts: { note: why } } });
 
-interface ItemFacts {
+export interface ItemFacts {
   id: string;
+  /** Invoice date (or, for an amount moved from a payer to a patient, the date it was moved). */
+  baseDate: string;
+  /** The item was created by moving a rejected payer amount to the patient. */
+  transferred: boolean;
   party: 'PAYER' | 'PATIENT';
   payerId: string | null;
   debtorType: string;
@@ -86,15 +90,15 @@ export class KpiMetricsService {
   // ───────────── receivables facts ─────────────
 
   /** Per item: open balance just before the period and at its end, cash collected and non-cash reductions in the period. */
-  private async itemFacts(s: MeasureScope): Promise<ItemFacts[]> {
+  async itemFacts(s: MeasureScope): Promise<ItemFacts[]> {
     const start = addDays(s.from, -1);
     const rows = await this.prisma.$queryRaw<
-      { id: string; party: 'PAYER' | 'PATIENT'; payer_id: string | null; debtor_type: string; due_date: Date; control_state: string; base_date: Date; amount: Prisma.Decimal; invoice_number: string;
+      { id: string; party: 'PAYER' | 'PATIENT'; payer_id: string | null; debtor_type: string; due_date: Date; control_state: string; base_date: Date; amount: Prisma.Decimal; invoice_number: string; transferred: boolean;
         alloc_s: Prisma.Decimal; alloc_e: Prisma.Decimal; cred_s: Prisma.Decimal; cred_e: Prisma.Decimal; wo_s: Prisma.Decimal; wo_e: Prisma.Decimal; tr_s: Prisma.Decimal; tr_e: Prisma.Decimal;
         coll: Prisma.Decimal; pend_s: boolean; pend_e: boolean }[]
     >`
       WITH it AS (
-        SELECT i.id, i.party, i.payer_id, i.debtor_type::text, i.due_date, i.control_state::text, i.amount, inv.invoice_number,
+        SELECT i.id, i.party, i.payer_id, i.debtor_type::text, i.due_date, i.control_state::text, i.amount, inv.invoice_number, i.transferred_from_id IS NOT NULL AS transferred,
                CASE WHEN i.transferred_from_id IS NULL THEN inv.invoice_date ELSE i.created_at::date END AS base_date
           FROM ar_items i JOIN ar_invoices inv ON inv.id = i.invoice_id
          WHERE i.company_id = ${s.companyId}::uuid AND i.status <> 'REVERSED' AND i.currency = (SELECT base_currency FROM companies WHERE id = ${s.companyId}::uuid)
@@ -128,7 +132,7 @@ export class KpiMetricsService {
       const openEnd = openAt(s.to, r.alloc_e, r.cred_e, r.wo_e, r.tr_e);
       const nonCash = dd(r.cred_e).minus(dd(r.cred_s)).plus(dd(r.wo_e)).minus(dd(r.wo_s)).plus(dd(r.tr_e)).minus(dd(r.tr_s));
       return {
-        id: r.id, party: r.party, payerId: r.payer_id, debtorType: r.debtor_type, dueDate: isoOf(r.due_date)!, disputed: r.control_state === 'DISPUTED',
+        id: r.id, baseDate: base, transferred: r.transferred, party: r.party, payerId: r.payer_id, debtorType: r.debtor_type, dueDate: isoOf(r.due_date)!, disputed: r.control_state === 'DISPUTED',
         billedInPeriod: base >= s.from && base <= s.to ? amt : d(0), openStart, openEnd, collected: dd(r.coll), nonCash,
         pendingStart: r.pend_s, pendingEnd: r.pend_e, ref: r.invoice_number,
       };

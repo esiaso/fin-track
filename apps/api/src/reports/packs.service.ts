@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'crypto';
 import {
-  d, isValidTimezone, kpiByCode, localDate, nextRunAt, Permission, permissionsFor, REPORT_FORMATS, REPORT_SECTION_CODES, REPORT_SECTIONS, ReportFormat, ReportFrequencyCode, ReportSectionCode,
+  d, isValidTimezone, PRIORITY_LABEL, kpiByCode, localDate, nextRunAt, Permission, permissionsFor, REPORT_FORMATS, REPORT_SECTION_CODES, REPORT_SECTIONS, ReportFormat, ReportFrequencyCode, ReportSectionCode,
 } from '@fintrack/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -22,7 +22,14 @@ import { BudgetReportsService } from '../budgets/budget-reports.service';
 import { PayrollRemittancesService } from '../payroll/remittances.service';
 import { DoctorReportsService } from '../doctors/reports.service';
 import { KpisService } from '../kpis/kpis.service';
+import { FopService } from '../fop/fop.service';
+import { CreditService } from '../credit/credit.service';
+import { LiquidityService } from '../treasury/liquidity.service';
+import { SnapshotsService } from '../treasury/snapshots.service';
+import { DisbursementService } from '../treasury/disbursement.service';
 import { AssetsService } from '../assets/assets.service';
+import { ReconService } from '../governance/recon.service';
+import { ComplianceService } from '../governance/compliance.service';
 import { SYSTEM_ACTOR_ID } from '../common/system-actor';
 import { logAccess, PERSONAL_SECTIONS } from '../privacy/access-log';
 
@@ -83,8 +90,15 @@ export class PacksService {
     private readonly remits: PayrollRemittancesService,
     private readonly doctors: DoctorReportsService,
     private readonly kpis: KpisService,
+    private readonly fop: FopService,
+    private readonly credit: CreditService,
+    private readonly liquidity: LiquidityService,
+    private readonly snapshots: SnapshotsService,
+    private readonly disbursement: DisbursementService,
     private readonly statements: StatementsService,
     private readonly assets: AssetsService,
+    private readonly recon: ReconService,
+    private readonly compliance: ComplianceService,
   ) {}
 
   sections() {
@@ -157,6 +171,56 @@ export class PacksService {
           notes: [s.balanced ? 'Assets equal liabilities plus equity.' : `NOT BALANCED: difference ${d(s.difference).toFixed(2)}.`, ...(c.facilityId ? ['The balance sheet is company-wide; the facility filter does not apply to it.'] : [])],
         };
       }
+      case 'CASH_FLOW': {
+        const s = await this.statements.cashFlow(user, { companyId: c.companyId, from: c.from, to: c.to });
+        const cols = [{ key: 'code', label: 'Account', width: 0.8 }, { key: 'name', label: 'Line', width: 3 }, { key: 'current', label: `${s.from} to ${s.to}`, kind: 'amount' as const }, { key: 'comparative', label: `${s.compareFrom} to ${s.compareTo}`, kind: 'amount' as const }];
+        const merge = (a: { accountId: string | null; code: string; name: string; amount: string }[], b: { accountId: string | null; code: string; name: string; amount: string }[]) => {
+          const keys = [...new Map([...a, ...b].map((l) => [l.accountId ?? l.name, l])).values()];
+          return keys.map((l) => ({ code: l.code, name: l.name, current: a.find((x) => (x.accountId ?? x.name) === (l.accountId ?? l.name))?.amount ?? '0', comparative: b.find((x) => (x.accountId ?? x.name) === (l.accountId ?? l.name))?.amount ?? '0' }));
+        };
+        const cur = s.current;
+        const cmp = s.comparative;
+        return {
+          subtitle: `Indirect method, in ${c.currency}, ${s.from} to ${s.to}, with the comparative period. Company-wide.`,
+          tables: [
+            { title: 'Operating activities', columns: cols, rows: [{ code: '', name: 'Surplus (deficit) for the period', current: cur.surplus, comparative: cmp.surplus }, ...merge(cur.operating.adjustments, cmp.operating.adjustments), ...merge(cur.operating.workingCapital, cmp.operating.workingCapital)], totals: { code: 'Net cash from operating activities', current: cur.operating.total, comparative: cmp.operating.total } },
+            { title: 'Investing activities', columns: cols, rows: merge(cur.investing.lines, cmp.investing.lines), totals: { code: 'Net cash from investing activities', current: cur.investing.total, comparative: cmp.investing.total } },
+            { title: 'Financing activities', columns: cols, rows: merge(cur.financing.lines, cmp.financing.lines), totals: { code: 'Net cash from financing activities', current: cur.financing.total, comparative: cmp.financing.total } },
+            { title: 'Movement in cash', columns: cols, rows: [
+              { code: '', name: 'Net change in cash', current: cur.netChange, comparative: cmp.netChange },
+              { code: '', name: 'Exchange differences on cash', current: cur.fxEffect, comparative: cmp.fxEffect },
+              { code: '', name: 'Cash at the start', current: cur.openingCash, comparative: cmp.openingCash },
+              { code: '', name: 'Cash at the end', current: cur.closingCash, comparative: cmp.closingCash },
+            ] },
+          ],
+          notes: [s.ties ? 'Ties to the movement in cash and cash equivalents on the balance sheet.' : `DOES NOT TIE: difference ${d(cur.difference).toFixed(2)}.`, 'Working capital movements are shown per account; each account\'s section can be changed under Cash flow statement > Classes.', ...(c.facilityId ? ['The cash flow statement is company-wide; the facility filter does not apply to it.'] : [])],
+        };
+      }
+      case 'RECON_REGISTER': {
+        const p = await this.prisma.fiscalPeriod.findFirst({ where: { companyId: c.companyId, startDate: { lte: new Date(c.to) }, endDate: { gte: new Date(c.to) } } });
+        if (!p) return { subtitle: `No fiscal period covers ${c.to}`, tables: [] };
+        const v = await this.recon.period(user, p.id);
+        const STATE: Record<string, string> = { NOT_IN_REGISTER: 'Not in the register', NOT_STARTED: 'Not started', DRAFT: 'Being prepared', PREPARED: 'Waiting for review', REVIEWED: 'Reviewed', STALE: 'Ledger moved since review', NOT_DUE: 'Not due' };
+        const rows = v.rows.map((r) => ({ code: r.code, name: r.name, frequency: r.frequency ?? '', preparer: r.preparer?.name ?? '', reviewer: r.reviewer?.name ?? '', ledgerBalance: r.ledgerBalance, unexplained: r.unexplained ?? '', state: STATE[r.state] ?? r.state }));
+        return {
+          subtitle: `Period ${v.period.code} (ends ${v.period.endDate}): ${v.summary.reviewed} of ${v.summary.due} reconciliations due are reviewed${v.summary.notInRegister ? `; ${v.summary.notInRegister} account(s) with a balance are not in the register` : ''}`,
+          tables: [{ columns: [{ key: 'code', label: 'Account', width: 0.8 }, { key: 'name', label: 'Name', width: 2.6 }, { key: 'frequency', label: 'Frequency', width: 0.9 }, { key: 'preparer', label: 'Preparer', width: 1.3 }, { key: 'reviewer', label: 'Reviewer', width: 1.3 }, { key: 'ledgerBalance', label: 'Ledger', kind: 'amount' }, { key: 'unexplained', label: 'Unexplained', kind: 'amount' }, { key: 'state', label: 'State', width: 1.4 }], rows }],
+          notes: ['Balances are in base currency, debit positive. A reviewed reconciliation stops counting if the ledger balance at the period end changes afterwards.'],
+        };
+      }
+      case 'COMPLIANCE_CALENDAR': {
+        const to = new Date(Date.parse(c.to + 'T00:00:00Z') + 30 * 86_400_000).toISOString().slice(0, 10);
+        const cal = await this.compliance.calendar(user, { companyId: c.companyId, from: c.from, to });
+        const STATE: Record<string, string> = { UPCOMING: 'Upcoming', DUE_SOON: 'Due within 7 days', OVERDUE: 'Overdue', SUBMITTED_ON_TIME: 'Submitted on time', SUBMITTED_LATE: 'Submitted late', NOT_APPLICABLE: 'Not applicable' };
+        const lic = await this.compliance.licences(user, c.companyId);
+        return {
+          subtitle: `Due ${c.from} to ${to}: ${cal.summary.onTime} of ${cal.summary.due} due so far submitted on time${cal.summary.pct ? ` (${cal.summary.pct}%)` : ''}; ${cal.summary.overdue} overdue`,
+          tables: [
+            { title: 'Returns, payments and reports', columns: [{ key: 'dueDate', label: 'Due', kind: 'date' }, { key: 'name', label: 'Obligation', width: 2.4 }, { key: 'authority', label: 'To', width: 0.8 }, { key: 'periodLabel', label: 'Period', width: 1.3 }, { key: 'amount', label: 'Amount', kind: 'amount' }, { key: 'submittedOn', label: 'Submitted', kind: 'date' }, { key: 'reference', label: 'Reference', width: 1.4 }, { key: 'state', label: 'State', width: 1.3 }], rows: cal.items.map((i) => ({ ...i, amount: i.amount ?? '', submittedOn: i.submittedOn ?? '', reference: i.reference ?? '', state: STATE[i.state] })) },
+            { title: 'Licences due for renewal or expired', columns: [{ key: 'name', label: 'Licence', width: 2.4 }, { key: 'authority', label: 'Authority', width: 1 }, { key: 'expiryDate', label: 'Expires', kind: 'date' }, { key: 'daysLeft', label: 'Days left', kind: 'int' }, { key: 'state', label: 'State', width: 1.1 }], rows: lic.licences.filter((l) => l.active && l.state !== 'VALID').map((l) => ({ name: l.name, authority: l.authority, expiryDate: l.expiryDate, daysLeft: l.daysLeft, state: l.state === 'EXPIRED' ? 'Expired' : 'Renewal due' })) },
+          ],
+        };
+      }
       case 'ASSET_REGISTER': {
         const reg = await this.assets.register(user, { companyId: c.companyId, asOf: c.asOf, facilityId: c.facilityId });
         const recon = await this.assets.reconciliation(user, c.companyId, c.asOf);
@@ -223,6 +287,54 @@ export class PacksService {
           ],
         };
       }
+      case 'LIQUIDITY': {
+        const l = await this.liquidity.view(user, c.companyId, c.asOf);
+        const CAT: Record<string, string> = { AP_SUPPLIERS: 'Suppliers', PAYROLL_NET: 'Net pay', PAYROLL_PROJECTED: 'Pay (estimated)', STATUTORY: 'Statutory', STATUTORY_PROJECTED: 'Statutory (estimated)', DOCTORS: 'Doctors', REFUNDS: 'Refunds', MANUAL_OUT: 'Other' };
+        return {
+          subtitle: `Cash at ${l.asOf}: ${d(l.cash).toFixed(2)} ${l.currency}. Committed outflows over ${l.horizonWeeks} weeks ${d(l.committedOut).toFixed(2)}; runway ${l.runwayDays === null ? 'not limited (nothing committed)' : `${l.runwayDays} days`}.`,
+          tables: [
+            { title: 'Cash by account', columns: [{ key: 'code', label: 'Account', width: 1 }, { key: 'name', label: 'Name', width: 2.6 }, { key: 'kind', label: 'Kind', width: 0.8 }, { key: 'facility', label: 'Facility', width: 0.8 }, { key: 'currency', label: 'Ccy', width: 0.6 }, { key: 'balance', label: 'Book balance', kind: 'amount' }], rows: l.accounts },
+            { title: 'By currency', columns: [{ key: 'currency', label: 'Ccy', width: 0.6 }, { key: 'accounts', label: 'Accounts', kind: 'int' }, { key: 'balance', label: 'Balance', kind: 'amount' }], rows: l.byCurrency },
+            { title: 'Committed outflows (13 weeks)', columns: [{ key: 'category', label: 'Category', width: 2 }, { key: 'amount', label: 'Amount', kind: 'amount' }], rows: Object.entries(l.committedByCategory).map(([k, v]) => ({ category: CAT[k] ?? k, amount: v })) },
+            { title: 'Payment runs approved and awaiting release', columns: [{ key: 'kind', label: 'Run', width: 0.9 }, { key: 'runNo', label: 'Number', width: 1.2 }, { key: 'date', label: 'Date', kind: 'date' }, { key: 'currency', label: 'Ccy', width: 0.6 }, { key: 'amount', label: 'Amount', kind: 'amount' }], rows: l.awaitingRelease },
+          ],
+          notes: [`Runway is base-currency book cash divided by the average daily committed outflow over the next ${l.horizonWeeks * 7} days. Lowest forecast closing ${d(l.lowest.closing).toFixed(2)} in week ${l.lowest.week}.`],
+        };
+      }
+      case 'FORECAST_ACCURACY': {
+        const a = await this.snapshots.accuracy(user, c.companyId, c.from, c.to);
+        return {
+          subtitle: `Each week's frozen forecast of closing cash against the actual closing book cash (${a.currency}), for weeks ending ${c.from} to ${c.to}`,
+          tables: [
+            { title: 'By month', columns: [{ key: 'month', label: 'Month', width: 0.9 }, { key: 'weeks', label: 'Weeks', kind: 'int', width: 0.6 }, { key: 'absError', label: 'Total difference', kind: 'amount' }, { key: 'actual', label: 'Total actual', kind: 'amount' }, { key: 'accuracy', label: 'Accuracy', kind: 'pct' }], rows: a.months },
+            { title: 'By week', columns: [{ key: 'asOf', label: 'Frozen', kind: 'date' }, { key: 'weekEnd', label: 'Week ends', kind: 'date' }, { key: 'forecast', label: 'Forecast', kind: 'amount' }, { key: 'actual', label: 'Actual', kind: 'amount' }, { key: 'difference', label: 'Difference', kind: 'amount' }, { key: 'accuracy', label: 'Accuracy', kind: 'pct' }], rows: a.weeks.map((w) => ({ ...w })) },
+          ],
+          notes: ['Accuracy = 100 − |actual − forecast| ÷ actual × 100, floored at 0. A month adds up its weeks’ differences and actual balances before dividing.'],
+        };
+      }
+      case 'PAYMENT_PRIORITY': {
+        const p = await this.disbursement.plan(user, c.companyId, c.asOf);
+        const rows = p.payments.map((x) => ({ ...x, category: PRIORITY_LABEL[x.category], fits: x.fits ? 'Yes' : 'No' }));
+        return {
+          subtitle: `Payments due ${p.from} to ${p.to} (${p.currency}) in priority order, against cash ${d(p.cash).toFixed(2)} plus expected receipts ${d(p.expectedReceipts).toFixed(2)}`,
+          tables: [
+            { title: 'By category', columns: [{ key: 'label', label: 'Category', width: 1.4 }, { key: 'count', label: 'Items', kind: 'int', width: 0.6 }, { key: 'amount', label: 'Due', kind: 'amount' }, { key: 'fits', label: 'Fits in cash', kind: 'amount' }], rows: p.byCategory },
+            { title: 'Payments', columns: [{ key: 'rank', label: '#', kind: 'int', width: 0.4 }, { key: 'category', label: 'Category', width: 1 }, { key: 'ref', label: 'Reference', width: 1.4 }, { key: 'payee', label: 'Payee', width: 2 }, { key: 'dueDate', label: 'Due', kind: 'date' }, { key: 'amount', label: 'Amount', kind: 'amount' }, { key: 'cumulative', label: 'Running total', kind: 'amount' }, { key: 'fits', label: 'Fits', width: 0.5 }], rows, totals: { rank: '', category: 'Total', amount: p.totalDue } },
+          ],
+          notes: [`Order: statutory, salaries, doctors' fees, suppliers; then oldest due date. ${d(p.shortfall).gt(0) ? `Short by ${d(p.shortfall).toFixed(2)}: payments marked "No" wait for cash.` : 'Everything due fits in the cash available.'}`],
+        };
+      }
+      case 'PAYABLES_MEETING': {
+        const p = await this.disbursement.payablesPack(user, c.companyId, c.asOf);
+        return {
+          subtitle: `What stands between supplier invoices and payment at ${p.asOf}`,
+          tables: [
+            { title: 'Open match exceptions', columns: [{ key: 'invoiceNumber', label: 'Invoice', width: 1.2 }, { key: 'supplier', label: 'Supplier', width: 2 }, { key: 'type', label: 'Exception', width: 1.2 }, { key: 'message', label: 'Detail', width: 3 }, { key: 'total', label: 'Invoice total', kind: 'amount' }, { key: 'ageDays', label: 'Days open', kind: 'int', width: 0.7 }], rows: p.exceptions },
+            { title: 'Invoices on hold or disputed', columns: [{ key: 'invoiceNumber', label: 'Invoice', width: 1.2 }, { key: 'supplier', label: 'Supplier', width: 2 }, { key: 'state', label: 'State', width: 0.9 }, { key: 'currency', label: 'Ccy', width: 0.6 }, { key: 'open', label: 'Open', kind: 'amount' }, { key: 'dueDate', label: 'Due', kind: 'date' }], rows: p.onHold },
+            { title: 'Goods received, not invoiced', columns: [{ key: 'poNumber', label: 'PO', width: 1.1 }, { key: 'supplier', label: 'Supplier', width: 2 }, { key: 'description', label: 'Item', width: 2.4 }, { key: 'qtyReceived', label: 'Received', width: 0.7 }, { key: 'qtyInvoiced', label: 'Invoiced', width: 0.7 }, { key: 'currency', label: 'Ccy', width: 0.6 }, { key: 'amount', label: 'Not invoiced', kind: 'amount' }], rows: p.receivedNotInvoiced },
+          ],
+        };
+      }
       case 'RECON_EXCEPTIONS': {
         const x = await this.cash.exceptions(user, c.companyId);
         const rows = x.items.map((i) => ({ ...i, account: i.bankAccount ?? '' }));
@@ -261,6 +373,38 @@ export class PacksService {
         const cards = (await this.kpis.listScorecards(user, { companyId: c.companyId })).filter((s) => s.periodTo.toISOString().slice(0, 10) >= c.from && s.periodFrom.toISOString().slice(0, 10) <= c.to);
         const rows = cards.map((s) => ({ role: s.role.replace('_', ' ').toLowerCase(), subject: s.subject?.name ?? 'Team', period: `${s.periodFrom.toISOString().slice(0, 10)} to ${s.periodTo.toISOString().slice(0, 10)}`, status: s.status, totalScore: s.totalScore?.toString() ?? null, rating: s.rating?.replace('_', ' ').toLowerCase() ?? null, openAppeals: s.openAppeals }));
         return { subtitle: 'Collection and claims team scorecards overlapping the period (drafts are marked as such)', tables: [{ columns: [{ key: 'role', label: 'Role', width: 1.4 }, { key: 'subject', label: 'Person', width: 2 }, { key: 'period', label: 'Period', width: 1.8 }, { key: 'status', label: 'Status' }, { key: 'totalScore', label: 'Score', kind: 'amount', width: 0.8 }, { key: 'rating', label: 'Rating' }, { key: 'openAppeals', label: 'Open appeals', kind: 'int', width: 0.8 }], rows }], notes: [`Scores are weighted against approved targets; each KPI is capped. See ${kpiByCode('DM_CEI') ? 'the KPI catalogue' : 'KPIs'} for definitions.`] };
+      }
+      case 'CREDIT_REVIEW': {
+        const accts = await this.credit.accounts(user, c.companyId);
+        const rows = accts.map((a) => ({
+          payer: `${a.payer.code} ${a.payer.name}`, status: a.status === 'WATCH' ? 'On watch' : a.status === 'SUSPENDED' ? 'Suspended' : 'Active', limit: a.creditLimit, exposure: a.exposure,
+          utilisation: a.utilisationPct, oldest: a.oldestDaysPastDue, review: a.reviewDate ? `${a.reviewDate}${a.reviewOverdue ? ' (overdue)' : ''}` : 'not set', reason: a.statusReason,
+        }));
+        const suspended = rows.filter((r) => r.status === 'Suspended');
+        const cols = [{ key: 'payer', label: 'Payer', width: 2.2 }, { key: 'status', label: 'Status', width: 0.9 }, { key: 'limit', label: 'Credit limit', kind: 'amount' as const }, { key: 'exposure', label: 'Exposure', kind: 'amount' as const }, { key: 'utilisation', label: 'Used', kind: 'pct' as const, width: 0.6 }, { key: 'oldest', label: 'Oldest days past due', kind: 'int' as const, width: 0.9 }, { key: 'review', label: 'Next review', width: 1.1 }];
+        return {
+          subtitle: 'Every payer account by status and exposure (open receivables plus unbilled work reported by CliniTrack), with the suspension list',
+          tables: [
+            { title: 'Suspension list', columns: [...cols.slice(0, 4), { key: 'reason', label: 'Why', width: 3 }], rows: suspended },
+            { title: 'All payer accounts', columns: cols, rows },
+          ],
+          notes: [`${suspended.length} suspended and ${rows.filter((r) => r.status === 'On watch').length} on watch. Status changes are sent to CliniTrack, which decides whether to require deposits or stop credit.`],
+        };
+      }
+      case 'FOP_KPIS': {
+        const reg = await this.fop.register(user, { companyId: c.companyId, facilityId: c.facilityId });
+        const fmt = (r: { value: string | null; status: string } | null, unit: string) => (!r ? 'n/a' : r.status === 'AWAITING' ? 'awaiting data' : r.value === null ? 'no data' : `${d(r.value).toFixed(unit === 'PCT' ? 2 : 1)}${unit === 'PCT' ? '%' : ''}`);
+        const rows = reg.kpis.map((k) => ({
+          ref: k.definition.ref, name: k.definition.name, owner: k.owner?.name ?? 'Not named',
+          period: k.previous?.periodKey ?? '', last: fmt(k.previous, k.definition.unit), lastRag: k.previous?.rag ?? '',
+          current: fmt(k.current, k.definition.unit), currentRag: k.current?.rag ?? '',
+          target: k.previous?.target ?? k.current?.target ?? 'not approved',
+        }));
+        return {
+          subtitle: 'Financial Operations Framework KPIs: the last completed period (frozen once past its grace days) and the current period so far',
+          tables: [{ columns: [{ key: 'ref', label: 'Ref', width: 0.5 }, { key: 'name', label: 'KPI', width: 2.6 }, { key: 'owner', label: 'Owner', width: 1.6 }, { key: 'period', label: 'Last period', width: 1 }, { key: 'last', label: 'Result', width: 1 }, { key: 'lastRag', label: 'RAG', width: 0.8 }, { key: 'current', label: 'This period', width: 1 }, { key: 'currentRag', label: 'RAG', width: 0.8 }, { key: 'target', label: 'Target', width: 0.9 }], rows }],
+          notes: ['Green meets the approved target, amber is within the amber band, red is beyond it. KPIs marked awaiting data need records from CliniTrack, SupplyTrack or a later FinTrack increment.'],
+        };
       }
     }
   }

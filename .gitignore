@@ -17,3 +17,6 @@ apps/web/e2e-results/
 apps/web/e2e-report/
 # UAT build output (sign-in tokens)
 apps/api/uat-tokens.json
+
+# Local document store (STORAGE_DRIVER=local)
+apps/api/var/

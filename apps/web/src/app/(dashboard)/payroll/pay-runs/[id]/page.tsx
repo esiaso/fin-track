@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
+import { ReleaseSignatures } from '@/components/treasury/release-signatures';
 import { formatAmount, formatDate } from '@/lib/utils';
 
 /** Build the bank / M-PESA upload file in the browser; it is never stored by the web app. */
@@ -125,10 +126,11 @@ export default function PayRunPage({ params }: { params: Promise<{ id: string }>
                 </dl>
                 <div className="mt-5 flex flex-wrap gap-2">
                   {r.status === 'DRAFT' && <Button disabled={approve.isPending} onClick={() => approve.mutate()} title="A different person from the preparer">Approve</Button>}
-                  {r.status === 'APPROVED' && <Button disabled={release.isPending} onClick={() => release.mutate()} title="Treasury (payroll:pay-execute)">Release to {r.method === 'MPESA' ? 'M-PESA' : 'bank'}</Button>}
+                  {r.status === 'APPROVED' && <Button disabled={release.isPending} onClick={() => release.mutate()} title="Treasury (payroll:pay-execute)">Sign release to {r.method === 'MPESA' ? 'M-PESA' : 'bank'}</Button>}
                   {r.status === 'EXECUTING' && !file && <Button variant="outline" disabled={reissue.isPending} onClick={() => reissue.mutate()}>Get payment file</Button>}
                   {['DRAFT', 'APPROVED'].includes(r.status) && <Button variant="ghost" disabled={cancel.isPending} onClick={() => cancel.mutate()}>Cancel run</Button>}
                 </div>
+                {r.status !== 'DRAFT' && r.status !== 'CANCELLED' && <div className="mt-4"><ReleaseSignatures docType="PAYROLL_PAY_RUN" docId={r.id} status={r.status} currency={r.currency} /></div>}
               </CardBody>
             </Card>
             <Card>

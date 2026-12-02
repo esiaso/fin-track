@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-72 cases in 15 areas. Cases marked **control** check that something is refused.
+93 cases in 19 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -10,16 +10,16 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 | Sign in as | Role | Tests |
 |---|---|---|
-| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03, FA-01, FA-02, FA-03, FA-04 |
-| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04 |
-| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FX-01, CL-01, CL-03, CL-04, FA-05, AC-01, AC-02, AC-03, X-04 |
-| Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03, X-04 |
-| Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, X-01 |
-| George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
-| Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, AR-08, AR-10, CB-04, FX-02 |
+| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03, FA-01, FA-02, FA-03, FA-04, TR-01, GOV-02, GOV-04, GOV-06 |
+| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FO-02, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04, CC-06, TR-01, TR-04, GOV-02, GOV-04 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FO-01, FO-02, FO-03, FX-01, CL-01, CL-03, CL-04, FA-05, TR-02, GOV-01, GOV-03, GOV-05, GOV-06, AC-01, AC-02, AC-03, X-04 |
+| Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, CC-02, X-02, X-03, X-04 |
+| Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, TR-06, X-01 |
+| George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01, TR-02, TR-03, TR-04, TR-05, TR-06 |
+| Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, AR-08, AR-10, CB-04, FX-02, CC-03 |
 | Irene Claims Officer | Claims Officer | AR-04, AR-09 |
-| James Debt Manager | Debt Manager | AR-05, AR-08, AR-10, KP-01 |
-| Kevin Payroll Accountant | Payroll Accountant | PR-04 |
+| James Debt Manager | Debt Manager | AR-05, AR-08, AR-10, KP-01, CC-01, CC-04, CC-05 |
+| Kevin Payroll Accountant | Payroll Accountant | PR-04, GOV-05 |
 | Lucy Doctor Fees Accountant | Accountant (doctors’ fees) | DR-01, DR-02, DR-03 |
 | Mary Claims Manager | Claims Manager | AR-09, KP-02 |
 | Nelson Debt Officer | Debt Officer | KP-01 |
@@ -27,6 +27,8 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 | Pauline Data Protection Officer | Data Protection Officer (company) | DP-01, DP-02, DP-03 |
 | Sam System Administrator | System Administrator | AC-01, AC-03 |
 | Ruth Group Data Protection Officer | Data Protection Officer (group) | DP-02 |
+| Rose Credit Control Manager | Credit Control Manager | CC-01, CC-02, CC-04, CC-05, CC-06 |
+| Tom Billing Lead | KPI owner (job role held in CliniTrack) | FO-03 |
 
 ## General ledger
 
@@ -821,6 +823,71 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 * The run appears with its files; recipients can download it.
 
+## Finance operations KPIs
+
+### FO-01. Read the register and the records behind a KPI
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* All 24 framework KPIs are in one place, each with its owner, its target and the records it was measured on.
+
+**Steps**
+
+1. Open Performance → Finance operations KPIs.
+2. Open 2.3 Claims rejection rate. Under Period choose 2026-11, then 2026-10.
+3. Open 3.1 Days sales outstanding and choose period 2026-11.
+4. Back on the register, choose Export PDF.
+
+**Expected**
+
+* The register lists 24 KPIs under 8 areas. Ten show Awaiting data (1.1, 1.3, 2.1, 4.1, 5.2, 5.3, 6.1, 6.2, 6.3 and 8.3), each saying where the data will come from.
+* Targets show "not approved" with "1 awaiting approval". 3.1 is owned by Rose Credit Control Manager; the others show Not named.
+* 2.3 for 2026-11 is 5.28%: 3,500 rejected of 66,350 claimed, listing JUB-C-7781 (2,500) and SHA-CLM-0901 (1,000) as against the KPI. October is 0.00% (21,375 claimed, nothing rejected).
+* 3.1 for 2026-11 is 213.54 days: 549,025 open over 938,450 billed in the 365 days to 30 Nov, with NBO-INV-30108 (100,000) the largest open item.
+* The PDF has a Finance operations KPIs section with all 24 KPIs.
+
+### FO-02. Approve KPI targets (maker-checker) and freeze results (control)
+
+**Tester:** Brian Chief Accountant (Chief Accountant), with Carol Finance Controller (Finance Controller)
+
+*Why:* A target counts only when a second person agrees it, and a result once frozen never changes.
+
+**Steps**
+
+1. As the Finance Controller, open Performance → KPI owners & targets. Look at the 24 targets awaiting approval (the framework defaults from 1 Oct 2026).
+2. Sign in as the Chief Accountant and open KPI owners & targets.
+3. On 3.1 Days sales outstanding, try Reject with no note, then type "Hold at 60 days until the SHA backlog clears" and Reject.
+4. Approve every other target.
+5. As the Finance Controller, propose 3.1 target 60, amber band 15, from 1 Oct 2026. As the Chief Accountant, approve it.
+6. As the Finance Controller, choose Freeze ended periods now, then open 2.3 Claims rejection rate for 2026-10 and for 2026-11.
+
+**Expected**
+
+* At step 1 the Controller has no Approve button on targets they proposed ("you: someone else decides").
+* Reject stays unavailable until a note is typed. 3.1 moves to Decided targets as Rejected with the note.
+* After step 5 the register shows 3.1 at 213.54 days in red against at most 60, 2.3 for 2026-11 red against at most 3%, 5.1 and 8.1 green.
+* After step 6, periods that ended more than their grace days ago (10 days for monthly KPIs, 3 for weekly) show frozen with the date; later periods stay live. Proposing and approving a new target afterwards does not change a frozen result.
+
+### FO-03. Name KPI owners, who see only their own KPIs (control)
+
+**Tester:** Carol Finance Controller (Finance Controller), with Tom Billing Lead (KPI owner (job role held in CliniTrack))
+
+*Why:* Each KPI has one accountable owner who holds the matching role, and people only see the KPIs that concern them.
+
+**Steps**
+
+1. Open KPI owners & targets. Under Name an owner choose 3.2 Debt over 90 days and look at the Person list.
+2. Choose 1.2 Billing error rate, person Tom Billing Lead, whole company, from 1 Dec 2026, and Name owner.
+3. Sign in as Tom Billing Lead and open Performance → Finance operations KPIs. Open 1.2, then try the address /fop/CREDIT_DSO.
+4. Sign in as Rose Credit Control Manager and open the register.
+
+**Expected**
+
+* The 3.2 list is empty, with a note that nobody holds the Senior credit officer role yet.
+* Tom appears under Owners for 1.2 from 1 Dec 2026.
+* Tom sees only 1.2 Billing error rate. Opening 3.1 is refused: he does not own it and cannot read receivables.
+* Rose sees the billing, claims and credit control KPIs and the reporting and tariff KPIs, but not treasury, payroll or procurement.
+
 ## Data protection
 
 ### DP-01. Access log shows who saw personal data
@@ -980,7 +1047,7 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 **Expected**
 
-* Needing attention: the unposted journal “Reclass prepaid insurance”; AFD-1177 waiting with a match exception; the resent KMS 8902 invoice that was dead-lettered; bank and cash accounts not reconciled to 30 Nov; USD balances not revalued at 30 Nov; three PO lines (290,500) received and not invoiced; depreciation not posted (FA-000001 CT scanner, 100,000 for October and November); the asset register short of the ledger on 1600 by 1,242,624 (the ultrasound probes not yet capitalised). Cases already run (AP-01, CB-03, FX-04, FA-01 to FA-03) may have cleared some of these.
+* Needing attention: the unposted journal “Reclass prepaid insurance”; AFD-1177 waiting with a match exception; the resent KMS 8902 invoice that was dead-lettered; bank and cash accounts not reconciled to 30 Nov; USD balances not revalued at 30 Nov; three PO lines (290,500) received and not invoiced; depreciation not posted (FA-000001 CT scanner, 100,000 for October and November); the asset register short of the ledger on 1600 by 1,242,624 (the ultrasound probes not yet capitalised); balance sheet reconciliations not reviewed (only 1500 Prepayments is reviewed; 1400 is not in the register). Cases already run (AP-01, CB-03, FX-04, FA-01 to FA-03) may have cleared some of these.
 * Receivables, payables, payroll and doctors’ fund reconciliations pass: each control account agrees with its sub-ledger.
 * Periods → Soft close is refused with a message naming the items that need attention.
 
@@ -1131,6 +1198,373 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 * November: Depreciation posted and Asset register vs ledger pass. December: Depreciation needs attention until a December run is posted.
 * After the stray journal, Asset register vs ledger needs attention with 1600 differing by 1,500. Reverse the journal to clear it.
 
+## Credit control
+
+### CC-01. A credit limit applies only after a second person approves it (control)
+
+**Tester:** Rose Credit Control Manager (Credit Control Manager), with James Debt Manager (Debt Manager)
+
+*Why:* Credit limits are set by one person and agreed by another, and each payer has a review date.
+
+**Steps**
+
+1. As the Debt Manager, open Credit control → Credit accounts and find the AAR limit of 50,000 waiting for approval. Try Approve.
+2. Sign in as Rose Credit Control Manager, open Credit accounts and try Reject with no note.
+3. Approve the AAR limit.
+4. Open AAR Insurance.
+
+**Expected**
+
+* At step 1 the Debt Manager is refused: they may propose limits but not approve them.
+* Reject needs a note.
+* After approval AAR shows a 50,000 limit with review date 31 Mar 2027, and the review lists who proposed and who approved it.
+
+### CC-02. A payer over its limit is suspended and CliniTrack is told (control)
+
+**Tester:** Rose Credit Control Manager (Credit Control Manager), with Dan Internal Auditor (Internal Auditor)
+
+*Why:* Exposure is measured against the limit and ageing; a suspended account is sent to CliniTrack so new credit can be stopped at registration.
+
+**Steps**
+
+1. Open Credit accounts. Look at the counts at the top, then at KPC (Kenya Pipeline Company) and MOH (Ministry of Health).
+2. Choose Re-check all accounts.
+3. As the Internal Auditor, open Audit trail and filter on CREDIT_STATUS_CHANGED.
+
+**Expected**
+
+* Two accounts are Suspended: KPC, with 28,000 exposure against a 25,000 limit (112% used), and MOH, whose oldest item is over 90 days past due. SHA is On watch (over 60 days).
+* Re-checking changes nothing and adds no second notice.
+* The audit trail has one CREDIT_STATUS_CHANGED entry per account that changed, each from Active.
+
+### CC-03. Reminder letters go once per step, by email or print
+
+**Tester:** Hassan AR Officer (AR Officer)
+
+*Why:* Statements at 30 days, reminders at 45 and 60, legal referral at 90; each item gets each step only once, and every dispatch is logged.
+
+**Steps**
+
+1. Open Credit control → Letters. Open the SHA second reminder and read it.
+2. Choose Run with today’s date.
+3. Choose Print letters as PDF and open the file.
+4. Look for letters to KPC or the Ministry of Health.
+
+**Expected**
+
+* There are three letters: a statement each for SHA and AAR, and a second reminder to SHA for NBO-INV-24001 (over 60 days past due).
+* Running again produces no new letters for the same items.
+* The PDF has one page per letter and the letters move to Printed. If email is configured, letters to payers with an email address are sent instead and show Sent.
+* There are none: both have an open promise to pay, so their reminders are paused.
+
+### CC-04. Change letter wording with a reason and keep the history (control)
+
+**Tester:** Rose Credit Control Manager (Credit Control Manager), with James Debt Manager (Debt Manager)
+
+*Why:* Letter wording is editable only by credit administrators, and every change is kept as a version.
+
+**Steps**
+
+1. As the Debt Manager, open Credit control → Letter wording, change a word in the Second reminder and try Save as new version.
+2. As Rose Credit Control Manager, add the line "Account reference: {{payer.code}}", give a reason and save.
+3. Try adding {{patient.name}} and save.
+4. Open version 1 from the history.
+
+**Expected**
+
+* The Debt Manager is refused.
+* Version 2 is in use, showing Rose’s name and the reason.
+* Refused: patient.name is not an allowed placeholder.
+* Version 1 still shows the starting wording; letters made before the change keep it.
+
+### CC-05. Approve a payment plan (control)
+
+**Tester:** Rose Credit Control Manager (Credit Control Manager), with James Debt Manager (Debt Manager)
+
+*Why:* Instalment plans are agreed by a second person within their approval limit, and pause reminders while kept.
+
+**Steps**
+
+1. As the Debt Manager, open Credit control → Payment plans and try Approve on the Ministry of Health plan.
+2. As Rose Credit Control Manager, approve it.
+3. Try proposing a second plan for the Ministry of Health.
+
+**Expected**
+
+* The Debt Manager is refused: they proposed it.
+* The plan becomes Active with its next instalment of 20,000 on 15 Jan 2027.
+* Refused: the debtor already has an active plan.
+
+### CC-06. A large write-off needs two approvers (control)
+
+**Tester:** Rose Credit Control Manager (Credit Control Manager), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Write-offs above the threshold need a second, different approver (C6).
+
+**Steps**
+
+1. As Rose, open Credit control → Credit rules and set "Write-offs above this amount" to 10,000. Save.
+2. As the Debt Manager, open invoice NBO-INV-24150 (KPC) and request a write-off of 12,000 on the 22,000 laboratory line, with a reason.
+3. As the Chief Accountant, open Write-offs & provisions, type a note and Approve.
+4. Approve it again as the Chief Accountant, then as the Finance Controller.
+5. Set the threshold back to 500,000.
+
+**Expected**
+
+* After step 3 the request shows First approved, awaiting second approver; nothing is posted.
+* The Chief Accountant is refused the second approval; the Finance Controller’s approval posts the write-off journal.
+
+## Treasury and cash
+
+### TR-01. Change a rule in the treasury rules table with a second person (control)
+
+**Tester:** Brian Chief Accountant (Chief Accountant), with Amina Accountant (Accountant)
+
+*Why:* Float and voucher limits, the release threshold, the cashier tolerance and the longest payment plan are kept as dated versions; one person proposes a change, another approves it.
+
+**Steps**
+
+1. As Amina Accountant, open Treasury → Treasury rules. Find "Petty cash vouchers needing approval" waiting at 1,500 from 1 Jan 2027 and try Approve.
+2. As Brian Chief Accountant, open the same page, try Reject with no note, then Approve.
+3. Look at "Cashier variance tolerance" and the history column.
+4. As Amina, propose "Largest petty cash float" of 60,000 for Nairobi from today, then Withdraw it.
+
+**Expected**
+
+* Amina is not offered Approve on her own change (only Withdraw); the server refuses it as well.
+* Reject needs a note. After approval the 1,500 change shows Approved from 1 Jan 2027, and today the value is still 2,000 (starting value).
+* The cashier tolerance shows 50 for NBO, set by Amina and approved by Brian.
+* The withdrawn change shows Cancelled and never took effect.
+
+### TR-02. A payment run above the release threshold needs two signatories (control)
+
+**Tester:** Carol Finance Controller (Finance Controller), with George Treasury Officer (Treasury Officer)
+
+*Why:* Bank signatory matrix (C3): runs above 1,000,000 (base currency) need two different releasers; at or below it, one.
+
+**Steps**
+
+1. As George Treasury Officer, open Treasury → Liquidity and find the run for Madison Medical Indemnity (MMI-2027-001) under Runs awaiting release. Open it.
+2. Read the signature panel, then choose Sign release to bank again.
+3. Sign in as Carol Finance Controller, open the same run and choose Sign release to bank.
+4. As the Internal Auditor, open Audit trail and filter on PAYMENT_RELEASE_FIRST_SIGNATURE and AP_RUN_RELEASED.
+
+**Expected**
+
+* The run (1,250,000) is Approved, shows George as the first signatory and "Waiting for a second signatory".
+* George is refused: ALREADY_SIGNED.
+* After Carol signs, the run moves to Executing with both names under the signatures and the payment instruction is issued.
+* Both entries are there; AP_RUN_RELEASED lists both signatories.
+
+### TR-03. Forecast accuracy matches a hand calculation (KPI 4.1)
+
+**Tester:** George Treasury Officer (Treasury Officer)
+
+*Why:* Each Monday the 13-week forecast is frozen; accuracy = 100 − |actual − forecast| ÷ actual × 100, where actual is the book cash in the bank accounts at the end of that week.
+
+**Steps**
+
+1. Open Treasury → Forecast accuracy. Note the Forecast and Actual for the week of 2 Nov 2026.
+2. Open Reports → Trial balance as at 8 Nov 2026 and add up accounts 1000, 1010 and 1050.
+3. Work out 100 − |actual − forecast| ÷ |actual| × 100 by hand. (Book cash is below zero in the UAT company because no opening bank balance was loaded; use the figures without their sign in the divisor.)
+4. For November, add up the four weekly differences and the four actuals, all without sign, and work out 100 − total difference ÷ total actual × 100.
+5. Choose Freeze with the date empty, then Freeze again.
+
+**Expected**
+
+* The actual at step 1 equals the trial balance total at step 2.
+* The week’s accuracy equals the hand figure to two decimals.
+* The November accuracy equals the hand figure; Finance operations KPIs → 4.1 shows the same value for November.
+* The first freeze adds this week as Manual; the second is refused with ALREADY_FROZEN. Snapshots never change once frozen.
+
+### TR-04. Petty cash: approve a voucher, replenish and count (control)
+
+**Tester:** Brian Chief Accountant (Chief Accountant), with George Treasury Officer (Treasury Officer)
+
+*Why:* Floats are capped by the rules table; vouchers above the threshold need approval; replenishment posts to the ledger once a second person approves; counts are recorded.
+
+**Steps**
+
+1. As George, open Treasury → Petty cash → PC-NBO-OPD. Try to approve the 3,500 Nairobi Water voucher.
+2. As Brian, approve it.
+3. As Amina, choose Prepare replenishment. Try Approve and post as Amina.
+4. As Brian, choose Approve and post and open the journal.
+5. Look at the Position and Cash counts.
+
+**Expected**
+
+* George cannot approve (no cash:approve, and he recorded it).
+* The voucher moves to Approved.
+* A replenishment of 5,550 is prepared; Amina is refused (SOD_VIOLATION).
+* The journal debits 6100 Utilities 4,350 and 6000 Medical Supplies 1,200 and credits 1000 Bank 5,550. The three vouchers show Replenished.
+* In the box is back to 20,000. The earlier count shows 17,900 against 17,950, 50 short, with George’s note and the witness.
+
+### TR-05. Balance cashier drawers and the M-PESA till
+
+**Tester:** George Treasury Officer (Treasury Officer)
+
+*Why:* CliniTrack sends each cashier session’s closing totals; FinTrack compares the count with what was expected, the expected with the receipts it holds, and the till with the M-PESA statement.
+
+**Steps**
+
+1. Open Treasury → Cashiers and tills with dates covering 1 Dec 2026.
+2. Untick Exceptions only.
+3. Look at the M-PESA and card tills table.
+4. For Wanjiru’s session type "Cashier short; recovered from her float" and choose Reviewed.
+
+**Expected**
+
+* Wanjiru Kamau (NBO) is an Exception: cash counted 4,300 against 4,500 expected, Short 200 (beyond the 50 tolerance); M-PESA 6,200 is OK; FinTrack holds matching receipts.
+* Otieno Ouma (KSM) shows Balanced.
+* NBO M-PESA on 1 Dec: counted 6,200, receipts 6,200, statement 6,000, Short by 200.
+* The session shows who reviewed it and the note; the audit trail has CASHIER_SESSION_REVIEWED.
+
+### TR-06. Plan the week’s payments and prepare the payables meeting
+
+**Tester:** George Treasury Officer (Treasury Officer), with Faith AP Officer (AP Officer)
+
+*Why:* The priority list orders what is due (statutory, salaries, doctors, suppliers) against cash available; the payables pack shows what blocks payment.
+
+**Steps**
+
+1. Open Treasury → Payment planning and set Week from to 30 Nov 2026.
+2. Check the order of the list and the Fits column.
+3. As Faith AP Officer, open Treasury → Payables meeting.
+4. As the Finance Controller, run a management pack with Liquidity and runway, Cash forecast accuracy, Payment priority list and Payables meeting pack.
+
+**Expected**
+
+* Cash available is book cash plus the week’s expected receipts; totals by category are shown.
+* Salaries come first (no statutory item falls due that week), then doctors, then suppliers; within a category the oldest due date first. UAT book cash is below zero, so nothing fits and the shortfall is the whole amount due plus the overdraft; once one payment does not fit, none below it is marked as fitting.
+* AFD-1177 appears under match exceptions (price), KMS-9015 under invoices on hold, and the PO-2003 reagent kits under goods received, not invoiced.
+* The pack has the four sections with the same figures as the screens.
+
+## Reconciliation and reporting governance
+
+### GOV-01. Name a preparer and a reviewer for every balance sheet account (control)
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* Balance sheet reconciliation register (C4): every account with a balance has an owner, a different reviewer and a frequency.
+
+**Steps**
+
+1. Open Month-end close → Reconciliation register.
+2. Choose Add on 1400 VAT Input Recoverable, pick Amina Accountant as preparer and reviewer, and try to save.
+3. Pick Brian Chief Accountant as reviewer, frequency Monthly, and Save.
+4. As Amina Accountant, open the same page.
+
+**Expected**
+
+* Every balance sheet account with a balance except 1400 is in the register (29 accounts): monthly, fixed asset accounts quarterly and equity yearly, each with Amina preparing and Brian reviewing. 1400 shows no entry.
+* Save stays disabled while the preparer and reviewer are the same person (the server refuses it too: SOD_VIOLATION).
+* 1400 is added and shows on Account reconciliations for November as Not started.
+* Amina sees the register but has no Add or Change buttons (period:manage is needed).
+
+### GOV-02. Prepare and review a reconciliation; the ledger moving makes it stale (control)
+
+**Tester:** Amina Accountant (Accountant), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* A reconciliation is prepared with nothing left unexplained and signed off by the named reviewer, never the preparer; a later posting to the period reopens the question.
+
+**Steps**
+
+1. Open Month-end close → Account reconciliations, period 2026-11. Note the Reviewed count.
+2. Open 1500 Prepayments (Reviewed) and read the support, the reconciling item and the attached schedule.
+3. Open 2300 Accrued Expenses (Awaiting review). As Amina, look for a Review button. Then as Brian Chief Accountant choose Review and sign off.
+4. Choose Start on 1100 Debtors - SHA as Amina. Read the supporting balance that is filled in.
+5. Back on the list, as Brian approve and post the journal "Reclass prepaid insurance" (41,666.67, dated 18 Nov). Re-open Account reconciliations.
+
+**Expected**
+
+* 1 of 27 due accounts is reviewed (1500), 2300 is awaiting review and 1400 is Not in register; quarterly and yearly accounts are Not due in November.
+* Ledger 500,000.00, support 458,333.33 from the prepayment schedule, one item of 41,666.67, unexplained 0.00; reviewed by Brian.
+* Amina sees no Review button. After Brian signs, 2300 is Reviewed and the Reviewed count goes up by one.
+* The supporting balance is the receivables sub-ledger total, filled in automatically with its source; any difference to the ledger shows as unexplained.
+* 1500 shows Ledger moved (the ledger balance at 30 Nov is no longer what Brian reviewed); its detail page explains the late posting.
+
+### GOV-03. The close checklist waits for reviewed reconciliations (control)
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* The 13th close checklist item (C4): a period cannot pass while a due account is unreviewed, unless the Finance Controller signs it off with a reason.
+
+**Steps**
+
+1. Open Month-end close, period 2026-11, and expand Balance sheet reconciliations reviewed.
+2. As Brian Chief Accountant, try to sign the item off.
+3. As Carol, sign it off with the reason "Debtors and creditors reviewed in the December pack".
+
+**Expected**
+
+* The item needs attention and lists each due account that is not reviewed, with its state.
+* Brian cannot sign off; only the Finance Controller can.
+* The item shows as Signed off with Carol’s name and reason; it lapses if another reconciliation changes state.
+
+### GOV-04. A large manual journal needs a supporting document (control)
+
+**Tester:** Amina Accountant (Accountant), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Supporting documents (C5): manual journals above 100,000 need an attachment before validation and approval. Each file is hashed; a changed file is refused.
+
+**Steps**
+
+1. Open Journals and the posted journal "Opening balance: annual insurance prepaid". Download its attachment.
+2. Create a manual journal dated 25 Nov 2026: 6100 debit 150,000 / 2300 credit 150,000. Choose Validate.
+3. Attach a PDF in Supporting documents and choose Validate again.
+4. As Brian, approve the journal, then try to remove Amina’s attachment.
+5. As Dan Internal Auditor, open Audit trail and filter on DOCUMENT_ATTACHED.
+
+**Expected**
+
+* The PDF opens. The panel shows its size, who attached it and the start of its SHA-256 hash.
+* Validation is refused: SUPPORT_REQUIRED, with the total and the 100,000 threshold.
+* The journal validates.
+* Approval works. No Remove button shows for Brian; once approved, nobody can remove the support.
+* Each attachment is listed with the file name, hash and size.
+
+### GOV-05. Record statutory submissions on the compliance calendar (KPI 5.3) (control)
+
+**Tester:** Kevin Payroll Accountant (Payroll Accountant), with Carol Finance Controller (Finance Controller)
+
+*Why:* Returns, payments and reports are tracked against their due dates with the acknowledgement attached; on-time share feeds KPI 5.3. Instalment tax is four 25% payments on 20 Apr, Jun, Sep and Dec.
+
+**Steps**
+
+1. Open Compliance → Calendar with From 1 Nov 2026 and To 30 Nov 2026.
+2. Choose the Affordable Housing Levy item for 2026-10. Try Record submission without an attachment.
+3. Attach the acknowledgement, enter today’s date and reference AHL-2026-10 and choose Record submission.
+4. Set the range to 1 Jan 2027 – 31 Dec 2027 and look for Instalment tax.
+5. As Carol, open Compliance → Obligations and change the instalment tax estimate to 6,000,000.
+
+**Expected**
+
+* Six items are submitted (NSSF late, on 12 Nov), the housing levy is Overdue; Submitted on time shows 5 of 7 (71.43%).
+* Record submission is disabled until a file is attached (the server refuses it: EVIDENCE_REQUIRED).
+* The item shows Submitted late with Kevin’s name, the reference and one document.
+* Four instalments of 1,200,000 each, due 20 Apr, 20 Jun, 20 Sep and 20 Dec 2027.
+* The four open instalments become 1,500,000 each.
+
+### GOV-06. Licence renewals and the cash flow statement
+
+**Tester:** Carol Finance Controller (Finance Controller), with Amina Accountant (Accountant)
+
+*Why:* Regulatory licences are reminded ahead of expiry and renewed with the new certificate; the cash flow statement (indirect method) ties to the movement in cash.
+
+**Steps**
+
+1. Open Compliance → Licences. Choose the KMPDC hospital operating licence.
+2. Try Record renewal with a new expiry a year on, without attaching anything. Attach a certificate and try again.
+3. Open Reports → Cash flow statement, period 2026-11. Export PDF and Excel.
+4. In "Where each balance sheet account goes", set 1510 Supplier Advances to Investing and look at the statement again.
+
+**Expected**
+
+* KMPDC is Renewal due (inside its 60-day window); Carol, its owner, is emailed a reminder at the next compliance sweep (when the worker starts and every 6 hours); PPB shows one renewal; KNRA is Valid.
+* The first try is refused (attach the new certificate first); after attaching, the licence is Valid with the new expiry and the renewal is listed.
+* The statement shows operating, investing and financing sections, opening and closing cash, and Ties to cash with a difference of 0.00; both exports carry the same figures.
+* Supplier advances move from working capital to investing; the statement still ties to cash.
+
 ## Users and access
 
 ### AC-01. Approve a new starter’s role (control)
@@ -1274,6 +1708,10 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Month-end close | CL-01 to CL-04 passed; Close checklist items and who may sign them off agreed (A-CLOSE-01 to A-CLOSE-03); Received-not-invoiced accrual basis agreed with the auditors (A-CLOSE-04) | Finance Controller |
 | Fixed assets | FA-01 to FA-05 passed; Asset categories, useful lives and the capitalisation threshold agreed (A-FA-01, A-FA-02); Depreciation, disposal and transfer rules agreed with the auditors (A-FA-03 to A-FA-06) | Chief Accountant / Finance Controller |
 | Performance and reports | KP-01, KP-02, RP-01, RP-02 passed; KPI targets and weights signed off (A-KPI-*) | Finance Controller |
+| Finance operations KPIs | FO-01 to FO-03 passed; KPI definitions, default targets and amber bands agreed (A-FOP-01 to A-FOP-04); Owners named for every KPI that has data | Finance Controller / Chief Accountant |
+| Credit control | CC-01 to CC-06 passed; Status thresholds, escalation days and the large write-off threshold agreed (A-CC-*); Letter wording approved, including any legal wording | Credit Control Manager / Finance Controller |
+| Treasury and cash | TR-01 to TR-06 passed; Rules table starting values agreed: release threshold, float and voucher limits, cashier tolerance (A-TR-*); Signatories for payment and salary runs confirmed with the bank mandate | Treasury Manager / Finance Controller |
+| Reconciliation and reporting governance | GOV-01 to GOV-06 passed; Register owners, reviewers and frequencies agreed; support threshold for manual journals and document retention agreed (A-GOV-*); Compliance calendar and due dates confirmed by finance and the tax adviser (A-GOV-05) | Finance Controller |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
 | Users and access | AC-01 to AC-03 passed; Role conflicts list and who approves access agreed (A-ACC-*); Joiner, mover and leaver procedure agreed with HR (docs/runbook.md) | Finance Controller |
 | Access, audit and go-live | X-01 to X-04 passed; SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03); All Fail results fixed and re-tested, or accepted in writing; Runbook go-live checklist complete (docs/runbook.md) | Finance Director |
