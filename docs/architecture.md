@@ -213,6 +213,31 @@ flowchart LR
 * Parsing is pure and shared (`packages/shared/src/payer-files.ts`, unit-tested): column aliases, status wording, value checks, template rows and the claim-level spread. `PayerImportsService` (`src/ar/payer-imports.service.ts`) previews on upload by running the real remittance matcher without locks (`ReceiptsService.planMatch`), and on apply re-plans under an advisory lock per payer and does everything in one transaction through `ClaimsService.decide` / `changeStatus` and `ReceiptsService.createRemittanceInTx`, the same code CliniTrack events and typed remittances use.
 * A file with any row in error cannot be applied; warnings are skipped or left unapplied. A partial unique index keeps one live copy of a file per company and kind.
 
+
+### Reconciliation and reporting governance (Increment 24)
+
+```mermaid
+flowchart LR
+  REG[(gl_recon_accounts: preparer ≠ reviewer, frequency)] --> RS[ReconService.periodRows]
+  GL[(posted journal lines at period end)] --> RS
+  CB[(approved bank reconciliation at period end)] -->|support + items| START[ReconService.start]
+  SUB[AR / AP / payroll / doctors / statutory sub-ledger checks] -->|support| START
+  START --> REC[(gl_reconciliations DRAFT → PREPARED → REVIEWED + gl_recon_items)]
+  RS --> CL[Close checklist item 13 BS_RECONCILIATIONS]
+  RS --> K52[FOP KPI 5.2]
+  DOC[DocumentsService: SHA-256 on upload and download] --> ST[StorageService: MinIO / S3, local in development]
+  DOC --> DF[(doc_files: never deleted)]
+  J[JournalsService validate / approve, MANUAL above JOURNAL_ATTACHMENT_ABOVE] -->|needs a live document| DOC
+  OB[(cmp_obligations)] -->|items a year ahead, worker sweep| DI[(cmp_due_items)]
+  DI -->|submit: reference + document| K53[FOP KPI 5.3]
+  LIC[(cmp_licences)] -->|sweep: reminder once per stage| MAIL[MailerService]
+  CFS[StatementsService.cashFlow: indirect method] --> PACK[PDF / Excel / packs]
+```
+
+* The reconciliation states, frequencies, unexplained difference, bank items, document types and retention, obligation occurrences (including instalment tax), due states, on-time rate, licence states and the indirect cash flow build are pure and shared (`packages/shared/src/governance.ts`, unit-tested).
+* Reconciliation state is computed when read: REVIEWED becomes STALE if the ledger balance at the period end no longer equals the one stored at preparation, so a late posting reopens the question without a background job.
+* Database guards: `doc_files` rows cannot be deleted and only the removal fields can be set, once (`FT_DOCUMENT_IMMUTABLE`); a reviewed reconciliation and its items cannot change except by reopening (`FT_RECONCILIATION_FROZEN`); a recorded submission and licence renewal history cannot change (`FT_SUBMISSION_RECORDED`); preparer ≠ reviewer is a CHECK.
+* Objects are written once under `company/entity/id/uuid-name`, never overwritten (the local driver opens with `wx`); the hash is stored before any download can happen, and a mismatch on download returns 409 `DOCUMENT_TAMPERED` and writes `DOCUMENT_INTEGRITY_FAILED` to the audit trail.
 ## Payroll liabilities (Increment 4)
 
 ```mermaid

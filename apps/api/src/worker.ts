@@ -141,6 +141,7 @@ async function main() {
 
   // Compliance calendar: create due items a year ahead and send licence renewal reminders (once per licence and stage).
   const compliance = app.get(ComplianceService);
+  compliance.sweep().catch((err) => log.error(err));
   const complianceSweep = setInterval(() => {
     compliance.sweep().catch((err) => log.error(err));
   }, Number(process.env.COMPLIANCE_SWEEP_INTERVAL_MS ?? 21_600_000));

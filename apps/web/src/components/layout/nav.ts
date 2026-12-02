@@ -4,6 +4,7 @@ import {
   UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList, HardDrive, TrendingDown, Scale3d, Tags,
   FileUp, Gauge, Flag, CreditCard, Mail, PenLine, CalendarRange, Sliders,
   Vault, Crosshair, ListOrdered, Handshake, WalletCards, Store,
+  ScrollText, BookCheck, Waves, CalendarDays, FileBadge, ListTodo,
 } from 'lucide-react';
 
 import { Permission, permissionsFor } from '@fintrack/shared';
@@ -66,8 +67,22 @@ export const NAV: NavGroup[] = [
     items: [
       { title: 'Close checklist', href: '/close', icon: ListChecks },
       { title: 'Received not invoiced', href: '/close/accruals', icon: PackageCheck },
+      { title: 'Account reconciliations', href: '/close/reconciliations', icon: BookCheck },
+      { title: 'Reconciliation register', href: '/close/reconciliations/register', icon: ScrollText },
       { title: 'Income statement', href: '/reports/income-statement', icon: FileText, perm: P.REPORT_READ },
       { title: 'Balance sheet', href: '/reports/balance-sheet', icon: LayoutList, perm: P.REPORT_READ },
+      { title: 'Cash flow statement', href: '/reports/cash-flow', icon: Waves, perm: P.REPORT_READ },
+    ],
+  },
+  {
+    id: 'compliance',
+    label: 'Compliance',
+    icon: CalendarDays,
+    perm: P.COMPLIANCE_READ,
+    items: [
+      { title: 'Compliance calendar', href: '/compliance', icon: CalendarDays },
+      { title: 'Returns and reports', href: '/compliance/obligations', icon: ListTodo },
+      { title: 'Licences and renewals', href: '/compliance/licences', icon: FileBadge },
     ],
   },
   {

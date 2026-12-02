@@ -43,6 +43,8 @@ pnpm --filter @fintrack/web exec playwright test   # browser end-to-end; API, wo
 * Secrets come from the secret manager, never from files in images: `DATABASE_URL` (app and migrator), `REDIS_URL`,
   `JWT_SECRET`, `INTEGRATION_SECRET_*`, `PII_ENCRYPTION_KEY`, `OIDC_CLIENT_SECRET` if the client has one.
 * Worker schedules (env): `REPORT_SWEEP_INTERVAL_MS` (60 s), `DP_RETENTION_INTERVAL_MS` (24 h), `FOP_FREEZE_INTERVAL_MS` (6 h; freezes finance operations KPI results), `CREDIT_SWEEP_INTERVAL_MS` (1 h; re-checks payment plans and credit status), `DUNNING_INTERVAL_MS` (24 h; produces the day's letters), `FORECAST_SNAPSHOT_INTERVAL_MS` (6 h; freezes this week's cash forecast once per company).
+* Supporting documents (Increment 24): `STORAGE_DRIVER=s3` with `S3_BUCKET`, `S3_ENDPOINT` (MinIO or another S3-compatible store; leave unset for AWS), `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (secrets), `S3_FORCE_PATH_STYLE` (default true when an endpoint is set) and `S3_CREATE_BUCKET=true` to create the bucket at start-up. The API refuses to start in production with the local driver unless `STORAGE_ALLOW_LOCAL=true`; in development the local driver writes to `STORAGE_LOCAL_DIR` (default `apps/api/var/documents`). Turn on bucket versioning or object locking where the store offers it: FinTrack never deletes a document and checks each file's SHA-256 on download.
+* `COMPLIANCE_SWEEP_INTERVAL_MS` (6 h; also at worker start): creates compliance due items a year ahead and emails licence renewal reminders once per licence and stage.
 * Email for credit control letters: `MAIL_TRANSPORT` (`mailtrap`, or `none` to print only; `memory` is for tests), `MAILTRAP_API_TOKEN` (a secret), `MAILTRAP_API_URL` (default `https://send.api.mailtrap.io/api/send`), `MAIL_FROM` and `MAIL_FROM_NAME`. Without a token, letters can only be printed.
 * Appoint at least two people with an all-companies `DATA_PROTECTION_OFFICER` grant, and the first all-company
   System Administrator and Finance Controller (A-ACC-05).
@@ -63,6 +65,7 @@ FinTrack runs on **one Linux server with Docker Compose** (A-OPS-05), from [`dep
 | `grants` | Re-applies [`deploy/postgres/roles.sql`](../deploy/postgres/roles.sql) after migrating. |
 | `postgres` | PostgreSQL 16; every write-ahead log segment is archived to `/srv/fintrack/wal` (at least every 5 minutes). |
 | `redis` | Redis 7 with append-only persistence and a password, for queues and shared rate limits. |
+| `minio` (profile `minio`, on by default) | MinIO document store for supporting documents, data in `/srv/fintrack/minio`. Replace it with any S3-compatible store by setting `S3_ENDPOINT` and the keys (A-GOV-03). |
 | `backup` (profile `ops`) | Nightly logical dump, run from cron. |
 
 Database roles: `fintrack_migrator` owns the schema and runs migrations; `fintrack_app` (the API and worker) can
@@ -115,10 +118,10 @@ Both run as user 1000 with a read-only root filesystem. The web image calls the 
    ```cron
    30 1 * * *  root  cd /srv/fintrack/app/deploy/compose && docker compose --profile ops run --rm backup >> /var/log/fintrack-backup.log 2>&1
    0 2 * * 0   root  cd /srv/fintrack/app/deploy/compose && docker compose exec -T -u postgres postgres bash /fintrack/scripts/basebackup.sh >> /var/log/fintrack-backup.log 2>&1
-   */5 * * * * root  rsync -aR --delete-after /srv/fintrack/./wal /srv/fintrack/./backups backup-host:/fintrack/   # or rclone to object storage
+   */5 * * * * root  rsync -aR --delete-after /srv/fintrack/./wal /srv/fintrack/./backups /srv/fintrack/./minio backup-host:/fintrack/   # or rclone to object storage
    ```
-   The off-site copy is what protects against losing the server: copy both `/srv/fintrack/backups` and
-   `/srv/fintrack/wal` every 5 minutes to storage in another building or region, encrypted at rest.
+   The off-site copy is what protects against losing the server: copy `/srv/fintrack/backups`,
+   `/srv/fintrack/wal` and the document store `/srv/fintrack/minio` (or replicate the bucket) every 5 minutes to storage in another building or region, encrypted at rest.
 
 ## Backups and restore
 

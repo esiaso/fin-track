@@ -643,6 +643,30 @@ erDiagram
   tr_cashier_sessions |o..o{ ar_remittances : "cashier_session_ref"
 ```
 
+## Reconciliation and reporting governance (Increment 24)
+
+`accounts` gain `cash_flow_class` (null: derived). `doc_files` hold every supporting document (entity type and id, SHA-256, size, storage driver and key, retain-until, removal with reason; never deleted). `gl_recon_accounts` is the register (unique per company and account; preparer ≠ reviewer). `gl_reconciliations` (unique per register entry and period; DRAFT → PREPARED → REVIEWED, with the ledger balance stored at preparation) have `gl_recon_items`. `cmp_obligations` (unique per company and code) generate `cmp_due_items` (unique per obligation and period label, with the instalment number and amount for instalment tax). `cmp_licences` have `cmp_licence_renewals`; `cmp_reminders` (unique per kind, entity and stage) make each reminder go once.
+
+```mermaid
+erDiagram
+  companies ||--o{ doc_files : documents
+  companies ||--o{ gl_recon_accounts : register
+  accounts ||--o| gl_recon_accounts : "register entry"
+  users ||--o{ gl_recon_accounts : "preparer / reviewer"
+  gl_recon_accounts ||--o{ gl_reconciliations : "per period"
+  fiscal_periods ||--o{ gl_reconciliations : period
+  gl_reconciliations ||--o{ gl_recon_items : items
+  companies ||--o{ cmp_obligations : obligations
+  cmp_obligations ||--o{ cmp_due_items : "due items"
+  companies ||--o{ cmp_licences : licences
+  facilities |o--o{ cmp_licences : facility
+  cmp_licences ||--o{ cmp_licence_renewals : renewals
+  journals |o..o{ doc_files : "entity JOURNAL"
+  gl_reconciliations |o..o{ doc_files : "entity RECONCILIATION"
+  cmp_due_items |o..o{ doc_files : "entity COMPLIANCE_ITEM"
+  cmp_licences |o..o{ doc_files : "entity LICENCE"
+```
+
 ## Credit control (Increment 22)
 
 `ar_credit_accounts` hold one row per payer: the approved limit, review date and assessment (from the approved `ar_credit_reviews` row), contact details for letters, unbilled work in progress and the last measured exposure, oldest days past due and status. `ar_credit_reviews` are proposed and decided by different people (CHECK). `ar_credit_settings` hold the company's thresholds. `ar_dunning_rules` are the ladder steps. `ar_letter_templates` point at their current version in `ar_letter_template_versions` (append-only). `ar_letters` (number `LTR-nnnnnn`) record the rendered subject and body, channel, recipient, status and attempts; `ar_letter_items` (append-only, unique per item and step) the items each letter covered. `ar_payment_plans` (number `PPL-nnnnnn`) have `ar_payment_plan_instalments`. `ar_write_offs` gain the first approver for large write-offs.

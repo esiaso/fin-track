@@ -146,6 +146,21 @@ const tones: Record<string, string> = {
   BACKDATED: 'bg-amber-soft text-amber',
   SCHEDULED: 'bg-primary-soft text-primary',
   REPLENISHED: 'bg-blue-soft text-blue',
+  // reconciliation register, compliance calendar, licences
+  NOT_IN_REGISTER: 'bg-red-soft text-red',
+  NOT_STARTED: 'bg-amber-soft text-amber',
+  PREPARED: 'bg-primary-soft text-primary',
+  REVIEWED: 'bg-green-soft text-green',
+  STALE: 'bg-red-soft text-red',
+  NOT_DUE: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  UPCOMING: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  DUE_SOON: 'bg-amber-soft text-amber',
+  SUBMITTED_ON_TIME: 'bg-green-soft text-green',
+  SUBMITTED_LATE: 'bg-amber-soft text-amber',
+  NOT_APPLICABLE: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  VALID: 'bg-green-soft text-green',
+  RENEWAL_DUE: 'bg-amber-soft text-amber',
+  EXPIRED: 'bg-red-soft text-red',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

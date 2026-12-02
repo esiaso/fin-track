@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-87 cases in 18 areas. Cases marked **control** check that something is refused.
+93 cases in 19 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -10,16 +10,16 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 | Sign in as | Role | Tests |
 |---|---|---|
-| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03, FA-01, FA-02, FA-03, FA-04, TR-01 |
-| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FO-02, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04, CC-06, TR-01, TR-04 |
-| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FO-01, FO-02, FO-03, FX-01, CL-01, CL-03, CL-04, FA-05, TR-02, AC-01, AC-02, AC-03, X-04 |
+| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03, FA-01, FA-02, FA-03, FA-04, TR-01, GOV-02, GOV-04, GOV-06 |
+| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FO-02, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04, CC-06, TR-01, TR-04, GOV-02, GOV-04 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FO-01, FO-02, FO-03, FX-01, CL-01, CL-03, CL-04, FA-05, TR-02, GOV-01, GOV-03, GOV-05, GOV-06, AC-01, AC-02, AC-03, X-04 |
 | Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, CC-02, X-02, X-03, X-04 |
 | Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, TR-06, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01, TR-02, TR-03, TR-04, TR-05, TR-06 |
 | Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, AR-08, AR-10, CB-04, FX-02, CC-03 |
 | Irene Claims Officer | Claims Officer | AR-04, AR-09 |
 | James Debt Manager | Debt Manager | AR-05, AR-08, AR-10, KP-01, CC-01, CC-04, CC-05 |
-| Kevin Payroll Accountant | Payroll Accountant | PR-04 |
+| Kevin Payroll Accountant | Payroll Accountant | PR-04, GOV-05 |
 | Lucy Doctor Fees Accountant | Accountant (doctors’ fees) | DR-01, DR-02, DR-03 |
 | Mary Claims Manager | Claims Manager | AR-09, KP-02 |
 | Nelson Debt Officer | Debt Officer | KP-01 |
@@ -1047,7 +1047,7 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 **Expected**
 
-* Needing attention: the unposted journal “Reclass prepaid insurance”; AFD-1177 waiting with a match exception; the resent KMS 8902 invoice that was dead-lettered; bank and cash accounts not reconciled to 30 Nov; USD balances not revalued at 30 Nov; three PO lines (290,500) received and not invoiced; depreciation not posted (FA-000001 CT scanner, 100,000 for October and November); the asset register short of the ledger on 1600 by 1,242,624 (the ultrasound probes not yet capitalised). Cases already run (AP-01, CB-03, FX-04, FA-01 to FA-03) may have cleared some of these.
+* Needing attention: the unposted journal “Reclass prepaid insurance”; AFD-1177 waiting with a match exception; the resent KMS 8902 invoice that was dead-lettered; bank and cash accounts not reconciled to 30 Nov; USD balances not revalued at 30 Nov; three PO lines (290,500) received and not invoiced; depreciation not posted (FA-000001 CT scanner, 100,000 for October and November); the asset register short of the ledger on 1600 by 1,242,624 (the ultrasound probes not yet capitalised); balance sheet reconciliations not reviewed (only 1500 Prepayments is reviewed; 1400 is not in the register). Cases already run (AP-01, CB-03, FX-04, FA-01 to FA-03) may have cleared some of these.
 * Receivables, payables, payroll and doctors’ fund reconciliations pass: each control account agrees with its sub-ledger.
 * Periods → Soft close is refused with a message naming the items that need attention.
 
@@ -1439,6 +1439,132 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 * AFD-1177 appears under match exceptions (price), KMS-9015 under invoices on hold, and the PO-2003 reagent kits under goods received, not invoiced.
 * The pack has the four sections with the same figures as the screens.
 
+## Reconciliation and reporting governance
+
+### GOV-01. Name a preparer and a reviewer for every balance sheet account (control)
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* Balance sheet reconciliation register (C4): every account with a balance has an owner, a different reviewer and a frequency.
+
+**Steps**
+
+1. Open Month-end close → Reconciliation register.
+2. Choose Add on 1400 VAT Input Recoverable, pick Amina Accountant as preparer and reviewer, and try to save.
+3. Pick Brian Chief Accountant as reviewer, frequency Monthly, and Save.
+4. As Amina Accountant, open the same page.
+
+**Expected**
+
+* Every balance sheet account with a balance except 1400 is in the register (29 accounts): monthly, fixed asset accounts quarterly and equity yearly, each with Amina preparing and Brian reviewing. 1400 shows no entry.
+* Save stays disabled while the preparer and reviewer are the same person (the server refuses it too: SOD_VIOLATION).
+* 1400 is added and shows on Account reconciliations for November as Not started.
+* Amina sees the register but has no Add or Change buttons (period:manage is needed).
+
+### GOV-02. Prepare and review a reconciliation; the ledger moving makes it stale (control)
+
+**Tester:** Amina Accountant (Accountant), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* A reconciliation is prepared with nothing left unexplained and signed off by the named reviewer, never the preparer; a later posting to the period reopens the question.
+
+**Steps**
+
+1. Open Month-end close → Account reconciliations, period 2026-11. Note the Reviewed count.
+2. Open 1500 Prepayments (Reviewed) and read the support, the reconciling item and the attached schedule.
+3. Open 2300 Accrued Expenses (Awaiting review). As Amina, look for a Review button. Then as Brian Chief Accountant choose Review and sign off.
+4. Choose Start on 1100 Debtors - SHA as Amina. Read the supporting balance that is filled in.
+5. Back on the list, as Brian approve and post the journal "Reclass prepaid insurance" (41,666.67, dated 18 Nov). Re-open Account reconciliations.
+
+**Expected**
+
+* 1 of 27 due accounts is reviewed (1500), 2300 is awaiting review and 1400 is Not in register; quarterly and yearly accounts are Not due in November.
+* Ledger 500,000.00, support 458,333.33 from the prepayment schedule, one item of 41,666.67, unexplained 0.00; reviewed by Brian.
+* Amina sees no Review button. After Brian signs, 2300 is Reviewed and the Reviewed count goes up by one.
+* The supporting balance is the receivables sub-ledger total, filled in automatically with its source; any difference to the ledger shows as unexplained.
+* 1500 shows Ledger moved (the ledger balance at 30 Nov is no longer what Brian reviewed); its detail page explains the late posting.
+
+### GOV-03. The close checklist waits for reviewed reconciliations (control)
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* The 13th close checklist item (C4): a period cannot pass while a due account is unreviewed, unless the Finance Controller signs it off with a reason.
+
+**Steps**
+
+1. Open Month-end close, period 2026-11, and expand Balance sheet reconciliations reviewed.
+2. As Brian Chief Accountant, try to sign the item off.
+3. As Carol, sign it off with the reason "Debtors and creditors reviewed in the December pack".
+
+**Expected**
+
+* The item needs attention and lists each due account that is not reviewed, with its state.
+* Brian cannot sign off; only the Finance Controller can.
+* The item shows as Signed off with Carol’s name and reason; it lapses if another reconciliation changes state.
+
+### GOV-04. A large manual journal needs a supporting document (control)
+
+**Tester:** Amina Accountant (Accountant), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* Supporting documents (C5): manual journals above 100,000 need an attachment before validation and approval. Each file is hashed; a changed file is refused.
+
+**Steps**
+
+1. Open Journals and the posted journal "Opening balance: annual insurance prepaid". Download its attachment.
+2. Create a manual journal dated 25 Nov 2026: 6100 debit 150,000 / 2300 credit 150,000. Choose Validate.
+3. Attach a PDF in Supporting documents and choose Validate again.
+4. As Brian, approve the journal, then try to remove Amina’s attachment.
+5. As Dan Internal Auditor, open Audit trail and filter on DOCUMENT_ATTACHED.
+
+**Expected**
+
+* The PDF opens. The panel shows its size, who attached it and the start of its SHA-256 hash.
+* Validation is refused: SUPPORT_REQUIRED, with the total and the 100,000 threshold.
+* The journal validates.
+* Approval works. No Remove button shows for Brian; once approved, nobody can remove the support.
+* Each attachment is listed with the file name, hash and size.
+
+### GOV-05. Record statutory submissions on the compliance calendar (KPI 5.3) (control)
+
+**Tester:** Kevin Payroll Accountant (Payroll Accountant), with Carol Finance Controller (Finance Controller)
+
+*Why:* Returns, payments and reports are tracked against their due dates with the acknowledgement attached; on-time share feeds KPI 5.3. Instalment tax is four 25% payments on 20 Apr, Jun, Sep and Dec.
+
+**Steps**
+
+1. Open Compliance → Calendar with From 1 Nov 2026 and To 30 Nov 2026.
+2. Choose the Affordable Housing Levy item for 2026-10. Try Record submission without an attachment.
+3. Attach the acknowledgement, enter today’s date and reference AHL-2026-10 and choose Record submission.
+4. Set the range to 1 Jan 2027 – 31 Dec 2027 and look for Instalment tax.
+5. As Carol, open Compliance → Obligations and change the instalment tax estimate to 6,000,000.
+
+**Expected**
+
+* Six items are submitted (NSSF late, on 12 Nov), the housing levy is Overdue; Submitted on time shows 5 of 7 (71.43%).
+* Record submission is disabled until a file is attached (the server refuses it: EVIDENCE_REQUIRED).
+* The item shows Submitted late with Kevin’s name, the reference and one document.
+* Four instalments of 1,200,000 each, due 20 Apr, 20 Jun, 20 Sep and 20 Dec 2027.
+* The four open instalments become 1,500,000 each.
+
+### GOV-06. Licence renewals and the cash flow statement
+
+**Tester:** Carol Finance Controller (Finance Controller), with Amina Accountant (Accountant)
+
+*Why:* Regulatory licences are reminded ahead of expiry and renewed with the new certificate; the cash flow statement (indirect method) ties to the movement in cash.
+
+**Steps**
+
+1. Open Compliance → Licences. Choose the KMPDC hospital operating licence.
+2. Try Record renewal with a new expiry a year on, without attaching anything. Attach a certificate and try again.
+3. Open Reports → Cash flow statement, period 2026-11. Export PDF and Excel.
+4. In "Where each balance sheet account goes", set 1510 Supplier Advances to Investing and look at the statement again.
+
+**Expected**
+
+* KMPDC is Renewal due (inside its 60-day window); Carol, its owner, is emailed a reminder at the next compliance sweep (when the worker starts and every 6 hours); PPB shows one renewal; KNRA is Valid.
+* The first try is refused (attach the new certificate first); after attaching, the licence is Valid with the new expiry and the renewal is listed.
+* The statement shows operating, investing and financing sections, opening and closing cash, and Ties to cash with a difference of 0.00; both exports carry the same figures.
+* Supplier advances move from working capital to investing; the statement still ties to cash.
+
 ## Users and access
 
 ### AC-01. Approve a new starter’s role (control)
@@ -1585,6 +1711,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Finance operations KPIs | FO-01 to FO-03 passed; KPI definitions, default targets and amber bands agreed (A-FOP-01 to A-FOP-04); Owners named for every KPI that has data | Finance Controller / Chief Accountant |
 | Credit control | CC-01 to CC-06 passed; Status thresholds, escalation days and the large write-off threshold agreed (A-CC-*); Letter wording approved, including any legal wording | Credit Control Manager / Finance Controller |
 | Treasury and cash | TR-01 to TR-06 passed; Rules table starting values agreed: release threshold, float and voucher limits, cashier tolerance (A-TR-*); Signatories for payment and salary runs confirmed with the bank mandate | Treasury Manager / Finance Controller |
+| Reconciliation and reporting governance | GOV-01 to GOV-06 passed; Register owners, reviewers and frequencies agreed; support threshold for manual journals and document retention agreed (A-GOV-*); Compliance calendar and due dates confirmed by finance and the tax adviser (A-GOV-05) | Finance Controller |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
 | Users and access | AC-01 to AC-03 passed; Role conflicts list and who approves access agreed (A-ACC-*); Joiner, mover and leaver procedure agreed with HR (docs/runbook.md) | Finance Controller |
 | Access, audit and go-live | X-01 to X-04 passed; SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03); All Fail results fixed and re-tested, or accepted in writing; Runbook go-live checklist complete (docs/runbook.md) | Finance Director |
