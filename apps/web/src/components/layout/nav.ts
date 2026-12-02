@@ -4,7 +4,7 @@ import {
   UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList, HardDrive, TrendingDown, Scale3d, Tags,
   FileUp, Gauge, Flag, CreditCard, Mail, PenLine, CalendarRange, Sliders,
   Vault, Crosshair, ListOrdered, Handshake, WalletCards, Store,
-  ScrollText, BookCheck, Waves, CalendarDays, FileBadge, ListTodo,
+  ScrollText, BookCheck, Waves, CalendarDays, FileBadge, ListTodo, Tag,
 } from 'lucide-react';
 
 import { Permission, permissionsFor } from '@fintrack/shared';
@@ -83,6 +83,19 @@ export const NAV: NavGroup[] = [
       { title: 'Compliance calendar', href: '/compliance', icon: CalendarDays },
       { title: 'Returns and reports', href: '/compliance/obligations', icon: ListTodo },
       { title: 'Licences and renewals', href: '/compliance/licences', icon: FileBadge },
+    ],
+  },
+  {
+    id: 'tariff',
+    label: 'Tariff',
+    icon: Tag,
+    perm: P.TARIFF_READ,
+    items: [
+      { title: 'Chargemaster', href: '/tariff', icon: Tag },
+      { title: 'Price changes', href: '/tariff/changes', icon: Gavel },
+      { title: 'Costs for pricing', href: '/tariff/costs', icon: Calculator },
+      { title: 'Tariff reviews', href: '/tariff/reviews', icon: CalendarCheck2 },
+      { title: 'Billed price exceptions', href: '/tariff/exceptions', icon: FileWarning },
     ],
   },
   {

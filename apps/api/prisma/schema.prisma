@@ -998,6 +998,8 @@ model ArInvoice {
   patientRef     String?    @map("patient_ref")
   /// Payer membership reference as sent by CliniTrack (already redacted upstream).
   memberRef      String?    @map("member_ref")
+  /// Increment 25: the payer scheme, for scheme prices.
+  schemeCode     String?    @map("scheme_code")
   encounterRef   String?    @map("encounter_ref")
   total          Decimal    @db.Decimal(20, 4)
   status         DocStatus  @default(POSTED)
@@ -1020,15 +1022,19 @@ model ArInvoice {
 }
 
 model ArInvoiceLine {
-  id           String  @id @default(uuid()) @db.Uuid
-  invoiceId    String  @map("invoice_id") @db.Uuid
-  lineNo       Int     @map("line_no")
-  sourceLineId String  @map("source_line_id")
-  serviceLine  String  @map("service_line")
-  revenueKey   String  @map("revenue_key")
-  departmentId String? @map("department_id") @db.Uuid
-  amount       Decimal @db.Decimal(20, 4)
-  doctorRef    String? @map("doctor_ref")
+  id           String   @id @default(uuid()) @db.Uuid
+  invoiceId    String   @map("invoice_id") @db.Uuid
+  lineNo       Int      @map("line_no")
+  sourceLineId String   @map("source_line_id")
+  serviceLine  String   @map("service_line")
+  revenueKey   String   @map("revenue_key")
+  departmentId String?  @map("department_id") @db.Uuid
+  amount       Decimal  @db.Decimal(20, 4)
+  doctorRef    String?  @map("doctor_ref")
+  /// Increment 25: what CliniTrack billed, for the tariff check (optional in the event).
+  serviceCode  String?  @map("service_code")
+  quantity     Decimal? @db.Decimal(16, 4)
+  unitPrice    Decimal? @map("unit_price") @db.Decimal(20, 4)
 
   invoice ArInvoice @relation(fields: [invoiceId], references: [id])
   items   ArItem[]
@@ -4275,4 +4281,267 @@ model CmpReminder {
 
   @@unique([kind, entityId, remindKey])
   @@map("cmp_reminders")
+}
+
+// ───────────── Tariff governance (Increment 25) ─────────────
+// FinTrack holds the approved tariff and CliniTrack applies it (question 2). Approved price versions never change;
+// a later version for the same service, payer and scheme takes over from its date.
+
+enum TariffSource {
+  CLINITRACK
+  IMPORT
+  MANUAL
+}
+
+/// The chargemaster: services CliniTrack bills, kept in step by clinitrack.service.upserted or imported at go-live.
+model TrfService {
+  id             String       @id @default(uuid()) @db.Uuid
+  companyId      String       @map("company_id") @db.Uuid
+  code           String
+  name           String
+  category       String
+  departmentCode String?      @map("department_code")
+  active         Boolean      @default(true)
+  source         TariffSource
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  components TrfPackageComponent[] @relation("package")
+  prices     TrfPrice[]
+
+  @@unique([companyId, code])
+  @@map("trf_services")
+}
+
+/// What a package (category PACKAGE) includes; the package has one price of its own.
+model TrfPackageComponent {
+  id          String  @id @default(uuid()) @db.Uuid
+  packageId   String  @map("package_id") @db.Uuid
+  serviceCode String  @map("service_code")
+  quantity    Decimal @db.Decimal(12, 4)
+
+  package TrfService @relation("package", fields: [packageId], references: [id])
+
+  @@unique([packageId, serviceCode])
+  @@map("trf_package_components")
+}
+
+/// One approved price version. Written only when a change request is approved; never updated or deleted.
+model TrfPrice {
+  id              String   @id @default(uuid()) @db.Uuid
+  companyId       String   @map("company_id") @db.Uuid
+  serviceId       String   @map("service_id") @db.Uuid
+  payerId         String?  @map("payer_id") @db.Uuid
+  schemeCode      String?  @map("scheme_code")
+  currency        String
+  unitPrice       Decimal  @map("unit_price") @db.Decimal(20, 4)
+  effectiveFrom   DateTime @map("effective_from") @db.Date
+  changeRequestId String   @map("change_request_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  service TrfService @relation(fields: [serviceId], references: [id])
+
+  @@index([companyId, serviceId, effectiveFrom])
+  @@map("trf_prices")
+}
+
+enum TariffChangeStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+/// A price change request: one or more new prices from one date, approved by the Tariff Committee.
+model TrfChangeRequest {
+  id                String             @id @default(uuid()) @db.Uuid
+  companyId         String             @map("company_id") @db.Uuid
+  requestNo         String             @map("request_no")
+  title             String
+  reason            String
+  currency          String
+  effectiveFrom     DateTime           @map("effective_from") @db.Date
+  /// The date the prices actually start: the requested date, or the approval date if that was later.
+  appliedFrom       DateTime?          @map("applied_from") @db.Date
+  status            TariffChangeStatus @default(DRAFT)
+  approvalsRequired Int?               @map("approvals_required")
+  reviewId          String?            @map("review_id") @db.Uuid
+  requestedBy       String             @map("requested_by") @db.Uuid
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  submittedAt       DateTime?          @map("submitted_at") @db.Timestamptz(6)
+  decidedAt         DateTime?          @map("decided_at") @db.Timestamptz(6)
+  publishedAt       DateTime?          @map("published_at") @db.Timestamptz(6)
+  returnNote        String?            @map("return_note")
+
+  lines     TrfChangeLine[]
+  approvals TrfApproval[]
+
+  @@unique([companyId, requestNo])
+  @@index([companyId, status])
+  @@map("trf_change_requests")
+}
+
+model TrfChangeLine {
+  id            String   @id @default(uuid()) @db.Uuid
+  requestId     String   @map("request_id") @db.Uuid
+  serviceId     String   @map("service_id") @db.Uuid
+  payerId       String?  @map("payer_id") @db.Uuid
+  schemeCode    String?  @map("scheme_code")
+  /// The price in force on the effective date when the line was added (null: a new price).
+  currentPrice  Decimal? @map("current_price") @db.Decimal(20, 4)
+  proposedPrice Decimal  @map("proposed_price") @db.Decimal(20, 4)
+  note          String?
+
+  request TrfChangeRequest @relation(fields: [requestId], references: [id])
+  costs   TrfCostLine[]
+
+  @@unique([requestId, serviceId, payerId, schemeCode])
+  @@map("trf_change_lines")
+}
+
+enum TariffCostKind {
+  ITEM
+  STAFF
+  OTHER
+}
+
+/// The direct cost behind a proposed price: items at their cost, staff minutes at the cadre's hourly rate, other costs.
+model TrfCostLine {
+  id          String         @id @default(uuid()) @db.Uuid
+  lineId      String         @map("line_id") @db.Uuid
+  kind        TariffCostKind
+  ref         String
+  description String
+  quantity    Decimal        @db.Decimal(12, 4)
+  unitCost    Decimal        @map("unit_cost") @db.Decimal(20, 4)
+
+  line TrfChangeLine @relation(fields: [lineId], references: [id])
+
+  @@map("trf_cost_lines")
+}
+
+enum TariffDecision {
+  APPROVE
+  REJECT
+}
+
+/// One committee member's decision on a submitted change (unique per member).
+model TrfApproval {
+  id        String         @id @default(uuid()) @db.Uuid
+  requestId String         @map("request_id") @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  decision  TariffDecision
+  note      String?
+  decidedAt DateTime       @default(now()) @map("decided_at") @db.Timestamptz(6)
+
+  request TrfChangeRequest @relation(fields: [requestId], references: [id])
+
+  @@unique([requestId, userId])
+  @@map("trf_approvals")
+}
+
+/// Item costs for the margin calculation: imported now, from SupplyTrack later. Versions by date; never updated.
+model TrfItemCost {
+  id            String       @id @default(uuid()) @db.Uuid
+  companyId     String       @map("company_id") @db.Uuid
+  itemCode      String       @map("item_code")
+  name          String
+  unit          String
+  unitCost      Decimal      @map("unit_cost") @db.Decimal(20, 4)
+  effectiveFrom DateTime     @map("effective_from") @db.Date
+  source        TariffSource
+  createdBy     String       @map("created_by") @db.Uuid
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([companyId, itemCode, effectiveFrom])
+  @@map("trf_item_costs")
+}
+
+enum TariffRateStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+}
+
+/// Staff cost per hour by cadre (e.g. NURSE, CONSULTANT), proposed by one person and approved by another.
+model TrfStaffRate {
+  id            String           @id @default(uuid()) @db.Uuid
+  companyId     String           @map("company_id") @db.Uuid
+  cadre         String
+  name          String
+  hourlyRate    Decimal          @map("hourly_rate") @db.Decimal(20, 4)
+  effectiveFrom DateTime         @map("effective_from") @db.Date
+  status        TariffRateStatus @default(PROPOSED)
+  proposedBy    String           @map("proposed_by") @db.Uuid
+  proposedAt    DateTime         @default(now()) @map("proposed_at") @db.Timestamptz(6)
+  decidedBy     String?          @map("decided_by") @db.Uuid
+  decidedAt     DateTime?        @map("decided_at") @db.Timestamptz(6)
+
+  @@index([companyId, cadre, effectiveFrom])
+  @@map("trf_staff_rates")
+}
+
+/// The departmental review schedule (KPI 6.2): each department's tariff is reviewed at its frequency.
+model TrfReviewSchedule {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  departmentCode String   @map("department_code")
+  name           String
+  frequency      String
+  firstDue       DateTime @map("first_due") @db.Date
+  ownerUserId    String?  @map("owner_user_id") @db.Uuid
+  active         Boolean  @default(true)
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reviews TrfReview[]
+
+  @@unique([companyId, departmentCode])
+  @@map("trf_review_schedules")
+}
+
+model TrfReview {
+  id          String    @id @default(uuid()) @db.Uuid
+  scheduleId  String    @map("schedule_id") @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  dueDate     DateTime  @map("due_date") @db.Date
+  completedOn DateTime? @map("completed_on") @db.Date
+  completedBy String?   @map("completed_by") @db.Uuid
+  outcome     String?
+  notes       String?
+
+  schedule TrfReviewSchedule @relation(fields: [scheduleId], references: [id])
+
+  @@unique([scheduleId, dueDate])
+  @@index([companyId, dueDate])
+  @@map("trf_reviews")
+}
+
+/// An invoice line billed at a price other than the approved tariff for its date (or with no tariff).
+model TrfPriceException {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  facilityId    String    @map("facility_id") @db.Uuid
+  invoiceId     String    @map("invoice_id") @db.Uuid
+  invoiceLineId String    @unique @map("invoice_line_id") @db.Uuid
+  invoiceNumber String    @map("invoice_number")
+  invoiceDate   DateTime  @map("invoice_date") @db.Date
+  serviceCode   String    @map("service_code")
+  payerId       String?   @map("payer_id") @db.Uuid
+  schemeCode    String?   @map("scheme_code")
+  quantity      Decimal   @db.Decimal(16, 4)
+  billedPrice   Decimal   @map("billed_price") @db.Decimal(20, 4)
+  tariffPrice   Decimal?  @map("tariff_price") @db.Decimal(20, 4)
+  difference    Decimal?  @db.Decimal(20, 4)
+  result        String
+  status        String    @default("OPEN")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  resolvedBy    String?   @map("resolved_by") @db.Uuid
+  resolvedAt    DateTime? @map("resolved_at") @db.Timestamptz(6)
+  resolution    String?
+
+  @@index([companyId, status])
+  @@index([companyId, invoiceDate])
+  @@map("trf_price_exceptions")
 }

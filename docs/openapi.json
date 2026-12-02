@@ -8474,6 +8474,937 @@
         ]
       }
     },
+    "/api/v1/tariff/services": {
+      "get": {
+        "operationId": "TariffController_services",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "active",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Chargemaster services with the cash price in force today and the next approved change",
+        "tags": [
+          "tariff"
+        ]
+      },
+      "post": {
+        "operationId": "TariffController_saveService",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add or update a service by code (services normally arrive from CliniTrack)",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/services/{id}": {
+      "get": {
+        "operationId": "TariffController_service",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A service with its package components and every price version by payer and scheme",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/price": {
+      "get": {
+        "operationId": "TariffController_price",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceCode",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "payerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "schemeCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The approved price for a service, payer and scheme on a date (scheme, else payer, else cash)",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/imports/template": {
+      "get": {
+        "operationId": "TariffController_template",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "SERVICES",
+                "ITEM_COSTS"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/imports": {
+      "post": {
+        "operationId": "TariffController_importFile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TariffImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Import the chargemaster or the item cost list from CSV or Excel; every row is checked before anything is saved",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/item-costs": {
+      "get": {
+        "operationId": "TariffController_itemCosts",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      },
+      "post": {
+        "operationId": "TariffController_addItemCosts",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemCostsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add item cost versions; earlier versions stay",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/staff-rates": {
+      "get": {
+        "operationId": "TariffController_staffRates",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      },
+      "post": {
+        "operationId": "TariffController_proposeRate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose an hourly staff cost rate for a cadre; another person approves it",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/staff-rates/{id}/approve": {
+      "post": {
+        "operationId": "TariffController_approveRate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/staff-rates/{id}/reject": {
+      "post": {
+        "operationId": "TariffController_rejectRate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes": {
+      "get": {
+        "operationId": "TariffController_listChanges",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "DRAFT",
+                "SUBMITTED",
+                "APPROVED",
+                "REJECTED",
+                "WITHDRAWN"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      },
+      "post": {
+        "operationId": "TariffController_createChange",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start a price change request (draft)",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/{id}": {
+      "get": {
+        "operationId": "TariffController_getChange",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A change request with each line’s current and proposed price, direct cost and margin, and the committee decisions",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/{id}/lines": {
+      "post": {
+        "operationId": "TariffController_addLine",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeLineDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a service price (cash, payer or payer and scheme) with its direct costs",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/lines/{lineId}": {
+      "delete": {
+        "operationId": "TariffController_removeLine",
+        "parameters": [
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/{id}/submit": {
+      "post": {
+        "operationId": "TariffController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send the draft to the Tariff Committee",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/{id}/withdraw": {
+      "post": {
+        "operationId": "TariffController_withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/{id}/decide": {
+      "post": {
+        "operationId": "TariffController_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A committee member approves or rejects; the last required approval writes the prices and publishes them to CliniTrack",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/reviews": {
+      "get": {
+        "operationId": "TariffController_listReviews",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/reviews/schedules": {
+      "post": {
+        "operationId": "TariffController_createSchedule",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/reviews/schedules/{id}": {
+      "patch": {
+        "operationId": "TariffController_updateSchedule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/reviews/{id}/complete": {
+      "post": {
+        "operationId": "TariffController_completeReview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCompleteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/exceptions": {
+      "get": {
+        "operationId": "TariffController_exceptions",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "OPEN",
+                "CORRECTED",
+                "ACCEPTED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "result",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "CliniTrack invoice lines billed at a price that differs from the approved tariff",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/exceptions/{id}/resolve": {
+      "post": {
+        "operationId": "TariffController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExceptionResolveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
     "/api/v1/treasury/rules": {
       "get": {
         "operationId": "TreasuryController_ruleList",
@@ -15100,7 +16031,9 @@
                 "KPI_SCORECARDS",
                 "FOP_KPIS",
                 "CREDIT_REVIEW",
-                "ASSET_REGISTER"
+                "ASSET_REGISTER",
+                "TARIFF_EXCEPTIONS",
+                "TARIFF_REVIEWS"
               ]
             }
           },
@@ -15148,96 +16081,37 @@
             "type": "string",
             "format": "uuid"
           },
+          "departmentCode": {
+            "type": "string",
+            "example": "LAB"
+          },
           "name": {
             "type": "string",
-            "example": "Weekly cash & collections pack"
-          },
-          "sections": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "TRIAL_BALANCE",
-                "INCOME_STATEMENT",
-                "BALANCE_SHEET",
-                "CASH_FLOW",
-                "RECON_REGISTER",
-                "COMPLIANCE_CALENDAR",
-                "AR_AGEING",
-                "CLAIM_TO_CASH",
-                "AP_AGEING",
-                "CASH_POSITION",
-                "CASH_FORECAST",
-                "LIQUIDITY",
-                "FORECAST_ACCURACY",
-                "PAYMENT_PRIORITY",
-                "PAYABLES_MEETING",
-                "RECON_EXCEPTIONS",
-                "BUDGET_VS_ACTUAL",
-                "PAYROLL_LIABILITIES",
-                "STATUTORY_AGEING",
-                "DOCTOR_FUND",
-                "KPI_SCORECARDS",
-                "FOP_KPIS",
-                "CREDIT_REVIEW",
-                "ASSET_REGISTER"
-              ]
-            }
-          },
-          "formats": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "PDF",
-                "XLSX"
-              ]
-            }
+            "example": "Laboratory"
           },
           "frequency": {
             "type": "string",
             "enum": [
-              "DAILY",
-              "WEEKLY",
-              "MONTHLY"
+              "QUARTERLY",
+              "HALF_YEARLY",
+              "ANNUAL"
             ]
           },
-          "timeOfDay": {
+          "firstDue": {
             "type": "string",
-            "example": "07:00"
+            "example": "2027-03-31"
           },
-          "timezone": {
-            "type": "string",
-            "example": "Africa/Nairobi"
-          },
-          "dayOfWeek": {
-            "type": "number",
-            "example": 1,
-            "description": "WEEKLY: 1 = Monday … 7 = Sunday"
-          },
-          "dayOfMonth": {
-            "type": "number",
-            "example": 1,
-            "description": "MONTHLY: 1–28"
-          },
-          "facilityId": {
-            "type": "string",
+          "ownerUserId": {
+            "type": "object",
             "format": "uuid"
-          },
-          "recipients": {
-            "description": "User ids who may open the generated files (they must hold report:read)",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           }
         },
         "required": [
           "companyId",
+          "departmentCode",
           "name",
-          "sections",
-          "formats",
-          "frequency"
+          "frequency",
+          "firstDue"
         ]
       },
       "ScheduleUpdateDto": {
@@ -15246,73 +16120,20 @@
           "name": {
             "type": "string"
           },
-          "sections": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "TRIAL_BALANCE",
-                "INCOME_STATEMENT",
-                "BALANCE_SHEET",
-                "CASH_FLOW",
-                "RECON_REGISTER",
-                "COMPLIANCE_CALENDAR",
-                "AR_AGEING",
-                "CLAIM_TO_CASH",
-                "AP_AGEING",
-                "CASH_POSITION",
-                "CASH_FORECAST",
-                "LIQUIDITY",
-                "FORECAST_ACCURACY",
-                "PAYMENT_PRIORITY",
-                "PAYABLES_MEETING",
-                "RECON_EXCEPTIONS",
-                "BUDGET_VS_ACTUAL",
-                "PAYROLL_LIABILITIES",
-                "STATUTORY_AGEING",
-                "DOCTOR_FUND",
-                "KPI_SCORECARDS",
-                "FOP_KPIS",
-                "CREDIT_REVIEW",
-                "ASSET_REGISTER"
-              ]
-            }
-          },
-          "formats": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "PDF",
-                "XLSX"
-              ]
-            }
-          },
           "frequency": {
             "type": "string",
             "enum": [
-              "DAILY",
-              "WEEKLY",
-              "MONTHLY"
+              "QUARTERLY",
+              "HALF_YEARLY",
+              "ANNUAL"
             ]
           },
-          "timeOfDay": {
+          "firstDue": {
             "type": "string"
           },
-          "timezone": {
-            "type": "string"
-          },
-          "dayOfWeek": {
-            "type": "number"
-          },
-          "dayOfMonth": {
-            "type": "number"
-          },
-          "recipients": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "ownerUserId": {
+            "type": "object",
+            "format": "uuid"
           },
           "active": {
             "type": "boolean"
@@ -17413,6 +18234,336 @@
           "newExpiry"
         ]
       },
+      "ComponentDto": {
+        "type": "object",
+        "properties": {
+          "serviceCode": {
+            "type": "string",
+            "example": "LAB-FBC"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "1"
+          }
+        },
+        "required": [
+          "serviceCode",
+          "quantity"
+        ]
+      },
+      "ServiceDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "CONS-GP"
+          },
+          "name": {
+            "type": "string",
+            "example": "General practitioner consultation"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "CONSULTATION",
+              "PROCEDURE",
+              "LABORATORY",
+              "IMAGING",
+              "PHARMACY",
+              "BED",
+              "NURSING",
+              "PACKAGE",
+              "OTHER"
+            ]
+          },
+          "departmentCode": {
+            "type": "object",
+            "example": "OPD"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "components": {
+            "description": "Packages only: the services included and how many of each",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "code",
+          "name",
+          "category"
+        ]
+      },
+      "TariffImportDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SERVICES",
+              "ITEM_COSTS"
+            ]
+          },
+          "fileName": {
+            "type": "string",
+            "example": "chargemaster.xlsx"
+          },
+          "content": {
+            "type": "string",
+            "description": "The file, base64-encoded (CSV or .xlsx, at most 5 MB)"
+          }
+        },
+        "required": [
+          "companyId",
+          "kind",
+          "fileName",
+          "content"
+        ]
+      },
+      "ItemCostDto": {
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": "string",
+            "example": "GLOVE-STERILE"
+          },
+          "name": {
+            "type": "string",
+            "example": "Sterile gloves"
+          },
+          "unit": {
+            "type": "string",
+            "example": "pair"
+          },
+          "unitCost": {
+            "type": "string",
+            "example": "45.00"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-01"
+          }
+        },
+        "required": [
+          "itemCode",
+          "name",
+          "unit",
+          "unitCost"
+        ]
+      },
+      "ItemCostsDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemCostDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "rows"
+        ]
+      },
+      "StaffRateDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cadre": {
+            "type": "string",
+            "example": "NURSE_RN"
+          },
+          "name": {
+            "type": "string",
+            "example": "Registered nurse"
+          },
+          "hourlyRate": {
+            "type": "string",
+            "example": "850.00",
+            "description": "Cost per hour, salary plus on-costs"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-02"
+          }
+        },
+        "required": [
+          "companyId",
+          "cadre",
+          "name",
+          "hourlyRate",
+          "effectiveFrom"
+        ]
+      },
+      "ChangeRequestDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "example": "Laboratory prices 2027"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Reagent costs rose 12% in the new supply contract"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2027-01-01"
+          },
+          "currency": {
+            "type": "string",
+            "example": "KES"
+          },
+          "reviewId": {
+            "type": "object",
+            "format": "uuid",
+            "description": "The departmental review this request comes from"
+          }
+        },
+        "required": [
+          "companyId",
+          "title",
+          "reason",
+          "effectiveFrom"
+        ]
+      },
+      "CostDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ITEM",
+              "STAFF",
+              "OTHER"
+            ]
+          },
+          "ref": {
+            "type": "string",
+            "example": "GLOVE-STERILE",
+            "description": "ITEM: item code; STAFF: cadre; OTHER: any label"
+          },
+          "description": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "2",
+            "description": "ITEM and OTHER: units; STAFF: minutes"
+          },
+          "unitCost": {
+            "type": "string",
+            "example": "45.00",
+            "description": "Leave out for ITEM and STAFF to use the cost list in force on the effective date"
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "quantity"
+        ]
+      },
+      "ChangeLineDto": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payerId": {
+            "type": "object",
+            "format": "uuid",
+            "description": "Leave out for the cash price"
+          },
+          "schemeCode": {
+            "type": "object",
+            "example": "SHA-INPATIENT"
+          },
+          "proposedPrice": {
+            "type": "string",
+            "example": "1500.00"
+          },
+          "note": {
+            "type": "string"
+          },
+          "costs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CostDto"
+            }
+          }
+        },
+        "required": [
+          "serviceId",
+          "proposedPrice"
+        ]
+      },
+      "ReviewCompleteDto": {
+        "type": "object",
+        "properties": {
+          "completedOn": {
+            "type": "string",
+            "example": "2026-12-02"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "NO_CHANGE",
+              "CHANGE_REQUESTED"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "ExceptionResolveDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "CORRECTED",
+              "ACCEPTED"
+            ]
+          },
+          "resolution": {
+            "type": "string",
+            "example": "Credit note CN-1022 issued in CliniTrack"
+          }
+        },
+        "required": [
+          "status",
+          "resolution"
+        ]
+      },
       "RuleProposalDto": {
         "type": "object",
         "properties": {
@@ -17435,6 +18586,8 @@
               "CASHIER_VARIANCE_TOLERANCE",
               "JOURNAL_ATTACHMENT_ABOVE",
               "DOCUMENT_RETENTION_YEARS",
+              "TARIFF_COMMITTEE_APPROVALS",
+              "TARIFF_PRICE_TOLERANCE",
               "PLAN_MAX_INSTALMENTS"
             ]
           },

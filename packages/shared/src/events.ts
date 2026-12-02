@@ -37,6 +37,8 @@ export const CliniTrackInvoiceFinalizedPayload = z.object({
   /** Pseudonymous CliniTrack patient reference; required when any line has a patient share. */
   patient_ref: z.string().min(1).max(80).optional(),
   encounter_ref: z.string().min(1).max(80).optional(),
+  /** Increment 25: the payer's scheme (e.g. SHA inpatient), when the tariff has scheme prices. */
+  scheme_code: z.string().min(1).max(40).optional(),
   lines: z
     .array(
       z.object({
@@ -45,6 +47,10 @@ export const CliniTrackInvoiceFinalizedPayload = z.object({
         revenue_mapping_key: z.string().min(1),
         department_code: z.string().optional(),
         amount,
+        /** Increment 25 (optional): the chargemaster service, quantity and unit price billed, for the tariff check. */
+        service_code: z.string().min(1).max(40).optional(),
+        quantity: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/).optional(),
+        unit_price: z.string().regex(/^\d{1,16}(\.\d{1,4})?$/).optional(),
         /** Patient co-pay / excess portion of the line. Payer share = amount - patient_share. Ignored for PATIENT debtors. */
         patient_share: amount.optional(),
         doctor_ref: z.string().optional(),

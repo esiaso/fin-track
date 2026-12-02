@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-93 cases in 19 areas. Cases marked **control** check that something is refused.
+99 cases in 20 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -29,6 +29,10 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 | Ruth Group Data Protection Officer | Data Protection Officer (group) | DP-02 |
 | Rose Credit Control Manager | Credit Control Manager | CC-01, CC-02, CC-04, CC-05, CC-06 |
 | Tom Billing Lead | KPI owner (job role held in CliniTrack) | FO-03 |
+| Tina Tariff & Costing Manager | Tariff & Costing Manager | TAR-01, TAR-02, TAR-03, TAR-06 |
+| Victor Tariff Compliance Officer | Tariff Compliance Officer | TAR-05 |
+| Dr Grace Tariff Committee | Tariff Committee member | TAR-02, TAR-03 |
+| Peter Tariff Committee | Tariff Committee member | TAR-04 |
 
 ## General ledger
 
@@ -1565,6 +1569,128 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 * The statement shows operating, investing and financing sections, opening and closing cash, and Ties to cash with a difference of 0.00; both exports carry the same figures.
 * Supplier advances move from working capital to investing; the statement still ties to cash.
 
+## Tariff governance
+
+### TAR-01. The chargemaster comes from CliniTrack and a checked import
+
+**Tester:** Tina Tariff & Costing Manager (Tariff & Costing Manager)
+
+*Why:* CliniTrack owns the list of services; FinTrack holds their approved prices. A go-live import is checked row by row before anything is saved.
+
+**Steps**
+
+1. Open Tariff → Chargemaster.
+2. Open CONS-GP and read its prices. Open MAT-NVD (a package).
+3. Choose Template under Import the chargemaster. Add a row with category SCAN and import the file.
+4. Fix the category to IMAGING and import again.
+
+**Expected**
+
+* 10 services: 6 from CliniTrack and 4 from the go-live import; 7 have an approved price in force, XR-CHEST, PROC-SUTURE and THR-CS show No approved price.
+* CONS-GP has a cash price of 1,500, SHA 1,200 and SHA scheme SHA-INPATIENT 1,100, all from TCR-000001 and in force today. MAT-NVD lists 2 specialist consultations, 1 full blood count and 2 bed days.
+* The import is refused with the row and the reason ("category SCAN is not one of …"); nothing is saved.
+* The service is added with source Import.
+
+### TAR-02. Item costs and staff cost rates behind the margin (control)
+
+**Tester:** Tina Tariff & Costing Manager (Tariff & Costing Manager), with Dr Grace Tariff Committee (Tariff Committee member)
+
+*Why:* Direct cost comes from the item cost list and staff cost rates per cadre. A rate is proposed by one person and approved by another.
+
+**Steps**
+
+1. Open Tariff → Costs for pricing.
+2. Propose a rate for cadre PHYSIO, Physiotherapist, 700 per hour from today.
+3. Look for an Approve button on your own rate.
+4. As Dr Grace, approve PHYSIO and RADIOGRAPHER.
+
+**Expected**
+
+* Five item costs and four staff rates: GP, NURSE and LAB_TECH in force, RADIOGRAPHER awaiting approval.
+* The rate is listed as Awaiting approval.
+* There is no Approve button for Tina (tariff:manage cannot approve; the server refuses it).
+* Both rates show In force with Dr Grace as approver.
+
+### TAR-03. A price change needs two different committee members (control)
+
+**Tester:** Tina Tariff & Costing Manager (Tariff & Costing Manager), with Dr Grace Tariff Committee (Tariff Committee member)
+
+*Why:* Prices change only through a change request with its margin, approved by at least two Tariff Committee members (rules table TARIFF_COMMITTEE_APPROVALS), never by the proposer. Approved prices are sent to CliniTrack.
+
+**Steps**
+
+1. Open Tariff → Price changes and TCR-000003 Imaging prices (draft). Read the margin on XR-CHEST.
+2. Remove the XR-CHEST line and add it again at 2,500 with two costs: Staff time GP 5 minutes, and Item SUTURE-KIT quantity 1 with no unit cost. Send it to the Tariff Committee.
+3. As Dr Grace, open TCR-000003 and Approve. Check the chargemaster.
+4. Approve again as Dr Grace.
+5. As Peter, Approve.
+
+**Expected**
+
+* Direct cost 150.00 (5 minutes of GP time at 1,800 per hour), margin 2,350.00 (94.00%).
+* The unit cost 650.00 comes from the item cost list; direct cost becomes 800.00. The request shows With the committee, 0 of 2.
+* One of two approvals; XR-CHEST still has no approved price.
+* Refused: ALREADY_DECIDED.
+* The request is Approved and Published to CliniTrack; XR-CHEST shows 2,500 from the start date (a week after the request was raised).
+
+### TAR-04. A future price applies only from its date; rejection is final (control)
+
+**Tester:** Peter Tariff Committee (Tariff Committee member)
+
+*Why:* A change takes effect only on its effective date and after committee approval (acceptance criterion).
+
+**Steps**
+
+1. Open TCR-000002 Laboratory prices. Read who has approved and the start date.
+2. Approve it as Peter.
+3. Open the chargemaster and LAB-FBC.
+4. As Tina, raise a new request for LAB-MAL at 50 from today and send it. As Dr Grace, Reject without a note, then with the note "Below cost".
+
+**Expected**
+
+* Dr Grace has approved (1 of 2); the request starts 30 days from the build date and came from the Laboratory review.
+* The request is Approved and published.
+* LAB-FBC still costs 800 today; 900 is listed under Next change from its start date, and in the price history as Starts later.
+* Reject needs a note. With the note the request is Rejected and cannot be approved; LAB-MAL stays at 450.
+
+### TAR-05. Billed prices that differ from the tariff are flagged the day they arrive (control)
+
+**Tester:** Victor Tariff Compliance Officer (Tariff Compliance Officer)
+
+*Why:* Post-update check: every CliniTrack invoice line with a service code, quantity and unit price is compared with the approved price for its payer, scheme and date. Differences are flagged, never credited automatically.
+
+**Steps**
+
+1. Open Tariff → Billed price exceptions.
+2. Choose the NBO-INV-25002 line and Accept the difference with a reason. Try the same as Dr Grace.
+3. Open Finance operations → KPIs, 6.3 Tariff-related billing errors for this month.
+4. Open Reports, run a pack with Billed prices that differ from the tariff and Tariff reviews and pending price changes.
+
+**Expected**
+
+* Three open lines from today’s invoices: NBO-INV-25002 CONS-GP billed 1,300 against the SHA-INPATIENT scheme price 1,100 (Above, +200), NBO-INV-25003 CONS-GP billed 1,400 to a patient against the cash price 1,500 (Below, −100), and ECG-12 Not in the chargemaster. NBO-INV-25001 matches and is not listed.
+* Tina’s team (tariff:manage) can settle it; Dr Grace cannot. The line shows Accepted with the reason.
+* The two invoices with a line above or below the tariff (NBO-INV-25002 and NBO-INV-25003) count against all invoices issued this month.
+* The pack shows the same lines and the review schedule with pending changes.
+
+### TAR-06. Departmental tariff reviews (KPI 6.2) and coverage (KPI 6.1)
+
+**Tester:** Tina Tariff & Costing Manager (Tariff & Costing Manager)
+
+*Why:* Each department’s prices are reviewed on a schedule; reviews done and overdue are tracked, and coverage shows services without an approved price.
+
+**Steps**
+
+1. Open Tariff → Tariff reviews.
+2. Choose the Pharmacy review and record it as No change.
+3. Open Finance operations → KPIs and look at 6.1 Services with approved tariffs for this quarter.
+
+**Expected**
+
+* Outpatient done on time, Laboratory done late with TCR-000002 linked, Pharmacy Overdue; Done on time shows 1 of 3.
+* Pharmacy shows Done late; overdue drops to 0.
+* 6.1 counts active services with an approved price in force at the period end; the drill-down lists the services without one.
+
 ## Users and access
 
 ### AC-01. Approve a new starter’s role (control)
@@ -1712,6 +1838,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Credit control | CC-01 to CC-06 passed; Status thresholds, escalation days and the large write-off threshold agreed (A-CC-*); Letter wording approved, including any legal wording | Credit Control Manager / Finance Controller |
 | Treasury and cash | TR-01 to TR-06 passed; Rules table starting values agreed: release threshold, float and voucher limits, cashier tolerance (A-TR-*); Signatories for payment and salary runs confirmed with the bank mandate | Treasury Manager / Finance Controller |
 | Reconciliation and reporting governance | GOV-01 to GOV-06 passed; Register owners, reviewers and frequencies agreed; support threshold for manual journals and document retention agreed (A-GOV-*); Compliance calendar and due dates confirmed by finance and the tax adviser (A-GOV-05) | Finance Controller |
+| Tariff governance | TAR-01 to TAR-06 passed; Committee size, price tolerance and review frequencies agreed (A-TAR-*); CliniTrack confirms it sends service codes, quantities and unit prices on invoice lines and applies published prices | Tariff & Costing Manager / Finance Controller |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
 | Users and access | AC-01 to AC-03 passed; Role conflicts list and who approves access agreed (A-ACC-*); Joiner, mover and leaver procedure agreed with HR (docs/runbook.md) | Finance Controller |
 | Access, audit and go-live | X-01 to X-04 passed; SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03); All Fail results fixed and re-tested, or accepted in writing; Runbook go-live checklist complete (docs/runbook.md) | Finance Director |

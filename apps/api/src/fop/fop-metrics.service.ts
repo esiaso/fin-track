@@ -45,7 +45,7 @@ export class FopMetricsService {
   static readonly COMPUTED = [
     'BILL_ERROR_RATE', 'CLAIM_FIRST_PASS', 'CLAIM_REJECTION_RATE', 'CREDIT_DSO', 'CREDIT_OVER_90', 'CREDIT_COLLECTION_EFFICIENCY',
     'TREASURY_FORECAST_ACCURACY', 'TREASURY_RECON_ON_TIME', 'TREASURY_PAYMENTS_ON_TIME', 'GL_CLOSE_DAYS', 'GL_RECONCILIATIONS_REVIEWED', 'GL_REPORTS_ON_TIME', 'PAYROLL_ACCURACY', 'PAYROLL_ON_TIME', 'PAYROLL_COST_SHARE',
-    'PROC_CYCLE_TIME', 'PROC_SPEND_IN_BUDGET',
+    'PROC_CYCLE_TIME', 'PROC_SPEND_IN_BUDGET', 'TARIFF_COVERAGE', 'TARIFF_REVIEWS_DONE', 'TARIFF_BILLING_ERRORS',
   ] as const;
 
   async measure(code: string, s: FopScope): Promise<FopMeasure> {
@@ -67,6 +67,9 @@ export class FopMetricsService {
       case 'PAYROLL_COST_SHARE': return this.payrollCostShare(s);
       case 'PROC_CYCLE_TIME': return this.cycleTime(s);
       case 'PROC_SPEND_IN_BUDGET': return this.spendInBudget(s);
+      case 'TARIFF_COVERAGE': return this.tariffCoverage(s);
+      case 'TARIFF_REVIEWS_DONE': return this.tariffReviews(s);
+      case 'TARIFF_BILLING_ERRORS': return this.tariffBillingErrors(s);
       default: throw new Error(`${code} is not computed by FinTrack yet`);
     }
   }
@@ -241,6 +244,51 @@ export class FopMetricsService {
     return {
       status: 'COMPUTED', numerator: String(ok), denominator: String(rows.length), value: pctOf(d(ok), d(rows.length)), counts: { payments: rows.length, onTime: ok },
       rows: order(rows.map((r) => ({ ref: `${r.invoice_number} (${r.run_no})`, label: r.supplier, value: s4(dd(r.amount)), ok: onTime(r), note: `due ${isoOf(r.due_date)}, paid ${isoOf(r.payment_date)}` }))),
+    };
+  }
+
+  // ───────────── 6. tariff ─────────────
+
+  /** 6.1: active chargemaster services (added by the period end) with an approved price in force on the period end. */
+  private async tariffCoverage(s: FopScope): Promise<FopMeasure> {
+    const end = new Date(s.period.end);
+    const services = await this.prisma.trfService.findMany({ where: { companyId: s.companyId, active: true, createdAt: { lt: new Date(Date.parse(s.period.end) + 86_400_000) } }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } });
+    if (!services.length) return none('The chargemaster has no active services');
+    const priced = new Set((await this.prisma.trfPrice.findMany({ where: { companyId: s.companyId, effectiveFrom: { lte: end } }, select: { serviceId: true }, distinct: ['serviceId'] })).map((p) => p.serviceId));
+    const rows = services.map((x) => ({ ref: x.code, label: x.name, ok: priced.has(x.id), note: priced.has(x.id) ? 'approved price in force' : 'no approved price' }));
+    const ok = rows.filter((r) => r.ok).length;
+    return { status: 'COMPUTED', numerator: String(ok), denominator: String(rows.length), value: pctOf(d(ok), d(rows.length)), counts: { active: rows.length, priced: ok }, rows: order(rows) };
+  }
+
+  /** 6.2: departmental reviews due in the period (and already due) that were completed by the period end. */
+  private async tariffReviews(s: FopScope): Promise<FopMeasure> {
+    const last = s.period.end < s.today ? s.period.end : s.today;
+    const reviews = await this.prisma.trfReview.findMany({
+      where: { companyId: s.companyId, dueDate: { gte: new Date(s.period.start), lte: new Date(last) }, schedule: { active: true } },
+      include: { schedule: { select: { departmentCode: true, name: true } } }, orderBy: { dueDate: 'asc' },
+    });
+    if (!reviews.length) return none('No departmental tariff review fell due in the period');
+    const rows = reviews.map((r) => {
+      const done = isoOf(r.completedOn);
+      const ok = !!done && done <= s.period.end;
+      return { ref: `${r.schedule.departmentCode} ${isoOf(r.dueDate)}`, label: r.schedule.name, ok, note: done ? `completed ${done}${done > isoOf(r.dueDate)! ? ' (late)' : ''}` : 'not completed' };
+    });
+    const ok = rows.filter((r) => r.ok).length;
+    return { status: 'COMPUTED', numerator: String(ok), denominator: String(rows.length), value: pctOf(d(ok), d(rows.length)), counts: { due: rows.length, completed: ok }, rows: order(rows) };
+  }
+
+  /** 6.3: invoices issued in the period with a line billed above or below the approved tariff. */
+  private async tariffBillingErrors(s: FopScope): Promise<FopMeasure> {
+    const range = { gte: new Date(s.period.start), lte: new Date(s.period.end) };
+    const invoices = await this.prisma.arInvoice.findMany({ where: { companyId: s.companyId, invoiceDate: range, ...(s.facilityId ? { facilityId: s.facilityId } : {}) }, select: { invoiceNumber: true }, distinct: ['invoiceNumber'] });
+    if (!invoices.length) return none('No invoices were issued in the period');
+    const ex = await this.prisma.trfPriceException.findMany({ where: { companyId: s.companyId, invoiceDate: range, result: { in: ['ABOVE_TARIFF', 'BELOW_TARIFF'] }, ...(s.facilityId ? { facilityId: s.facilityId } : {}) }, orderBy: { invoiceNumber: 'asc' } });
+    const byInvoice = new Map<string, typeof ex>();
+    for (const e of ex) byInvoice.set(e.invoiceNumber, [...(byInvoice.get(e.invoiceNumber) ?? []), e]);
+    const rows: FopRow[] = [...byInvoice.entries()].map(([no, list]) => ({ ref: no, ok: false, note: list.map((e) => `${e.serviceCode} billed ${e.billedPrice.toFixed(2)} vs ${e.tariffPrice?.toFixed(2)}`).join('; ') }));
+    return {
+      status: 'COMPUTED', numerator: String(byInvoice.size), denominator: String(invoices.length), value: pctOf(d(byInvoice.size), d(invoices.length)),
+      counts: { invoices: invoices.length, withPriceDifference: byInvoice.size, lines: ex.length }, rows: order(rows),
     };
   }
 

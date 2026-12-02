@@ -41,6 +41,10 @@ export const TESTERS: Tester[] = [
   { key: 'groupDpo', name: 'Ruth Group Data Protection Officer', role: 'Data Protection Officer (group)', does: 'Retention runs and group legal holds' },
   { key: 'creditManager', name: 'Rose Credit Control Manager', role: 'Credit Control Manager', does: 'Approves credit limits and payment plans, owns letter wording; owns debtor days; reads the credit control KPIs' },
   { key: 'kpiOwner', name: 'Tom Billing Lead', role: 'KPI owner (job role held in CliniTrack)', does: 'Owns the billing error KPI' },
+  { key: 'tariffManager', name: 'Tina Tariff & Costing Manager', role: 'Tariff & Costing Manager', does: 'Chargemaster import, item costs, staff cost rates, price change requests, review schedules' },
+  { key: 'tariffOfficer', name: 'Victor Tariff Compliance Officer', role: 'Tariff Compliance Officer', does: 'Billed price exceptions' },
+  { key: 'committee1', name: 'Dr Grace Tariff Committee', role: 'Tariff Committee member', does: 'Approves or rejects price changes and staff cost rates' },
+  { key: 'committee2', name: 'Peter Tariff Committee', role: 'Tariff Committee member', does: 'The second committee approval' },
 ];
 
 export const CASES: UatCase[] = [
@@ -700,6 +704,43 @@ export const CASES: UatCase[] = [
     steps: ['Open Compliance → Licences. Choose the KMPDC hospital operating licence.', 'Try Record renewal with a new expiry a year on, without attaching anything. Attach a certificate and try again.', 'Open Reports → Cash flow statement, period 2026-11. Export PDF and Excel.', 'In "Where each balance sheet account goes", set 1510 Supplier Advances to Investing and look at the statement again.'],
     expected: ['KMPDC is Renewal due (inside its 60-day window); Carol, its owner, is emailed a reminder at the next compliance sweep (when the worker starts and every 6 hours); PPB shows one renewal; KNRA is Valid.', 'The first try is refused (attach the new certificate first); after attaching, the licence is Valid with the new expiry and the renewal is listed.', 'The statement shows operating, investing and financing sections, opening and closing cash, and Ties to cash with a difference of 0.00; both exports carry the same figures.', 'Supplier advances move from working capital to investing; the statement still ties to cash.'],
   },
+  // ── Tariff governance ──
+  {
+    id: 'TAR-01', area: 'Tariff governance', tester: 'tariffManager', title: 'The chargemaster comes from CliniTrack and a checked import',
+    why: 'CliniTrack owns the list of services; FinTrack holds their approved prices. A go-live import is checked row by row before anything is saved.',
+    steps: ['Open Tariff → Chargemaster.', 'Open CONS-GP and read its prices. Open MAT-NVD (a package).', 'Choose Template under Import the chargemaster. Add a row with category SCAN and import the file.', 'Fix the category to IMAGING and import again.'],
+    expected: ['10 services: 6 from CliniTrack and 4 from the go-live import; 7 have an approved price in force, XR-CHEST, PROC-SUTURE and THR-CS show No approved price.', 'CONS-GP has a cash price of 1,500, SHA 1,200 and SHA scheme SHA-INPATIENT 1,100, all from TCR-000001 and in force today. MAT-NVD lists 2 specialist consultations, 1 full blood count and 2 bed days.', 'The import is refused with the row and the reason ("category SCAN is not one of …"); nothing is saved.', 'The service is added with source Import.'],
+  },
+  {
+    id: 'TAR-02', area: 'Tariff governance', tester: 'tariffManager', with: 'committee1', control: true, title: 'Item costs and staff cost rates behind the margin',
+    why: 'Direct cost comes from the item cost list and staff cost rates per cadre. A rate is proposed by one person and approved by another.',
+    steps: ['Open Tariff → Costs for pricing.', 'Propose a rate for cadre PHYSIO, Physiotherapist, 700 per hour from today.', 'Look for an Approve button on your own rate.', 'As Dr Grace, approve PHYSIO and RADIOGRAPHER.'],
+    expected: ['Five item costs and four staff rates: GP, NURSE and LAB_TECH in force, RADIOGRAPHER awaiting approval.', 'The rate is listed as Awaiting approval.', 'There is no Approve button for Tina (tariff:manage cannot approve; the server refuses it).', 'Both rates show In force with Dr Grace as approver.'],
+  },
+  {
+    id: 'TAR-03', area: 'Tariff governance', tester: 'tariffManager', with: 'committee1', control: true, title: 'A price change needs two different committee members',
+    why: 'Prices change only through a change request with its margin, approved by at least two Tariff Committee members (rules table TARIFF_COMMITTEE_APPROVALS), never by the proposer. Approved prices are sent to CliniTrack.',
+    steps: ['Open Tariff → Price changes and TCR-000003 Imaging prices (draft). Read the margin on XR-CHEST.', 'Remove the XR-CHEST line and add it again at 2,500 with two costs: Staff time GP 5 minutes, and Item SUTURE-KIT quantity 1 with no unit cost. Send it to the Tariff Committee.', 'As Dr Grace, open TCR-000003 and Approve. Check the chargemaster.', 'Approve again as Dr Grace.', 'As Peter, Approve.'],
+    expected: ['Direct cost 150.00 (5 minutes of GP time at 1,800 per hour), margin 2,350.00 (94.00%).', 'The unit cost 650.00 comes from the item cost list; direct cost becomes 800.00. The request shows With the committee, 0 of 2.', 'One of two approvals; XR-CHEST still has no approved price.', 'Refused: ALREADY_DECIDED.', 'The request is Approved and Published to CliniTrack; XR-CHEST shows 2,500 from the start date (a week after the request was raised).'],
+  },
+  {
+    id: 'TAR-04', area: 'Tariff governance', tester: 'committee2', control: true, title: 'A future price applies only from its date; rejection is final',
+    why: 'A change takes effect only on its effective date and after committee approval (acceptance criterion).',
+    steps: ['Open TCR-000002 Laboratory prices. Read who has approved and the start date.', 'Approve it as Peter.', 'Open the chargemaster and LAB-FBC.', 'As Tina, raise a new request for LAB-MAL at 50 from today and send it. As Dr Grace, Reject without a note, then with the note "Below cost".'],
+    expected: ['Dr Grace has approved (1 of 2); the request starts 30 days from the build date and came from the Laboratory review.', 'The request is Approved and published.', 'LAB-FBC still costs 800 today; 900 is listed under Next change from its start date, and in the price history as Starts later.', 'Reject needs a note. With the note the request is Rejected and cannot be approved; LAB-MAL stays at 450.'],
+  },
+  {
+    id: 'TAR-05', area: 'Tariff governance', tester: 'tariffOfficer', control: true, title: 'Billed prices that differ from the tariff are flagged the day they arrive',
+    why: 'Post-update check: every CliniTrack invoice line with a service code, quantity and unit price is compared with the approved price for its payer, scheme and date. Differences are flagged, never credited automatically.',
+    steps: ['Open Tariff → Billed price exceptions.', 'Choose the NBO-INV-25002 line and Accept the difference with a reason. Try the same as Dr Grace.', 'Open Finance operations → KPIs, 6.3 Tariff-related billing errors for this month.', 'Open Reports, run a pack with Billed prices that differ from the tariff and Tariff reviews and pending price changes.'],
+    expected: ['Three open lines from today\u2019s invoices: NBO-INV-25002 CONS-GP billed 1,300 against the SHA-INPATIENT scheme price 1,100 (Above, +200), NBO-INV-25003 CONS-GP billed 1,400 to a patient against the cash price 1,500 (Below, −100), and ECG-12 Not in the chargemaster. NBO-INV-25001 matches and is not listed.', 'Tina’s team (tariff:manage) can settle it; Dr Grace cannot. The line shows Accepted with the reason.', 'The two invoices with a line above or below the tariff (NBO-INV-25002 and NBO-INV-25003) count against all invoices issued this month.', 'The pack shows the same lines and the review schedule with pending changes.'],
+  },
+  {
+    id: 'TAR-06', area: 'Tariff governance', tester: 'tariffManager', title: 'Departmental tariff reviews (KPI 6.2) and coverage (KPI 6.1)',
+    why: 'Each department’s prices are reviewed on a schedule; reviews done and overdue are tracked, and coverage shows services without an approved price.',
+    steps: ['Open Tariff → Tariff reviews.', 'Choose the Pharmacy review and record it as No change.', 'Open Finance operations → KPIs and look at 6.1 Services with approved tariffs for this quarter.'],
+    expected: ['Outpatient done on time, Laboratory done late with TCR-000002 linked, Pharmacy Overdue; Done on time shows 1 of 3.', 'Pharmacy shows Done late; overdue drops to 0.', '6.1 counts active services with an approved price in force at the period end; the drill-down lists the services without one.'],
+  },
   // ── Users and access ──
   {
     id: 'AC-01', area: 'Users and access', tester: 'controller', with: 'admin', control: true, title: 'Approve a new starter’s role',
@@ -762,6 +803,7 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Credit control', checks: ['CC-01 to CC-06 passed', 'Status thresholds, escalation days and the large write-off threshold agreed (A-CC-*)', 'Letter wording approved, including any legal wording'], signer: 'Credit Control Manager / Finance Controller' },
   { area: 'Treasury and cash', checks: ['TR-01 to TR-06 passed', 'Rules table starting values agreed: release threshold, float and voucher limits, cashier tolerance (A-TR-*)', 'Signatories for payment and salary runs confirmed with the bank mandate'], signer: 'Treasury Manager / Finance Controller' },
   { area: 'Reconciliation and reporting governance', checks: ['GOV-01 to GOV-06 passed', 'Register owners, reviewers and frequencies agreed; support threshold for manual journals and document retention agreed (A-GOV-*)', 'Compliance calendar and due dates confirmed by finance and the tax adviser (A-GOV-05)'], signer: 'Finance Controller' },
+  { area: 'Tariff governance', checks: ['TAR-01 to TAR-06 passed', 'Committee size, price tolerance and review frequencies agreed (A-TAR-*)', 'CliniTrack confirms it sends service codes, quantities and unit prices on invoice lines and applies published prices'], signer: 'Tariff & Costing Manager / Finance Controller' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
   { area: 'Users and access', checks: ['AC-01 to AC-03 passed', 'Role conflicts list and who approves access agreed (A-ACC-*)', 'Joiner, mover and leaver procedure agreed with HR (docs/runbook.md)'], signer: 'Finance Controller' },
   { area: 'Access, audit and go-live', checks: ['X-01 to X-04 passed', 'SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03)', 'All Fail results fixed and re-tested, or accepted in writing', 'Runbook go-live checklist complete (docs/runbook.md)'], signer: 'Finance Director' },

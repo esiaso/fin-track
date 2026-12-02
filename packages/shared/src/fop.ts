@@ -142,15 +142,15 @@ export const FOP_CATALOGUE: FopKpiDefinition[] = [
   { code: 'TARIFF_COVERAGE', ref: '6.1', area: 6, name: 'Services with approved tariffs', unit: 'PCT', direction: 'HIGHER',
     formula: '(Active services with master tariff / Total active chargemaster items) × 100', numerator: 'Active services with an approved tariff', denominator: 'Active chargemaster items',
     exclusions: 'None stated', frequencies: ['QUARTERLY'], defaultTarget: '100', defaultAmber: '2', ownerTitle: 'Tariff & Costing Manager', ownerRole: 'TARIFF_COSTING_MANAGER',
-    detailPermission: P.REPORT_READ, facilityScoped: false, source: { status: 'AWAITING', system: 'FINTRACK', increment: 25, note: 'Needs the master tariff (increment 25).' } },
+    detailPermission: P.TARIFF_READ, facilityScoped: false, source: fin('Chargemaster services active at the period end with an approved price (payer or cash) in force on that day.') },
   { code: 'TARIFF_REVIEWS_DONE', ref: '6.2', area: 6, name: 'Scheduled tariff reviews completed', unit: 'PCT', direction: 'HIGHER',
     formula: '(Departmental tariff reviews conducted / Total scheduled reviews) × 100', numerator: 'Reviews completed', denominator: 'Reviews scheduled in the period',
     exclusions: 'None stated', frequencies: ['HALF_YEARLY'], defaultTarget: '95', defaultAmber: '5', ownerTitle: 'Financial Analyst', ownerRole: 'FINANCIAL_ANALYST',
-    detailPermission: P.REPORT_READ, facilityScoped: false, source: { status: 'AWAITING', system: 'FINTRACK', increment: 25, note: 'Needs the tariff review schedule (increment 25).' } },
+    detailPermission: P.TARIFF_READ, facilityScoped: false, source: fin('Departmental tariff reviews due in the period that were completed by the period end.') },
   { code: 'TARIFF_BILLING_ERRORS', ref: '6.3', area: 6, name: 'Tariff-related billing errors', unit: 'PCT', direction: 'LOWER',
     formula: '(Billing rejections due to price mismatches / Total issued invoices) × 100', numerator: 'Invoices with a price-mismatch rejection or a billed price that differs from the approved tariff', denominator: 'Invoices issued in the period',
     exclusions: 'None stated', frequencies: ['MONTHLY'], defaultTarget: '0.1', defaultAmber: '0.1', ownerTitle: 'Tariff Compliance Officer', ownerRole: 'TARIFF_COMPLIANCE_OFFICER',
-    detailPermission: P.AR_READ, facilityScoped: true, source: { status: 'AWAITING', system: 'CLINITRACK', increment: 25, note: 'Needs the tariff master (increment 25) and a rejection reason category from CliniTrack (increment 26).' } },
+    detailPermission: P.TARIFF_READ, facilityScoped: true, source: fin('Invoices issued in the period with a line billed above or below the approved tariff. Payer rejections for price mismatches join when CliniTrack sends a rejection reason category (Increment 26).') },
 
   // 7. Payroll & staff costs
   { code: 'PAYROLL_ACCURACY', ref: '7.1', area: 7, name: 'Payroll accuracy rate', unit: 'PCT', direction: 'HIGHER',

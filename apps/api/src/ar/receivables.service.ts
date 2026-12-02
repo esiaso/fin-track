@@ -13,6 +13,7 @@ import { HandlerResult, NonRetryableError } from '../integration/handlers/handle
 import { addDays, arControlKey, bumpItem, daysBetween, dec, iso, itemOpen, lockItems, resolveAccounts, s4, sumDec } from './ar-common';
 import { AGEING_BUCKETS, bucketFor } from './remittance-matching';
 import { logAccess } from '../privacy/access-log';
+import { PriceCheckService } from '../tariff/price-check.service';
 
 type Facility = { id: string; companyId: string; company: { id: string; code: string; baseCurrency: string } };
 
@@ -34,6 +35,7 @@ export class ReceivablesService {
     private readonly journals: JournalsService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly priceCheck: PriceCheckService,
   ) {}
 
   // ═════════════ ingestion (called by CliniTrack handlers inside the inbox transaction) ═════════════
@@ -135,21 +137,29 @@ export class ReceivablesService {
         patientRef: p.patient_ref ?? null,
         memberRef: selfPay ? null : p.debtor_ref,
         encounterRef: p.encounter_ref ?? null,
+        schemeCode: p.scheme_code ?? null,
         total: s4(total),
         status: 'POSTED',
         journalId: journal.id,
       },
     });
     const payerDue = addDays(invoiceDate, payer?.creditTermsDays ?? 0);
+    const created = [];
     for (const [idx, l] of split.entries()) {
       const line = await tx.arInvoiceLine.create({
-        data: { invoiceId: inv.id, lineNo: idx + 1, sourceLineId: l.line_id, serviceLine: l.service_line, revenueKey: l.revenue_mapping_key, departmentId: l.department_code ? deptByCode.get(l.department_code) ?? null : null, amount: s4(l.amount), doctorRef: l.doctor_ref ?? null },
+        data: {
+          invoiceId: inv.id, lineNo: idx + 1, sourceLineId: l.line_id, serviceLine: l.service_line, revenueKey: l.revenue_mapping_key, departmentId: l.department_code ? deptByCode.get(l.department_code) ?? null : null, amount: s4(l.amount), doctorRef: l.doctor_ref ?? null,
+          serviceCode: l.service_code ?? null, quantity: l.quantity ?? null, unitPrice: l.unit_price ?? null,
+        },
       });
+      created.push(line);
       const base = { companyId: company.id, invoiceId: inv.id, lineId: line.id, currency: p.currency, fxRate };
       if (l.payer.gt(0)) await tx.arItem.create({ data: { ...base, party: 'PAYER', debtorType: p.debtor_type, payerId: payer!.id, amount: s4(l.payer), dueDate: payerDue } });
       if (l.patient.gt(0)) await tx.arItem.create({ data: { ...base, party: 'PATIENT', debtorType: 'PATIENT', patientRef: p.patient_ref!, amount: s4(l.patient), dueDate: invoiceDate } });
     }
     traces.push({ targetType: 'AR_INVOICE', targetId: inv.id });
+    // Increment 25: billed prices against the approved tariff for the invoice date; differences are flagged the same day.
+    await this.priceCheck.check(tx, { id: inv.id, companyId: company.id, facilityId: f.id, invoiceNumber: inv.invoiceNumber, invoiceDate, currency: p.currency, payerId: payer?.id ?? null, schemeCode: p.scheme_code ?? null, sourceEntityId: ev.sourceEntityId }, created);
     await this.outbox.add(tx, { aggregateType: 'ar_invoice', aggregateId: inv.id, eventType: 'fintrack.ar_invoice.posted', payload: { invoiceId: inv.id, invoiceNumber: inv.invoiceNumber, version: ev.sourceVersion, journalId: journal.id }, correlationId: ev.correlationId });
     return { traces };
   }
