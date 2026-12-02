@@ -973,6 +973,7 @@ model Payer {
   invoices ArInvoice[]
   items    ArItem[]
   claims   Claim[]
+  imports  PayerImport[]
 
   @@unique([companyId, code])
   @@map("ar_payers")
@@ -3402,4 +3403,110 @@ model AssetTransfer {
 
   @@index([assetId])
   @@map("asset_transfers")
+}
+
+// ───────────── Payer files: remittance advices and claim status statements (SHA, insurers) ─────────────
+
+enum PayerImportKind {
+  REMITTANCE
+  CLAIM_STATUS
+}
+
+enum PayerImportStatus {
+  DRAFT
+  APPLIED
+  REJECTED
+  CANCELLED
+}
+
+/// Preview of each row at upload
+enum PayerImportCheck {
+  OK
+  WARNING
+  ERROR
+}
+
+/// What applying did with each row
+enum PayerImportOutcome {
+  APPLIED
+  PARTLY_APPLIED
+  UNAPPLIED
+  SKIPPED
+}
+
+/// An uploaded payer file. Nothing posts on upload: the rows are checked and previewed, and a second person applies
+/// (or rejects) the file. The same file (by SHA-256) cannot be live twice for a company. Only the columns FinTrack
+/// uses are kept; the file itself and any other columns (patient names, member numbers) are not stored.
+model PayerImport {
+  id             String            @id @default(uuid()) @db.Uuid
+  companyId      String            @map("company_id") @db.Uuid
+  importNo       String            @map("import_no")
+  kind           PayerImportKind
+  payerId        String            @map("payer_id") @db.Uuid
+  fileName       String            @map("file_name")
+  format         String
+  fileSha256     String            @map("file_sha256") @db.Char(64)
+  status         PayerImportStatus @default(DRAFT)
+  /// Bank account mapping the remittances post to (remittance files only).
+  bankMappingKey String?           @map("bank_mapping_key")
+  headerRow      Int               @map("header_row")
+  /// Column key to the heading found in the file, and headings that were ignored.
+  mapping        Json
+  ignored        Json
+  rowCount       Int               @map("row_count")
+  errorCount     Int               @map("error_count")
+  warningCount   Int               @map("warning_count")
+  /// Sum of amount paid (remittance files), in the file's currency or currencies.
+  totalPaid      Decimal           @default(0) @map("total_paid") @db.Decimal(20, 4)
+  /// What applying did: remittances created, claims decided, amounts applied and left unapplied.
+  result         Json?
+  createdBy      String            @map("created_by") @db.Uuid
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy      String?           @map("decided_by") @db.Uuid
+  decidedAt      DateTime?         @map("decided_at") @db.Timestamptz(6)
+  rejectReason   String?           @map("reject_reason")
+
+  payer Payer             @relation(fields: [payerId], references: [id])
+  lines PayerImportLine[]
+
+  @@unique([companyId, importNo])
+  @@index([companyId, kind, status])
+  @@map("ar_payer_imports")
+}
+
+model PayerImportLine {
+  id               String              @id @default(uuid()) @db.Uuid
+  importId         String              @map("import_id") @db.Uuid
+  rowNo            Int                 @map("row_no")
+  paymentReference String?             @map("payment_reference")
+  paymentDate      DateTime?           @map("payment_date") @db.Date
+  currency         String?             @db.Char(3)
+  invoiceNumber    String?             @map("invoice_number")
+  claimNumber      String?             @map("claim_number")
+  lineId           String?             @map("line_id")
+  payerStatus      ClaimStatus?        @map("payer_status")
+  statusDate       DateTime?           @map("status_date") @db.Date
+  claimedAmount    Decimal?            @map("claimed_amount") @db.Decimal(20, 4)
+  approvedAmount   Decimal?            @map("approved_amount") @db.Decimal(20, 4)
+  rejectedAmount   Decimal?            @map("rejected_amount") @db.Decimal(20, 4)
+  paidAmount       Decimal?            @map("paid_amount") @db.Decimal(20, 4)
+  reasonCode       String?             @map("reason_code")
+  reason           String?
+  payerReference   String?             @map("payer_reference")
+  check            PayerImportCheck
+  /// Why the row is an error or a warning, and what applying it will do.
+  message          String?
+  invoiceId        String?             @map("invoice_id") @db.Uuid
+  claimId          String?             @map("claim_id") @db.Uuid
+  /// Remittance files: what the preview expects to apply to the invoice.
+  expectedApplied  Decimal?            @map("expected_applied") @db.Decimal(20, 4)
+  outcome          PayerImportOutcome?
+  outcomeNote      String?             @map("outcome_note")
+  remittanceId     String?             @map("remittance_id") @db.Uuid
+  appliedAmount    Decimal?            @map("applied_amount") @db.Decimal(20, 4)
+
+  import PayerImport @relation(fields: [importId], references: [id])
+
+  @@unique([importId, rowNo])
+  @@map("ar_payer_import_lines")
 }

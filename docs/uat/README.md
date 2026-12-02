@@ -5,6 +5,7 @@ Everything the finance team needs to test FinTrack before go-live:
 * **The UAT company.** A demo hospital group with months of realistic activity in every module, built with one command.
 * **Test scripts.** 69 step-by-step cases, one tester per case: [test-scripts.md](test-scripts.md).
 * **The workbook.** The same cases in Excel, with result, defect and sign-off sheets: [FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx).
+* **Sample payer files** for AR-08 and AR-09, laid out like SHA's own exports: [files/](files/).
 
 ## 1. Set up the UAT environment
 
@@ -60,6 +61,6 @@ The demo year is 2026, and most activity falls in October and November. Some ite
 ## 4. For developers
 
 * The cases live in `apps/api/scripts/uat/cases.ts`.
-* After changing them, run `pnpm --filter @fintrack/api uat:docs` to regenerate `test-scripts.md` and the workbook.
+* After changing them, run `pnpm --filter @fintrack/api uat:docs` to regenerate `test-scripts.md`, the workbook and the sample files.
 * CI builds the UAT company on every pull request. It then runs the browser tests and the concurrent settlement load test against it (`pnpm --filter @fintrack/api load:settlement`).
 * The load test changes data, so never run it on the environment the finance team is testing.

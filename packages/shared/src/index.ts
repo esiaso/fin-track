@@ -12,3 +12,4 @@ export * from './privacy';
 export * from './fx';
 export * from './access';
 export * from './assets';
+export * from './payer-files';

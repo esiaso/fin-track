@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Plus, Upload } from 'lucide-react';
 import { api, debtorLabel, RemittanceRow } from '@/lib/api';
 import { useCompany } from '@/lib/company';
 import { Card } from '@/components/ui/card';
@@ -28,7 +28,7 @@ export default function RemittancesPage() {
   return (
     <>
       <PageTitle title="Remittances & receipts" crumbs={[{ label: 'Receivables & claims', href: '/ar' }, { label: 'Remittances' }]}
-        action={<Link href="/ar/remittances/new" className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-white hover:bg-primary/90"><Plus size={16} />Record remittance</Link>} />
+        action={<div className="flex flex-wrap gap-2"><Link href="/ar/uploads" className="inline-flex h-10 items-center gap-2 rounded-lg border border-primary px-5 text-sm font-medium text-primary hover:bg-primary/5"><Upload size={16} />Upload payer file</Link><Link href="/ar/remittances/new" className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-white hover:bg-primary/90"><Plus size={16} />Record remittance</Link></div>} />
       {q.error ? <div className="mb-4"><ErrorNotice error={q.error} /></div> : null}
       <Card>
         <div className="flex flex-wrap gap-2 border-b border-stroke px-6 py-4 dark:border-stroke-dark">

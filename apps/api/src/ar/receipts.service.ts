@@ -12,7 +12,7 @@ import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
 import { HandlerResult } from '../integration/handlers/handler';
 import { arControlKey, bumpItem, dec, iso, itemOpen, lockItems, resolveAccounts, s4, sumDec } from './ar-common';
-import { planAllocations } from './remittance-matching';
+import { AdviceLine, planAllocations } from './remittance-matching';
 import { ReceivablesService } from './receivables.service';
 
 export interface RemittanceInput {
@@ -51,27 +51,30 @@ export class ReceiptsService {
   /** Record a payer remittance (bank credit + advice), post it to unapplied receipts and optionally auto-match. */
   async createRemittance(user: AuthUser, input: RemittanceInput) {
     assertScope(user, Permission.AR_MANAGE, input.companyId);
+    return this.prisma.tx(async (tx) => this.load(tx, (await this.createRemittanceInTx(tx, user.id, input)).id));
+  }
+
+  /** createRemittance inside the caller's transaction (the caller has checked access). Used by payer file uploads too. */
+  async createRemittanceInTx(tx: Tx, actorId: string, input: RemittanceInput): Promise<Remittance> {
     const amount = d(input.amount);
     if (amount.lte(0)) throw new DomainError('INVALID_AMOUNT', 'Remittance amount must be positive');
     const adviceTotal = sumDec(input.lines, (l) => d(l.amount));
     if (adviceTotal.gt(amount)) throw new DomainError('ADVICE_EXCEEDS_CASH', `Advice lines total ${adviceTotal.toFixed(2)} but only ${amount.toFixed(2)} was received`);
-    return this.prisma.tx(async (tx) => {
-      const payer = await tx.payer.findUnique({ where: { id: input.payerId } });
-      if (!payer || payer.companyId !== input.companyId) throw NotFound('Payer', input.payerId);
-      const company = await tx.company.findUniqueOrThrow({ where: { id: input.companyId } });
-      const currency = input.currency.toUpperCase();
-      const foreign = currency !== company.baseCurrency;
-      const dup = await tx.remittance.findUnique({ where: { companyId_party_reference: { companyId: input.companyId, party: 'PAYER', reference: input.reference } } });
-      if (dup) throw new DomainError('DUPLICATE_REMITTANCE', `Remittance ${input.reference} was already recorded`, 409, { id: dup.id });
-      const rem = await this.postReceipt(tx, user.id, {
-        companyId: input.companyId, party: 'PAYER', payerId: payer.id, reference: input.reference, receivedDate: input.receivedDate, currency, amount,
-        // Foreign-currency cash lands in that currency's bank account (mapping BANK:<currency>, A-FX-02).
-        method: input.method ?? 'BANK_TRANSFER', bankMappingKey: input.bankMappingKey ?? (foreign ? `BANK:${currency}` : BANK_FOR_METHOD[input.method ?? 'BANK_TRANSFER']), description: `Remittance ${input.reference} from ${payer.name}`,
-        lines: input.lines,
-      });
-      if (input.autoMatch ?? true) await this.autoMatchInTx(tx, rem.id, user.id);
-      return this.load(tx, rem.id);
+    const payer = await tx.payer.findUnique({ where: { id: input.payerId } });
+    if (!payer || payer.companyId !== input.companyId) throw NotFound('Payer', input.payerId);
+    const company = await tx.company.findUniqueOrThrow({ where: { id: input.companyId } });
+    const currency = input.currency.toUpperCase();
+    const foreign = currency !== company.baseCurrency;
+    const dup = await tx.remittance.findUnique({ where: { companyId_party_reference: { companyId: input.companyId, party: 'PAYER', reference: input.reference } } });
+    if (dup) throw new DomainError('DUPLICATE_REMITTANCE', `Remittance ${input.reference} was already recorded`, 409, { id: dup.id });
+    const rem = await this.postReceipt(tx, actorId, {
+      companyId: input.companyId, party: 'PAYER', payerId: payer.id, reference: input.reference, receivedDate: input.receivedDate, currency, amount,
+      // Foreign-currency cash lands in that currency's bank account (mapping BANK:<currency>, A-FX-02).
+      method: input.method ?? 'BANK_TRANSFER', bankMappingKey: input.bankMappingKey ?? (foreign ? `BANK:${currency}` : BANK_FOR_METHOD[input.method ?? 'BANK_TRANSFER']), description: `Remittance ${input.reference} from ${payer.name}`,
+      lines: input.lines,
     });
+    if (input.autoMatch ?? true) await this.autoMatchInTx(tx, rem.id, actorId);
+    return rem;
   }
 
   private async postReceipt(
@@ -127,25 +130,7 @@ export class ReceiptsService {
     if (rem.party !== 'PAYER' || !rem.payerId) return;
     const advice = rem.lines.map((l) => ({ id: l.id, lineNo: l.lineNo, invoiceNumber: l.invoiceNumber, sourceLineId: l.sourceLineId, claimNumber: l.claimNumber, amount: s4(dec(l.amount).minus(dec(l.matchedAmount))) })).filter((l) => d(l.amount).gt(0));
     if (!advice.length) return;
-    const numbers = [...new Set(advice.map((a) => a.invoiceNumber.trim()))];
-    const candidates = await tx.arItem.findMany({
-      where: { companyId: rem.companyId, party: 'PAYER', payerId: rem.payerId, status: { in: ['POSTED', 'PARTIALLY_SETTLED'] }, invoice: { invoiceNumber: { in: numbers, mode: 'insensitive' }, status: { not: 'REVERSED' } } },
-      select: { id: true },
-    });
-    await lockItems(tx, candidates.map((c) => c.id));
-    const items = await tx.arItem.findMany({
-      where: { id: { in: candidates.map((c) => c.id) } },
-      include: { invoice: { select: { invoiceNumber: true } }, line: { select: { lineNo: true, sourceLineId: true } }, claimLines: { include: { claim: { select: { claimNumber: true, status: true, adjudicatedAt: true } } } } },
-    });
-    const plan = planAllocations(
-      advice,
-      items.map((i) => ({ id: i.id, invoiceNumber: i.invoice.invoiceNumber, sourceLineId: i.line.sourceLineId, lineNo: i.line.lineNo, claimNumbers: i.claimLines.filter((c) => c.claim.status !== 'CLOSED').map((c) => c.claim.claimNumber),
-        open: s4(itemOpen(i)),
-        onHold: i.controlState === 'ON_HOLD',
-        approvedUnpaid: Object.fromEntries(i.claimLines.filter((c) => c.claim.adjudicatedAt).map((c) => [c.claim.claimNumber, s4(Decimal.max(d(0), dec(c.approvedAmount).minus(dec(i.amountSettled))))])),
-      })),
-      s4(dec(rem.amount).minus(dec(rem.amountAllocated)).minus(dec(rem.amountRefunded)).minus(await pendingRefunds(tx, rem.id))),
-    );
+    const plan = await this.planMatch(tx, rem.companyId, rem.payerId, advice, s4(dec(rem.amount).minus(dec(rem.amountAllocated)).minus(dec(rem.amountRefunded)).minus(await pendingRefunds(tx, rem.id))), true);
     const lineIdByNo = new Map(advice.map((a) => [a.lineNo, a.id]));
     if (plan.allocations.length) {
       await this.applyAllocations(tx, rem, plan.allocations.map((a) => ({ itemId: a.itemId, amount: d(a.amount), remittanceLineId: lineIdByNo.get(a.lineNo)! })), actorId, iso(rem.receivedDate));
@@ -154,6 +139,32 @@ export class ReceiptsService {
       const res = plan.residues.filter((r) => r.lineNo === a.lineNo);
       await tx.remittanceLine.update({ where: { id: a.id }, data: { matchNote: res.length ? res.map((r) => `${r.reason}: ${r.message} (${d(r.amount).toFixed(2)})`).join('; ') : null } });
     }
+  }
+
+  /**
+   * Match advice lines to the payer's open items (see planAllocations). With lock=false nothing is locked and
+   * nothing changes: payer file uploads use it to preview what applying will do.
+   */
+  async planMatch(tx: Tx, companyId: string, payerId: string, advice: AdviceLine[], available: string, lock: boolean) {
+    const numbers = [...new Set(advice.map((a) => a.invoiceNumber.trim()))];
+    const candidates = await tx.arItem.findMany({
+      where: { companyId, party: 'PAYER', payerId, status: { in: ['POSTED', 'PARTIALLY_SETTLED'] }, invoice: { invoiceNumber: { in: numbers, mode: 'insensitive' }, status: { not: 'REVERSED' } } },
+      select: { id: true },
+    });
+    if (lock) await lockItems(tx, candidates.map((c) => c.id));
+    const items = await tx.arItem.findMany({
+      where: { id: { in: candidates.map((c) => c.id) } },
+      include: { invoice: { select: { invoiceNumber: true } }, line: { select: { lineNo: true, sourceLineId: true } }, claimLines: { include: { claim: { select: { claimNumber: true, status: true, adjudicatedAt: true } } } } },
+    });
+    return planAllocations(
+      advice,
+      items.map((i) => ({ id: i.id, invoiceNumber: i.invoice.invoiceNumber, sourceLineId: i.line.sourceLineId, lineNo: i.line.lineNo, claimNumbers: i.claimLines.filter((c) => c.claim.status !== 'CLOSED').map((c) => c.claim.claimNumber),
+        open: s4(itemOpen(i)),
+        onHold: i.controlState === 'ON_HOLD',
+        approvedUnpaid: Object.fromEntries(i.claimLines.filter((c) => c.claim.adjudicatedAt).map((c) => [c.claim.claimNumber, s4(Decimal.max(d(0), dec(c.approvedAmount).minus(dec(i.amountSettled))))])),
+      })),
+      available,
+    );
   }
 
   /** Manual allocation by an AR officer, e.g. for advice-less remittances or residues. */

@@ -99,3 +99,15 @@ export class ProvisionRunDto {
   @ApiProperty({ format: 'uuid' }) @IsUUID() companyId!: string;
   @ApiProperty({ example: '2026-11-30' }) @IsDateString({ strict: true }) asOf!: string;
 }
+
+const IMPORT_KINDS = ['REMITTANCE', 'CLAIM_STATUS'] as const;
+
+export class PayerFileUploadDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() companyId!: string;
+  @ApiProperty({ format: 'uuid', description: 'The payer the file is from (SHA, an insurer...)' }) @IsUUID() payerId!: string;
+  @ApiProperty({ enum: IMPORT_KINDS }) @IsIn(IMPORT_KINDS) kind!: (typeof IMPORT_KINDS)[number];
+  @ApiProperty({ example: 'sha-remittance-nov.xlsx' }) @IsString() @Length(1, 200) fileName!: string;
+  @ApiProperty({ description: 'The file, base64-encoded (CSV or .xlsx, at most 5 MB)' }) @IsString() @Length(1, 7_000_000) content!: string;
+  @ApiPropertyOptional({ description: 'Remittance files: bank account mapping to receive into (default BANK:DEFAULT, or BANK:<currency> for foreign currency)' })
+  @IsOptional() @Matches(/^BANK:[A-Z0-9_]{2,30}$/) bankMappingKey?: string;
+}

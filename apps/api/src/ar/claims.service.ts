@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Claim, ClaimStatus, InboxEvent, Prisma } from '@prisma/client';
+import { Claim, ClaimLine, ClaimStatus, InboxEvent, Prisma } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import { ClaimAdjudicatedPayload, ClaimStatusChangedPayload, ClaimSubmittedPayload, d, Decimal, Permission } from '@fintrack/shared';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -24,6 +25,17 @@ const TRANSITIONS: Record<ClaimStatus, ClaimStatus[]> = {
 };
 
 type Facility = { id: string; companyId: string };
+export type LineDecision = { approved: Decimal; rejected: Decimal; reason?: string | null };
+
+export const canTransition = (from: ClaimStatus, to: ClaimStatus) => TRANSITIONS[from].includes(to);
+
+/** Claim status from its lines: any line still pending, or a mix, is partially approved. */
+export function claimStatusFor(lines: { status: string; approvedAmount: Prisma.Decimal | string }[]): ClaimStatus {
+  const approved = sumDec(lines, (l) => d(l.approvedAmount.toString()));
+  if (lines.some((l) => l.status === 'PENDING')) return 'PARTIALLY_APPROVED';
+  if (approved.isZero()) return 'REJECTED';
+  return lines.every((l) => l.status === 'APPROVED') ? 'APPROVED' : 'PARTIALLY_APPROVED';
+}
 
 /**
  * Claims mirror the payer workflow driven from CliniTrack (submission, acknowledgement, queries, adjudication,
@@ -119,36 +131,55 @@ export class ClaimsService {
     const claim = await tx.claim.findUnique({ where: { companyId_claimNumber: { companyId: f.companyId, claimNumber: p.claim_number } }, include: { lines: { include: { item: { include: { line: true } } } } } });
     if (!claim) throw new Error(`Claim ${p.claim_number} not yet received; will retry`);
     const byRef = new Map(claim.lines.map((l) => [l.item.line.sourceLineId, l]));
-    const decided = new Map<string, { approved: Decimal; rejected: Decimal; reason?: string }>();
+    const decided = new Map<string, LineDecision>();
     for (const l of p.lines) {
       const cl = byRef.get(l.line_id);
       if (!cl) throw new NonRetryableError(`Claim ${p.claim_number} has no line ${l.line_id}`);
-      const approved = d(l.approved_amount);
-      const rejected = d(l.rejected_amount);
-      if (approved.plus(rejected).gt(dec(cl.claimedAmount))) throw new NonRetryableError(`Line ${l.line_id}: approved + rejected exceeds claimed ${dec(cl.claimedAmount).toFixed(2)}`);
-      decided.set(cl.id, { approved, rejected, reason: l.reason_code });
+      decided.set(cl.id, { approved: d(l.approved_amount), rejected: d(l.rejected_amount), reason: l.reason_code });
     }
+    const updated = await this.decide(tx, claim, decided, { date: p.adjudicated_date, payerReference: p.payer_reference, sourceVersion: ev.sourceVersion, correlationId: ev.correlationId });
+    return { traces: [{ targetType: 'CLAIM', targetId: updated.id }] };
+  }
+
+  /**
+   * Record the payer's decision on some or all claim lines and re-derive the claim's status and totals. Lines not in
+   * `decided` keep their earlier decision (or stay pending). Throws NonRetryableError when amounts exceed what was
+   * claimed or the claim cannot move to the resulting status.
+   */
+  async decide(tx: Tx, claim: Claim & { lines: ClaimLine[] }, decided: Map<string, LineDecision>, meta: { date: string; payerReference?: string | null; sourceVersion?: number; correlationId?: string; actorId?: string; source?: string }) {
     for (const cl of claim.lines) {
       const x = decided.get(cl.id);
       if (!x) continue;
       const claimedAmt = dec(cl.claimedAmount);
+      if (x.approved.plus(x.rejected).gt(claimedAmt)) throw new NonRetryableError(`Claim ${claim.claimNumber}: approved + rejected exceeds claimed ${claimedAmt.toFixed(2)} on a line`);
       const status = x.approved.gte(claimedAmt) ? 'APPROVED' : x.approved.isZero() ? 'REJECTED' : 'PARTIALLY_APPROVED';
       await tx.claimLine.update({ where: { id: cl.id }, data: { approvedAmount: s4(x.approved), rejectedAmount: s4(x.rejected), status, reasonCode: x.reason ?? null } });
     }
     const lines = await tx.claimLine.findMany({ where: { claimId: claim.id } });
     const approved = sumDec(lines, (l) => dec(l.approvedAmount));
     const rejected = sumDec(lines, (l) => dec(l.rejectedAmount));
-    const pending = lines.some((l) => l.status === 'PENDING');
-    const status: ClaimStatus = pending ? 'PARTIALLY_APPROVED' : approved.isZero() ? 'REJECTED' : lines.every((l) => l.status === 'APPROVED') ? 'APPROVED' : 'PARTIALLY_APPROVED';
+    const status = claimStatusFor(lines);
     this.assertTransition(claim, status);
     const updated = await tx.claim.update({ where: { id: claim.id }, data: {
-        status, approvedAmount: s4(approved), rejectedAmount: s4(rejected), adjudicatedAt: new Date(p.adjudicated_date), payerReference: p.payer_reference ?? claim.payerReference, sourceVersion: ev.sourceVersion,
+        status, approvedAmount: s4(approved), rejectedAmount: s4(rejected), adjudicatedAt: new Date(meta.date), payerReference: meta.payerReference ?? claim.payerReference, sourceVersion: meta.sourceVersion,
         // A new rejection (first, or after a resubmission) restarts the rejection-resolution clock.
-        ...(rejected.gt(0) && (!claim.rejectedAt || claim.rejectionResolvedAt) ? { rejectedAt: new Date(p.adjudicated_date), rejectionResolvedAt: null } : {}),
+        ...(rejected.gt(0) && (!claim.rejectedAt || claim.rejectionResolvedAt) ? { rejectedAt: new Date(meta.date), rejectionResolvedAt: null } : {}),
       } });
-    await this.audit.record(tx, { action: 'AR_CLAIM_ADJUDICATED', entityType: 'claim', entityId: claim.id, companyId: f.companyId, data: { status, approved: s4(approved), rejected: s4(rejected) } });
-    await this.outbox.add(tx, { aggregateType: 'claim', aggregateId: claim.id, eventType: 'fintrack.claim.adjudicated', payload: { claimId: claim.id, claimNumber: claim.claimNumber, status, approved: s4(approved), rejected: s4(rejected) }, correlationId: ev.correlationId });
-    return { traces: [{ targetType: 'CLAIM', targetId: updated.id }] };
+    await this.audit.record(tx, { actorId: meta.actorId, action: 'AR_CLAIM_ADJUDICATED', entityType: 'claim', entityId: claim.id, companyId: claim.companyId, data: { status, approved: s4(approved), rejected: s4(rejected), source: meta.source } });
+    await this.outbox.add(tx, { aggregateType: 'claim', aggregateId: claim.id, eventType: 'fintrack.claim.adjudicated', payload: { claimId: claim.id, claimNumber: claim.claimNumber, status, approved: s4(approved), rejected: s4(rejected) }, correlationId: meta.correlationId ?? randomUUID() });
+    return updated;
+  }
+
+  /** A status change without amounts (acknowledged, queried, closed) from a payer file. */
+  async changeStatus(tx: Tx, claim: Claim, to: ClaimStatus, meta: { date: string; note?: string | null; payerReference?: string | null; actorId: string; source: string }) {
+    this.assertTransition(claim, to);
+    const updated = await tx.claim.update({ where: { id: claim.id }, data: {
+        status: to, lastNote: meta.note ?? claim.lastNote, payerReference: meta.payerReference ?? claim.payerReference,
+        queryCount: to === 'QUERIED' ? { increment: 1 } : undefined,
+        rejectionResolvedAt: to === 'CLOSED' && claim.rejectedAt && !claim.rejectionResolvedAt ? new Date(meta.date) : undefined,
+      } });
+    await this.audit.record(tx, { actorId: meta.actorId, action: `AR_CLAIM_${to}`, entityType: 'claim', entityId: claim.id, companyId: claim.companyId, data: { from: claim.status, note: meta.note, source: meta.source } });
+    return updated;
   }
 
   // ───────────── queries ─────────────

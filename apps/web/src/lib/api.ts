@@ -334,6 +334,22 @@ export interface BankReconDetail extends Omit<BankReconRow, 'bankAccount'> { ban
 export interface RefundCandidate { id: string; reference: string; party: string; payerId: string | null; patientRef: string | null; receivedDate: string; currency: string; available: string }
 export interface RefundRow { id: string; refundNo: string; amount: string; currency: string; reason: string; method: string; status: string; createdBy: string; bankReference: string | null; failureReason: string | null; createdAt: string; journalId: string | null; receipt: { reference: string; party: string; patientRef: string | null; amount: string } | null }
 
+// ───────────── Payer files (remittance advices, claim status statements) ─────────────
+export type PayerFileKind = 'REMITTANCE' | 'CLAIM_STATUS';
+export interface PayerImportRow {
+  id: string; importNo: string; kind: PayerFileKind; payerId: string; payer: { code: string; name: string }; fileName: string; format: 'CSV' | 'XLSX';
+  status: 'DRAFT' | 'APPLIED' | 'REJECTED' | 'CANCELLED'; rowCount: number; errorCount: number; warningCount: number; totalPaid: string;
+  createdBy: string; createdByName: string | null; createdAt: string; decidedBy: string | null; decidedByName: string | null; decidedAt: string | null; rejectReason: string | null;
+  result: { remittances?: { id: string; reference: string; amount: string; currency: string }[]; claimsDecided?: number; statusChanges?: number; applied?: string; unapplied?: string; skipped?: number } | null;
+}
+export interface PayerImportLine {
+  id: string; rowNo: number; paymentReference: string | null; paymentDate: string | null; currency: string | null; invoiceNumber: string | null; claimNumber: string | null; lineId: string | null;
+  payerStatus: string | null; statusDate: string | null; claimedAmount: string | null; approvedAmount: string | null; rejectedAmount: string | null; paidAmount: string | null;
+  reasonCode: string | null; reason: string | null; payerReference: string | null; check: 'OK' | 'WARNING' | 'ERROR'; message: string | null;
+  invoiceId: string | null; claimId: string | null; claimStatus: string | null; expectedApplied: string | null; outcome: 'APPLIED' | 'PARTLY_APPLIED' | 'UNAPPLIED' | 'SKIPPED' | null; outcomeNote: string | null; remittanceId: string | null; appliedAmount: string | null;
+}
+export interface PayerImportDetail extends PayerImportRow { headerRow: number; mapping: Record<string, string>; ignored: string[]; remittances: { id: string; reference: string }[]; lines: PayerImportLine[] }
+
 // ───────────── Files ─────────────
 /** Fetch a file with the session token and hand it to the browser as a download (no new tab, no token in the URL). */
 export async function downloadFile(path: string, fallbackName = 'download') {
