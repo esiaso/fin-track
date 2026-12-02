@@ -44,13 +44,14 @@ export class IntegrationController {
   /**
    * CliniTrack's SynergyOne messages (FHIR R4 envelopes), which CliniTrack POSTs to `<FINTRACK_URL>/messages` with
    * bearer `FINTRACK_TOKEN`: set CliniTrack's FINTRACK_URL to `<FinTrack API>/api/v1/integration/clinitrack` and its
-   * FINTRACK_TOKEN to FinTrack's CLINITRACK_MESSAGES_TOKEN. Each message FinTrack takes is translated into its own
-   * event and goes through the inbox like a signed one; types FinTrack does not take yet are acknowledged and dropped,
-   * so they do not hold up the facility's later messages, which CliniTrack sends in order.
+   * FINTRACK_TOKEN to FinTrack's CLINITRACK_MESSAGES_TOKEN. Payments, invoices and claim submissions and outcomes
+   * are translated into FinTrack's own events (see clinitrack-messages.ts) and go through the inbox like signed ones;
+   * the rest are acknowledged and dropped, so they do not hold up the facility's later messages, which CliniTrack
+   * sends in order.
    */
   @Post('clinitrack/messages')
   @Public()
-  @ApiOperation({ summary: 'Receive a CliniTrack SynergyOne message (FHIR envelope); payment.received becomes clinitrack.payment.received' })
+  @ApiOperation({ summary: 'Receive a CliniTrack SynergyOne message (FHIR envelope): payments, invoices and claims become FinTrack events' })
   @ApiHeader({ name: 'Authorization', required: true, description: 'Bearer CLINITRACK_MESSAGES_TOKEN' })
   async cliniTrackMessage(@Res({ passthrough: true }) res: Response, @Body() msg: CliniTrackMessage, @Headers('authorization') authorization?: string) {
     const expected = process.env.CLINITRACK_MESSAGES_TOKEN ?? '';
@@ -72,7 +73,7 @@ export class IntegrationController {
     }
     if (!env) {
       res.status(200);
-      return { messageId: msg.messageId, status: 'NOT_TAKEN', reason: `FinTrack does not take ${msg.type} from CliniTrack messages yet` };
+      return { messageId: msg.messageId, status: 'NOT_TAKEN', reason: `FinTrack does not take ${msg.type} messages${msg.type.startsWith('claim.') ? ' with this claim status' : ''}` };
     }
     const result = await this.inbox.accept(env);
     res.status(result.status === 'ACCEPTED' ? 202 : 200);
