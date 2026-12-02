@@ -1,4 +1,4 @@
-import { Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, RawBodyRequest, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, RawBodyRequest, Req, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiHeader, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { InboxStatus } from '@prisma/client';
 import { Request, Response } from 'express';
@@ -7,11 +7,17 @@ import { CurrentUser, Public, RequirePermissions } from '../auth/decorators';
 import { AuthUser } from '../auth/auth.types';
 import { DomainError } from '../common/errors';
 import { InboxService } from './inbox.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { CliniTrackMessage, UntranslatableMessage, fromCliniTrack } from './clinitrack-messages';
+import { timingSafeEqual } from 'crypto';
 
 @ApiTags('integration')
 @Controller('integration')
 export class IntegrationController {
-  constructor(private readonly inbox: InboxService) {}
+  constructor(
+    private readonly inbox: InboxService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   /**
    * Inbound events from CliniTrack / SupplyTrack / PeopleTrack. Authenticated by per-source HMAC signature
@@ -33,6 +39,44 @@ export class IntegrationController {
     const result = await this.inbox.ingest(req.rawBody, { timestamp, signature });
     res.status(result.status === 'ACCEPTED' ? 202 : 200);
     return result;
+  }
+
+  /**
+   * CliniTrack's SynergyOne messages (FHIR R4 envelopes), which CliniTrack POSTs to `<FINTRACK_URL>/messages` with
+   * bearer `FINTRACK_TOKEN`: set CliniTrack's FINTRACK_URL to `<FinTrack API>/api/v1/integration/clinitrack` and its
+   * FINTRACK_TOKEN to FinTrack's CLINITRACK_MESSAGES_TOKEN. Each message FinTrack takes is translated into its own
+   * event and goes through the inbox like a signed one; types FinTrack does not take yet are acknowledged and dropped,
+   * so they do not hold up the facility's later messages, which CliniTrack sends in order.
+   */
+  @Post('clinitrack/messages')
+  @Public()
+  @ApiOperation({ summary: 'Receive a CliniTrack SynergyOne message (FHIR envelope); payment.received becomes clinitrack.payment.received' })
+  @ApiHeader({ name: 'Authorization', required: true, description: 'Bearer CLINITRACK_MESSAGES_TOKEN' })
+  async cliniTrackMessage(@Res({ passthrough: true }) res: Response, @Body() msg: CliniTrackMessage, @Headers('authorization') authorization?: string) {
+    const expected = process.env.CLINITRACK_MESSAGES_TOKEN ?? '';
+    const given = Buffer.from((authorization ?? '').replace(/^Bearer\s+/i, ''));
+    if (!expected || given.length !== Buffer.byteLength(expected) || !timingSafeEqual(given, Buffer.from(expected))) throw new DomainError('UNAUTHORIZED', 'Bad or missing CliniTrack message token', 401);
+    if (!msg || typeof msg !== 'object' || typeof msg.messageId !== 'string' || msg.messageId.length < 8 || typeof msg.type !== 'string') {
+      throw new DomainError('INVALID_MESSAGE', 'Expected a CliniTrack message envelope (messageId, type, correlation, resource)', 400);
+    }
+    const code = msg.correlation?.facilityCode;
+    const facility = code ? await this.prisma.facility.findUnique({ where: { externalId: code }, include: { company: { select: { code: true } } } }) : null;
+    // Refused (CliniTrack retries) rather than dropped: nothing from an unmapped facility can be booked.
+    if (!facility) throw new DomainError('UNKNOWN_FACILITY', `No FinTrack facility has external id ${code ?? '(none)'}`, 422);
+    let env;
+    try {
+      env = fromCliniTrack(msg, { externalId: facility.externalId, companyCode: facility.company.code });
+    } catch (e) {
+      if (e instanceof UntranslatableMessage) throw new DomainError('UNTRANSLATABLE_MESSAGE', e.message, 422);
+      throw e;
+    }
+    if (!env) {
+      res.status(200);
+      return { messageId: msg.messageId, status: 'NOT_TAKEN', reason: `FinTrack does not take ${msg.type} from CliniTrack messages yet` };
+    }
+    const result = await this.inbox.accept(env);
+    res.status(result.status === 'ACCEPTED' ? 202 : 200);
+    return { messageId: msg.messageId, eventType: env.event_type, ...result };
   }
 
   @Get('inbox')
