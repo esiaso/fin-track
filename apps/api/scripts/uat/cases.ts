@@ -636,8 +636,8 @@ export const CASES: UatCase[] = [
   {
     id: 'TR-02', area: 'Treasury and cash', tester: 'controller', with: 'treasury', control: true, title: 'A payment run above the release threshold needs two signatories',
     why: 'Bank signatory matrix (C3): runs above 1,000,000 (base currency) need two different releasers; at or below it, one.',
-    steps: ['As George Treasury Officer, open Treasury → Liquidity and find the Jenga Builders run under Runs awaiting release. Open it.', 'Read the signature panel, then choose Sign release to bank again.', 'Sign in as Carol Finance Controller, open the same run and choose Sign release to bank.', 'As the Internal Auditor, open Audit trail and filter on PAYMENT_RELEASE_FIRST_SIGNATURE and AP_RUN_RELEASED.'],
-    expected: ['The run (1,060,000) is Approved, shows George as the first signatory and "Waiting for a second signatory".', 'George is refused: ALREADY_SIGNED.', 'After Carol signs, the run moves to Executing with both names under the signatures and the payment instruction is issued.', 'Both entries are there; AP_RUN_RELEASED lists both signatories.'],
+    steps: ['As George Treasury Officer, open Treasury → Liquidity and find the run for Madison Medical Indemnity (MMI-2027-001) under Runs awaiting release. Open it.', 'Read the signature panel, then choose Sign release to bank again.', 'Sign in as Carol Finance Controller, open the same run and choose Sign release to bank.', 'As the Internal Auditor, open Audit trail and filter on PAYMENT_RELEASE_FIRST_SIGNATURE and AP_RUN_RELEASED.'],
+    expected: ['The run (1,250,000) is Approved, shows George as the first signatory and "Waiting for a second signatory".', 'George is refused: ALREADY_SIGNED.', 'After Carol signs, the run moves to Executing with both names under the signatures and the payment instruction is issued.', 'Both entries are there; AP_RUN_RELEASED lists both signatories.'],
   },
   {
     id: 'TR-03', area: 'Treasury and cash', tester: 'treasury', title: 'Forecast accuracy matches a hand calculation (KPI 4.1)',

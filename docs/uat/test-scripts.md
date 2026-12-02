@@ -1344,14 +1344,14 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 **Steps**
 
-1. As George Treasury Officer, open Treasury → Liquidity and find the Jenga Builders run under Runs awaiting release. Open it.
+1. As George Treasury Officer, open Treasury → Liquidity and find the run for Madison Medical Indemnity (MMI-2027-001) under Runs awaiting release. Open it.
 2. Read the signature panel, then choose Sign release to bank again.
 3. Sign in as Carol Finance Controller, open the same run and choose Sign release to bank.
 4. As the Internal Auditor, open Audit trail and filter on PAYMENT_RELEASE_FIRST_SIGNATURE and AP_RUN_RELEASED.
 
 **Expected**
 
-* The run (1,060,000) is Approved, shows George as the first signatory and "Waiting for a second signatory".
+* The run (1,250,000) is Approved, shows George as the first signatory and "Waiting for a second signatory".
 * George is refused: ALREADY_SIGNED.
 * After Carol signs, the run moves to Executing with both names under the signatures and the payment instruction is issued.
 * Both entries are there; AP_RUN_RELEASED lists both signatories.

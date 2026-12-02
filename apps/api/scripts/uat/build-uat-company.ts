@@ -810,14 +810,22 @@ async function treasury(ref: { facilities: { nbo: { id: string } }; users: Recor
   if (tol?.id) await call('checker', 'POST', `/treasury/rules/${tol.id}/approve`, { note: 'Agreed with the finance controller' });
   await call('maker', 'POST', '/treasury/rules', { companyId: C, key: 'PETTY_VOUCHER_APPROVAL_ABOVE', value: '1500', effectiveFrom: '2027-01-01', reason: 'Internal audit asked for a second look at vouchers above 1,500' });
 
-  // Jenga Builders' first certificate, 1,060,000 after retention, is above the 1,000,000 release threshold: George signs, a second signatory is still needed.
-  const inv = await prisma.apInvoice.findFirst({ where: { companyId: C, invoiceNumber: n('JBL-IPC-01') } });
-  const run = inv ? await call('apOfficer', 'POST', '/ap/payment-runs', { companyId: C, paymentDate: '2026-12-04', currency: 'KES', items: [{ invoiceId: inv.id, amount: '1060000.00' }] }) : null;
+  // The annual malpractice cover, 1,250,000 on its own expense account (no vote head, December, so no November figure
+  // moves), is above the 1,000,000 release threshold: George signs, a second signatory is still needed.
+  const ins = await prisma.account.create({ data: { companyId: C, code: '6200', name: 'Insurance Premiums', type: 'EXPENSE', normalBalance: 'DEBIT' } });
+  await prisma.accountMapping.create({ data: { companyId: C, mappingKey: 'AP_EXPENSE:INSURANCE', accountId: ins.id } });
+  const sup = n('S-INSURE');
+  await send('SUPPLYTRACK', 'supplytrack.supplier.approved', 'supplier', sup, { supplier_id: sup, code: sup, name: 'Madison Medical Indemnity Ltd', currency: 'KES', payment_terms_days: 30, withholding_rate: '0', payee_ref: `vault:${sup}` });
+  await send('SUPPLYTRACK', 'supplytrack.invoice.received', 'supplier_invoice', `SI-${n('MMI-2027-001')}`, { supplier_id: sup, invoice_number: n('MMI-2027-001'), match_type: 'NON_PO', invoice_date: '2026-12-01', currency: 'KES', subtotal: '1250000.00', tax_amount: '0.00', total: '1250000.00', lines: [{ description: 'Medical malpractice cover, calendar 2027', qty: '1', unit_price: '1250000', tax_amount: '0.00', expense_key: 'AP_EXPENSE:INSURANCE' }] });
+  const inv = await prisma.apInvoice.findFirst({ where: { companyId: C, invoiceNumber: n('MMI-2027-001') }, include: { exceptions: true } });
+  for (const x of inv?.exceptions ?? []) await call('controller', 'POST', `/ap/exceptions/${x.id}/override`, { note: 'Annual insurance premium; no purchase order by policy' });
+  if (inv) await call('checker', 'POST', `/ap/invoices/${inv.id}/approve`, {});
+  const run = inv ? await call('apOfficer', 'POST', '/ap/payment-runs', { companyId: C, paymentDate: '2026-12-04', currency: 'KES', items: [{ invoiceId: inv.id, amount: '1250000.00' }] }) : null;
   if (run?.id) {
     await call('checker', 'POST', `/ap/payment-runs/${run.id}/approve`, {});
     const first = await call('treasury', 'POST', `/ap/payment-runs/${run.id}/execute`, {});
     if (first?.release?.release !== false) problems.push(`[${step}] ${run.runNo} was released on one signature`);
-  } else problems.push(`[${step}] could not prepare the Jenga Builders payment run`);
+  } else problems.push(`[${step}] could not prepare the insurance payment run`);
 
   // Forecast snapshots for the November weeks, frozen from today's records (go-live), so accuracy can be measured.
   for (const monday of ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23']) await call('treasury', 'POST', '/treasury/snapshots', { companyId: C, asOf: monday });
@@ -855,7 +863,7 @@ async function treasury(ref: { facilities: { nbo: { id: string } }; users: Recor
     const csv = ['Safaricom M-PESA,Statement of account,Paybill 400200', 'Date,Value Date,Narrative,Reference,Debit,Credit,Balance', '01/12/2026,01/12/2026,"PAYBILL SETTLEMENT 01 DEC",MP-0112,,6000.00,6000.00'];
     await call('maker', 'POST', '/cash/statements', { bankAccountId: mp.id, format: 'CSV', content: csv.join('\n'), statementRef: n('MPESA-PB/2026-12-01'), openingBalance: '0.00', periodFrom: day, periodTo: day });
   }
-  log(`rules: Nairobi cashier tolerance 50 in force, voucher approval 1,500 from January waiting; ${run?.runNo ?? 'Jenga run'} (1,060,000) waiting for a second signatory; 4 November snapshots; PC-NBO-OPD with ${pcv} waiting for approval and a count 50 short; ${n('CS-NBO-0412')} 200 short in cash, ${n('CS-KSM-0077')} balanced; paybill 200 short of receipts on ${day}`);
+  log(`rules: Nairobi cashier tolerance 50 in force, voucher approval 1,500 from January waiting; ${run?.runNo ?? 'insurance run'} (1,250,000) waiting for a second signatory; 4 November snapshots; PC-NBO-OPD with ${pcv} waiting for approval and a count 50 short; ${n('CS-NBO-0412')} 200 short in cash, ${n('CS-KSM-0077')} balanced; paybill 200 short of receipts on ${day}`);
 }
 
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
