@@ -621,3 +621,21 @@ erDiagram
   facilities |o--o{ fop_targets : "for"
   fop_targets |o--o{ fop_results : "measured against"
 ```
+
+## Credit control (Increment 22)
+
+`ar_credit_accounts` hold one row per payer: the approved limit, review date and assessment (from the approved `ar_credit_reviews` row), contact details for letters, unbilled work in progress and the last measured exposure, oldest days past due and status. `ar_credit_reviews` are proposed and decided by different people (CHECK). `ar_credit_settings` hold the company's thresholds. `ar_dunning_rules` are the ladder steps. `ar_letter_templates` point at their current version in `ar_letter_template_versions` (append-only). `ar_letters` (number `LTR-nnnnnn`) record the rendered subject and body, channel, recipient, status and attempts; `ar_letter_items` (append-only, unique per item and step) the items each letter covered. `ar_payment_plans` (number `PPL-nnnnnn`) have `ar_payment_plan_instalments`. `ar_write_offs` gain the first approver for large write-offs.
+
+```mermaid
+erDiagram
+  ar_payers ||--|| ar_credit_accounts : "credit account"
+  ar_payers ||--o{ ar_credit_reviews : "limit reviews"
+  ar_credit_reviews |o--o| ar_credit_accounts : "approved limit"
+  ar_letter_templates ||--|{ ar_letter_template_versions : versions
+  ar_letter_template_versions ||--o{ ar_letters : "rendered from"
+  ar_payers ||--o{ ar_letters : "sent to"
+  ar_letters ||--|{ ar_letter_items : covers
+  ar_items ||--o{ ar_letter_items : "step reached"
+  ar_payers |o--o{ ar_payment_plans : "plan for"
+  ar_payment_plans ||--|{ ar_payment_plan_instalments : instalments
+```

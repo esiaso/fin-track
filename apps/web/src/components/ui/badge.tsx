@@ -133,6 +133,14 @@ const tones: Record<string, string> = {
   DAILY: 'bg-primary-soft text-primary',
   WEEKLY: 'bg-blue-soft text-blue',
   MONTHLY: 'bg-green-soft text-green',
+  // credit control
+  WATCH: 'bg-amber-soft text-amber',
+  SUSPENDED: 'bg-red-soft text-red',
+  FIRST_APPROVED: 'bg-blue-soft text-blue',
+  SENT: 'bg-green-soft text-green',
+  PRINTED: 'bg-green-soft text-green',
+  EMAIL: 'bg-primary-soft text-primary',
+  PRINT: 'bg-blue-soft text-blue',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

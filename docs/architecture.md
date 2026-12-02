@@ -132,6 +132,28 @@ flowchart LR
 * Reports: debtor ageing (`/ar/ageing`, 6 buckets), debtor statements (`/ar/statement`), collections worklist, claims pipeline, provision matrix.
 * CliniTrack events consumed: `clinitrack.invoice.finalized` (now with `payer_code`, `patient_ref`, per-line `patient_share`), `clinitrack.invoice.credited`, `clinitrack.claim.submitted` (a higher version is a resubmission), `clinitrack.claim.status_changed`, `clinitrack.claim.adjudicated`, `clinitrack.payment.received`.
 
+### Credit control (Increment 22)
+
+```mermaid
+flowchart LR
+  R[(ar_credit_reviews: DRAFT → APPROVED by another person)] --> A[(ar_credit_accounts: limit, review date, contact, status)]
+  AR[(ar_items: open, days past due)] --> CS[CreditService.evaluateIn]
+  WIP[unbilled WIP from CliniTrack, Increment 26] --> CS
+  CS -->|status changed| OB[(outbox: fintrack.credit_status.changed)] --> CT[CliniTrack]
+  RULES[(ar_dunning_rules)] --> LS[LettersService.runCompany: daily]
+  AR --> LS
+  TPL[(ar_letter_template_versions: append-only)] --> LS
+  LS --> L[(ar_letters + ar_letter_items: one per item and step)]
+  L -->|person sends| MAIL[MailerService: Mailtrap]
+  L -->|person prints| PDF[PDF batch]
+  P[(ar_payment_plans: DRAFT → ACTIVE → COMPLETED / BROKEN)] -->|active plan pauses| LS
+```
+
+* Status rules, the ladder step choice, placeholder rendering and plan state are pure and shared (`packages/shared/src/credit.ts`, unit-tested), as is the outbound event contract `CreditStatusChangedEvent`.
+* `evaluateIn` locks the account row, so concurrent checks publish a status change once. The ladder runs under an advisory lock per company, and `ar_letter_items` is unique on (item, step), so an item can never get the same step twice.
+* Template versions and letter items cannot be changed or deleted (trigger, `FT_LETTER_HISTORY_IMMUTABLE`); each letter keeps the version it was rendered from.
+* Sending claims each letter by incrementing its attempts before calling the mail service; a failure is kept on the letter and retried on the next send.
+
 ### Finance operations KPI register (Increment 21)
 
 ```mermaid

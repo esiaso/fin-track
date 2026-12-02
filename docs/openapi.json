@@ -6625,6 +6625,792 @@
         ]
       }
     },
+    "/api/v1/credit/settings": {
+      "get": {
+        "operationId": "CreditController_settings",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      },
+      "put": {
+        "operationId": "CreditController_saveSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Credit thresholds: watch %, watch and suspension days past due, write-off second-approval amount",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/accounts": {
+      "get": {
+        "operationId": "CreditController_accounts",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Payer credit accounts: limit, exposure, utilisation, oldest days past due and status",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/accounts/{payerId}": {
+      "get": {
+        "operationId": "CreditController_account",
+        "parameters": [
+          {
+            "name": "payerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/accounts/{payerId}/contact": {
+      "patch": {
+        "operationId": "CreditController_contact",
+        "parameters": [
+          {
+            "name": "payerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Where letters go: contact name, email (letters are emailed) and postal address (printed letters)",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/evaluate": {
+      "post": {
+        "operationId": "CreditController_evaluate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Re-evaluate every account now (the worker does this hourly); status changes are published to CliniTrack",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/reviews": {
+      "get": {
+        "operationId": "CreditController_reviews",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      },
+      "post": {
+        "operationId": "CreditController_propose",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose a credit limit, next review date and assessment; applies once another person approves",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/reviews/{id}/approve": {
+      "post": {
+        "operationId": "CreditController_approveReview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/reviews/{id}/reject": {
+      "post": {
+        "operationId": "CreditController_rejectReview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/templates": {
+      "get": {
+        "operationId": "CreditController_templates",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Letter templates with every version of their wording and the placeholders allowed",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/templates/{id}/versions": {
+      "post": {
+        "operationId": "CreditController_saveTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateVersionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save new wording as the next version (credit:admin only; a reason is required)",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/rules": {
+      "get": {
+        "operationId": "CreditController_rules",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      },
+      "put": {
+        "operationId": "CreditController_saveRules",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DunningRulesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace the dunning ladder: which letter goes out at how many days past due",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/dunning/run": {
+      "post": {
+        "operationId": "CreditController_run",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DunningRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Produce the statements and letters due (the worker does this daily); each item gets each step once",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/letters": {
+      "get": {
+        "operationId": "CreditController_list",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "payerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/letters/{id}": {
+      "get": {
+        "operationId": "CreditController_letter",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/letters/send": {
+      "post": {
+        "operationId": "CreditController_send",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LetterIdsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Email the queued (and failed) email letters, or the ones named, through Mailtrap",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/letters/print": {
+      "post": {
+        "operationId": "CreditController_print",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LetterIdsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A PDF of the letters queued for print (or the ones named), one per page; marks them printed",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/plans": {
+      "get": {
+        "operationId": "CreditController_planList",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      },
+      "post": {
+        "operationId": "CreditController_proposePlan",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentPlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose a payment plan (instalments) for a debtor; approved by another person within their AR_PAYMENT_PLAN limit",
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/plans/{id}/approve": {
+      "post": {
+        "operationId": "CreditController_approvePlan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/plans/{id}/reject": {
+      "post": {
+        "operationId": "CreditController_rejectPlan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
+    "/api/v1/credit/plans/{id}/cancel": {
+      "post": {
+        "operationId": "CreditController_cancelPlan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "credit"
+        ]
+      }
+    },
     "/api/v1/privacy/inventory": {
       "get": {
         "operationId": "PrivacyController_inventory",
@@ -12202,6 +12988,7 @@
                 "DOCTOR_FUND",
                 "KPI_SCORECARDS",
                 "FOP_KPIS",
+                "CREDIT_REVIEW",
                 "ASSET_REGISTER"
               ]
             }
@@ -12274,6 +13061,7 @@
                 "DOCTOR_FUND",
                 "KPI_SCORECARDS",
                 "FOP_KPIS",
+                "CREDIT_REVIEW",
                 "ASSET_REGISTER"
               ]
             }
@@ -12360,6 +13148,7 @@
                 "DOCTOR_FUND",
                 "KPI_SCORECARDS",
                 "FOP_KPIS",
+                "CREDIT_REVIEW",
                 "ASSET_REGISTER"
               ]
             }
@@ -13873,6 +14662,267 @@
           "companyId"
         ]
       },
+      "CreditSettingsDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "watchUtilisationPct": {
+            "type": "string",
+            "example": "90",
+            "description": "Exposure at or above this % of the limit puts the account on watch"
+          },
+          "watchOverdueDays": {
+            "type": "number",
+            "example": 60
+          },
+          "suspendOverdueDays": {
+            "type": "number",
+            "example": 90
+          },
+          "writeOffSecondApprovalAbove": {
+            "type": "string",
+            "example": "500000",
+            "description": "Write-offs above this (base currency) need a second approver"
+          }
+        },
+        "required": [
+          "companyId",
+          "watchUtilisationPct",
+          "watchOverdueDays",
+          "suspendOverdueDays",
+          "writeOffSecondApprovalAbove"
+        ]
+      },
+      "ContactDto": {
+        "type": "object",
+        "properties": {
+          "contactName": {
+            "type": "string"
+          },
+          "contactEmail": {
+            "type": "string"
+          },
+          "postalAddress": {
+            "type": "string"
+          }
+        }
+      },
+      "CreditReviewDto": {
+        "type": "object",
+        "properties": {
+          "payerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "creditLimit": {
+            "type": "string",
+            "example": "2000000"
+          },
+          "reviewDate": {
+            "type": "string",
+            "example": "2027-06-30",
+            "description": "Next review date"
+          },
+          "assessment": {
+            "type": "string",
+            "description": "Credit assessment: payment history, financial standing, contract terms"
+          }
+        },
+        "required": [
+          "payerId",
+          "creditLimit",
+          "reviewDate",
+          "assessment"
+        ]
+      },
+      "DecisionDto": {
+        "type": "object",
+        "properties": {
+          "approve": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "approve",
+          "note"
+        ]
+      },
+      "TemplateVersionDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Wording; placeholders in {{ }} from the list on GET /credit/templates"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the wording changed"
+          }
+        },
+        "required": [
+          "subject",
+          "body",
+          "reason"
+        ]
+      },
+      "DunningRuleDto": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "number",
+            "example": 1
+          },
+          "code": {
+            "type": "string",
+            "example": "STATEMENT"
+          },
+          "name": {
+            "type": "string",
+            "example": "Statement of account"
+          },
+          "daysOverdue": {
+            "type": "number",
+            "example": 30
+          },
+          "templateCode": {
+            "type": "string",
+            "example": "STATEMENT"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "step",
+          "code",
+          "name",
+          "daysOverdue",
+          "templateCode",
+          "active"
+        ]
+      },
+      "DunningRulesDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DunningRuleDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "rules"
+        ]
+      },
+      "DunningRunDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asOf": {
+            "type": "string",
+            "example": "2026-12-02",
+            "description": "Defaults to today"
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
+      "LetterIdsDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ids": {
+            "description": "Omit for every letter waiting (email: queued or failed; print: queued for print)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
+      "InstalmentDto": {
+        "type": "object",
+        "properties": {
+          "dueDate": {
+            "type": "string",
+            "example": "2027-01-15"
+          },
+          "amount": {
+            "type": "string",
+            "example": "50000"
+          }
+        },
+        "required": [
+          "dueDate",
+          "amount"
+        ]
+      },
+      "PaymentPlanDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "party": {
+            "type": "string",
+            "enum": [
+              "PAYER",
+              "PATIENT"
+            ]
+          },
+          "payerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patientRef": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "example": "KES"
+          },
+          "note": {
+            "type": "string"
+          },
+          "instalments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstalmentDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "party",
+          "instalments"
+        ]
+      },
       "RetentionPolicyDto": {
         "type": "object",
         "properties": {
@@ -14064,21 +15114,6 @@
           "userId",
           "kind",
           "justification"
-        ]
-      },
-      "DecisionDto": {
-        "type": "object",
-        "properties": {
-          "approve": {
-            "type": "boolean"
-          },
-          "note": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "approve",
-          "note"
         ]
       },
       "RejectDto": {

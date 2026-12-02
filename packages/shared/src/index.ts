@@ -14,3 +14,4 @@ export * from './access';
 export * from './assets';
 export * from './payer-files';
 export * from './fop';
+export * from './credit';

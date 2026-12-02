@@ -718,6 +718,23 @@ async function financeOperationsKpis() {
   log(`${d?.proposed ?? 0} default targets waiting for approval; Rose Credit Control Manager owns 3.1`);
 }
 
+// ─────────────────────────────────────────── credit control ───────────────────────────────────────────
+
+async function creditControl(payers: Record<string, string>) {
+  section('Credit control: a limit in force, one waiting for approval, a plan to approve, and the reminder ladder');
+  await call('creditManager', 'PATCH', `/credit/accounts/${payers.KPC}/contact`, { contactName: 'Jane Wambui, Accounts Payable', contactEmail: 'ap@kpc.example.com', postalAddress: 'Kenya Pipeline Company, PO Box 73442-00200, Nairobi' });
+  // KPC: 28,000 invoiced on 30 Jul against a 25,000 limit, so the account is suspended and CliniTrack is told.
+  const kpc = await call('debtManager', 'POST', '/credit/reviews', { payerId: payers.KPC, creditLimit: '25000', reviewDate: '2027-06-30', assessment: 'Staff scheme; pays in 70 to 90 days, slower since the August restructuring' });
+  if (kpc?.id) await call('creditManager', 'POST', `/credit/reviews/${kpc.id}/approve`, { note: 'Agreed at the November credit meeting' });
+  await call('debtManager', 'POST', '/credit/reviews', { payerId: payers.AAR, creditLimit: '50000', reviewDate: '2027-03-31', assessment: 'Contract renewed to March 2027; pays within 45 days on average' });
+  await call('debtManager', 'POST', '/credit/plans', { companyId: C, party: 'PAYER', payerId: payers.MOH, note: 'Agreed with the PS office after the exchequer release', instalments: [{ dueDate: '2027-01-15', amount: '20000' }, { dueDate: '2027-02-15', amount: '20000' }] });
+  await call('arOfficer', 'POST', '/credit/evaluate', { companyId: C });
+  const accounts = (await call('arOfficer', 'GET', `/credit/accounts?companyId=${C}`)) as Json[];
+  const run = await call('arOfficer', 'POST', '/credit/dunning/run', { companyId: C });
+  log(`suspended: ${accounts.filter((a: Json) => a.status === 'SUSPENDED').map((a: Json) => a.payer.code).join(', ')}; on watch: ${accounts.filter((a: Json) => a.status === 'WATCH').map((a: Json) => a.payer.code).join(', ') || 'none'}`);
+  log(`KPC limit 25,000 in force; AAR limit and a MOH plan waiting for approval; ${run?.letters?.length ?? 0} letters produced (${(run?.letters ?? []).map((l: Json) => `${l.payerCode} ${l.ruleCode}`).join(', ')})`);
+}
+
 // ─────────────────────────────────────────── prepayments, retention, returns ───────────────────────────────────────────
 
 async function apAdvances(ref: { facilities: { nbo: { id: string } } }) {
@@ -804,6 +821,7 @@ async function main() {
   await fx(A);
   await access();
   await financeOperationsKpis();
+  await creditControl(ref.payers);
   await apAdvances(ref);
   await fixedAssets(ref);
   await monthEnd();

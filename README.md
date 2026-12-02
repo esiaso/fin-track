@@ -7,6 +7,16 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 22: Credit control.**
+
+* *Credit accounts* for every payer (corporate, government, insurers): an assessment, credit limit and next review date proposed by one person and approved by another within their approval limit (document type `AR_CREDIT_LIMIT`). Contact name, email and postal address for letters.
+* *Exposure and status*: exposure is the open balance plus unbilled work in progress (filled from CliniTrack in Increment 26), measured against the limit. Accounts are *active*, *on watch* (at 90% of the limit or 60 days overdue) or *suspended* (over the limit or 90 days overdue); thresholds are set per company by credit administrators. Each change is published as `fintrack.credit_status.changed` for CliniTrack (C7).
+* *Escalation ladder*: statement at 30 days, reminders at 45 and 60, legal referral at 90, as an editable rules table. Each item gets each step once; payers with an active payment plan or an open promise to pay are paused. Letters are produced daily and a person emails them (Mailtrap) or prints them as a PDF batch; every dispatch is logged on the letter and in collections.
+* *Letter wording*: four editable templates with placeholders; each change is a new version with a reason, kept for good, and only holders of the new `credit:admin` permission (Finance Controller, Credit control manager) can change it. No legal wording is supplied.
+* *Payment plans*: up to 36 instalments for a payer or patient, never more than the open balance; approved by a second person within their limit (`AR_PAYMENT_PLAN`); kept, completed or broken worked out from cash allocated after approval.
+* *Large write-offs need two different approvers* above a threshold (default 500,000 in base currency) (C6).
+* *Screens* for accounts, letters, plans, wording and rules; a *credit review and suspension list* pack section for the weekly credit meeting. UAT cases CC-01 to CC-06.
+
 **Increment 21: Finance operations KPI register.**
 
 * *The 24 KPIs of the Financial Operations Framework* in 8 areas (billing, claims, credit control, treasury, accounting and reporting, tariffs, payroll, procurement), each with its formula, numerator, denominator, exclusions, frequency, default target and amber band, and the owner role named in the framework. 19 owner roles are added (credit control manager, treasury accountant, payroll manager and so on), plus *KPI owner* for people whose job role lives in CliniTrack or SupplyTrack.
