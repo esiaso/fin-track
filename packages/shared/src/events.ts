@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { REJECTION_CATEGORIES } from './feeds';
 
 export const SourceSystem = z.enum(['CLINITRACK', 'SUPPLYTRACK', 'PEOPLETRACK']);
 export type SourceSystem = z.infer<typeof SourceSystem>;
@@ -39,6 +40,9 @@ export const CliniTrackInvoiceFinalizedPayload = z.object({
   encounter_ref: z.string().min(1).max(80).optional(),
   /** Increment 25: the payer's scheme (e.g. SHA inpatient), when the tariff has scheme prices. */
   scheme_code: z.string().min(1).max(40).optional(),
+  /** Increment 26 (optional): when the clinician signed off the services billed, and when the invoice was finalised (KPI 1.3). */
+  clinical_signoff_at: z.string().datetime({ offset: true }).optional(),
+  finalized_at: z.string().datetime({ offset: true }).optional(),
   lines: z
     .array(
       z.object({
@@ -201,6 +205,9 @@ export const ClaimSubmittedPayload = z.object({
   submitted_date: z.string().date(),
   /** Work e-mail of the claims officer who submitted the claim; matched to a FinTrack user for KPI attribution. */
   submitted_by: z.string().email().max(200).optional(),
+  /** Increment 26 (optional): when the patient was discharged and when the clean claim was dispatched to the payer (KPI 2.1). */
+  discharge_at: z.string().datetime({ offset: true }).optional(),
+  dispatched_at: z.string().datetime({ offset: true }).optional(),
   lines: z.array(z.object({ line_id: z.string().min(1), amount: money })).min(1),
 });
 export type ClaimSubmittedPayload = z.infer<typeof ClaimSubmittedPayload>;
@@ -222,7 +229,11 @@ export const ClaimAdjudicatedPayload = z.object({
   adjudicated_date: z.string().date(),
   payer_reference: z.string().max(80).optional(),
   lines: z
-    .array(z.object({ line_id: z.string().min(1), approved_amount: money, rejected_amount: money.default('0'), reason_code: z.string().max(40).optional() }))
+    .array(z.object({
+        line_id: z.string().min(1), approved_amount: money, rejected_amount: money.default('0'), reason_code: z.string().max(40).optional(),
+        /** Increment 26 (optional): the payer's reason as a category, for rejection analysis and KPI 6.3. */
+        rejection_category: z.enum(REJECTION_CATEGORIES).optional(),
+      }))
     .min(1),
 });
 export type ClaimAdjudicatedPayload = z.infer<typeof ClaimAdjudicatedPayload>;
@@ -279,6 +290,13 @@ export const PayrollBatchApprovedPayload = z.object({
   /** Payroll period, YYYY-MM. */
   period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   pay_date: z.string().date(),
+  /** Increment 26 (optional): the salary date set for the period, when it differs from pay_date (KPI 7.2 measures against it). */
+  salary_date: z.string().date().optional(),
+  /**
+   * Increment 26 (optional): the value of the corrections in this batch (KPI 7.1). On a REGULAR batch, corrections made in
+   * PeopleTrack before approval; on an ADJUSTMENT batch, the absolute value of its corrections (else its gross is used).
+   */
+  correction_value: z.string().regex(/^\d{1,16}(\.\d{1,4})?$/).optional(),
   currency: z.string().length(3),
   approved_by_ref: z.string().max(80).optional(),
   components: z

@@ -22,6 +22,8 @@ export const POLICY_RULES: PolicyRuleDef[] = [
   { key: 'DOCUMENT_RETENTION_YEARS', name: 'Years to keep supporting documents', help: 'Stored documents cannot be removed from the store until this many years after upload.', unit: 'COUNT', scope: 'COMPANY', default: '7', min: '5', max: '30' },
   { key: 'TARIFF_COMMITTEE_APPROVALS', name: 'Tariff Committee approvals per price change', help: 'How many different committee members must approve a price change before it is published. The person who proposed it never counts.', unit: 'COUNT', scope: 'COMPANY', default: '2', min: '2', max: '9' },
   { key: 'TARIFF_PRICE_TOLERANCE', name: 'Billed price tolerance', help: 'A billed unit price that differs from the approved tariff by no more than this amount is not listed as an exception.', unit: 'AMOUNT', scope: 'COMPANY', default: '0', min: '0', max: '100000' },
+  { key: 'BILLING_UNBILLED_NOTE_DAYS', name: 'Unbilled services needing a root-cause note', help: 'A service still unbilled this many days after it was rendered needs a root-cause note on the unbilled services report.', unit: 'COUNT', scope: 'COMPANY', default: '2', min: '0', max: '90' },
+  { key: 'CLAIM_TIME_BAR_WARN_DAYS', name: 'Claims time bar warning', help: 'Unclaimed payer invoices this many days or fewer from the payer\'s submission deadline are listed on the time bar worklist.', unit: 'COUNT', scope: 'COMPANY', default: '7', min: '1', max: '90' },
   { key: 'PLAN_MAX_INSTALMENTS', name: 'Longest payment plan', help: 'The most instalments a debtor payment plan may have.', unit: 'COUNT', scope: 'COMPANY', default: '36', min: '1', max: '36' },
 ];
 export const POLICY_RULE = Object.fromEntries(POLICY_RULES.map((r) => [r.key, r])) as Record<string, PolicyRuleDef>;

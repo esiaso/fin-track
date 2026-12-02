@@ -64,7 +64,7 @@ describe('Finance operations KPI register', () => {
     expect(cat.body.areas).toHaveLength(8);
     const dso = cat.body.kpis.find((k: { code: string }) => k.code === 'CREDIT_DSO');
     expect(dso).toMatchObject({ ref: '3.1', ownerRole: 'CREDIT_CONTROL_MANAGER', defaultTarget: '45', source: { status: 'COMPUTED' } });
-    expect(cat.body.kpis.filter((k: { source: { status: string } }) => k.source.status === 'COMPUTED')).toHaveLength(20);
+    expect(cat.body.kpis.filter((k: { source: { status: string } }) => k.source.status === 'COMPUTED')).toHaveLength(24);
     await http.get('/api/v1/fop/catalogue').set(auth(u().maker)).expect(403); // accountants have no fop:read
   });
 
@@ -152,11 +152,12 @@ describe('Finance operations KPI register', () => {
     expect(Number(r.body.result.value)).toBe(businessDaysAfter('2026-11-30', today()));
   });
 
-  it('shows data that is not yet available as awaiting, naming the source', async () => {
+  it('shows no data for a feed that has not arrived yet, naming the source', async () => {
     const reg = await http.get('/api/v1/fop/register').query({ companyId: cid() }).set(auth(u().controller)).expect(200);
     expect(reg.body.kpis).toHaveLength(24);
     const bc = reg.body.kpis.find((k: { definition: { code: string } }) => k.definition.code === 'BILL_COMPLETENESS');
-    expect(bc.current).toMatchObject({ status: 'AWAITING', rag: 'NO_DATA' });
+    expect(bc.current).toMatchObject({ rag: 'NO_DATA' });
+    expect(bc.current.status).not.toBe('AWAITING');
     expect(bc.current.note).toMatch(/CliniTrack/);
     const dso = reg.body.kpis.find((k: { definition: { code: string } }) => k.definition.code === 'CREDIT_DSO');
     expect(dso.owner).toMatchObject({ userId: creditManager.id, name: 'Rose Credit Control Manager' });

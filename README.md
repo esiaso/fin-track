@@ -7,6 +7,18 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 26: Data feeds from CliniTrack, PeopleTrack and SupplyTrack.**
+
+FinTrack defines these contracts in `packages/shared` (decision 5); each app owns sending them. Every new field is optional, so the apps can start sending them in their own time, and the UAT build (`pnpm --filter @fintrack/api uat:build`) sends every one of them as a working example.
+
+* *Daily rendered versus billed*: CliniTrack sends `clinitrack.billing.daily_summary` once a day per facility: for each department, the services rendered (clinically signed off) and billed, with their values, and every service still unbilled that evening. A later version of a day replaces it.
+* *Unbilled services and revenue leakage report*: the gap between rendered and billed by department and day, and each unbilled service from the day it first appears until a later summary no longer lists it (then it shows as billed). A service still unbilled after the rules-table age (`BILLING_UNBILLED_NOTE_DAYS`, default 2 days) needs a root cause and a note from billing (ar:manage); the audit trail keeps every note.
+* *Claims time bar*: each payer has a submission window in days from the invoice date (payer master data, ar:approve). Invoices whose payer share is open and on no claim are listed as the deadline nears (rules table `CLAIM_TIME_BAR_WARN_DAYS`, default 7) and once it has passed.
+* *New fields on existing events*: clinical sign-off and finalisation times on invoices; discharge and clean-claim dispatch times on claims (a resubmission keeps the first dispatch); a rejection reason category on adjudicated lines (price mismatch, eligibility, pre-authorisation, documentation, coding, duplicate, time bar, benefit limit, other); the salary date and the value of corrections on PeopleTrack payroll batches.
+* *SupplyTrack stock-outs*: `supplytrack.stock_out.monthly` per facility and month: essential items requested and how many met a stock-out, with the items behind them.
+* *KPIs*: 1.1 billing completeness, 1.3 sign-off to invoice, 2.1 discharge to dispatch and 8.3 stock-out rate are now measured; 6.3 also counts price-mismatch rejections; 7.1 counts corrections PeopleTrack reports, and 7.2 measures against the salary date. All 24 framework KPIs are now computed.
+* *Screens*: Unbilled services and Claims time bar under Receivables & claims; UAT cases FD-01 to FD-05.
+
 **Increment 25: Tariff governance.**
 
 * *Chargemaster* (answer to question 1): CliniTrack owns the list of services and sends `clinitrack.service.upserted` (code, name, category, department, active, and the components of a package such as a normal delivery or a Caesarean section); a go-live import (CSV or Excel) loads the rest, checking every row before saving anything. FinTrack owns the prices (question 2).

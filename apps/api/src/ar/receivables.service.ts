@@ -138,6 +138,8 @@ export class ReceivablesService {
         memberRef: selfPay ? null : p.debtor_ref,
         encounterRef: p.encounter_ref ?? null,
         schemeCode: p.scheme_code ?? null,
+        clinicalSignoffAt: p.clinical_signoff_at ? new Date(p.clinical_signoff_at) : null,
+        finalizedAt: p.finalized_at ? new Date(p.finalized_at) : ev.occurredAt,
         total: s4(total),
         status: 'POSTED',
         journalId: journal.id,
@@ -356,11 +358,11 @@ export class ReceivablesService {
     return this.prisma.payer.findMany({ where: { companyId }, orderBy: { name: 'asc' } });
   }
 
-  async upsertPayer(user: AuthUser, input: { companyId: string; code: string; name: string; type: Prisma.PayerCreateInput['type']; creditTermsDays: number; active?: boolean }) {
+  async upsertPayer(user: AuthUser, input: { companyId: string; code: string; name: string; type: Prisma.PayerCreateInput['type']; creditTermsDays: number; submissionWindowDays?: number | null; active?: boolean }) {
     assertScope(user, Permission.AR_APPROVE, input.companyId);
     if (input.type === 'PATIENT') throw new DomainError('INVALID_PAYER_TYPE', 'Patients are not payers; self-pay invoices use the patient reference');
     return this.prisma.tx(async (tx) => {
-      const data = { name: input.name, type: input.type, creditTermsDays: input.creditTermsDays, active: input.active ?? true };
+      const data = { name: input.name, type: input.type, creditTermsDays: input.creditTermsDays, active: input.active ?? true, ...(input.submissionWindowDays !== undefined ? { submissionWindowDays: input.submissionWindowDays } : {}) };
       const p = await tx.payer.upsert({ where: { companyId_code: { companyId: input.companyId, code: input.code } }, update: data, create: { companyId: input.companyId, code: input.code, ...data } });
       await this.audit.record(tx, { actorId: user.id, action: 'AR_PAYER_UPSERTED', entityType: 'payer', entityId: p.id, companyId: input.companyId, data });
       return p;

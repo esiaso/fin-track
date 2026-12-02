@@ -11,8 +11,8 @@ describe('finance operations KPI catalogue', () => {
   it('gives every owner role read access to the register', () => {
     for (const k of FOP_CATALOGUE) expect(ROLE_PERMISSIONS[k.ownerRole]).toContain('fop:read');
   });
-  it('marks 20 KPIs as computed today and names the increment that brings the rest', () => {
-    expect(FOP_CATALOGUE.filter((k) => k.source.status === 'COMPUTED')).toHaveLength(20);
+  it('marks all 24 KPIs as computed; any awaiting one names a later increment', () => {
+    expect(FOP_CATALOGUE.filter((k) => k.source.status === 'COMPUTED')).toHaveLength(24);
     for (const k of FOP_CATALOGUE.filter((x) => x.source.status === 'AWAITING')) expect(k.source.increment).toBeGreaterThanOrEqual(23);
   });
 });

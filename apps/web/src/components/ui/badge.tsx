@@ -172,6 +172,11 @@ const tones: Record<string, string> = {
   UNKNOWN_SERVICE: 'bg-amber-soft text-amber',
   CORRECTED: 'bg-green-soft text-green',
   INACTIVE: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  // data feeds (Increment 26)
+  CLEARED: 'bg-green-soft text-green',
+  NEAR: 'bg-amber-soft text-amber',
+  PAST: 'bg-red-soft text-red',
+  NEEDS_NOTE: 'bg-red-soft text-red',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

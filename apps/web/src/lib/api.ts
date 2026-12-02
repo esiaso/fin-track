@@ -744,3 +744,23 @@ export interface TariffExceptionRow {
   createdAt: string; resolvedBy: string | null; resolvedAt: string | null; resolution: string | null;
 }
 export interface TariffExceptionList { canManage: boolean; summary: { open: number; above: number; below: number; noTariff: number; netDifference: string }; exceptions: TariffExceptionRow[] }
+
+// ───────────── Increment 26: data feeds ─────────────
+export interface UnbilledFigures { rendered: number; billed: number; completeness: string | null; renderedValue: string; billedValue: string; gap: string }
+export interface UnbilledItemRow {
+  id: string; itemRef: string; facility: string | null; departmentCode: string; department: string | null; encounterRef: string | null; serviceCode: string | null; description: string;
+  renderedAt: string; value: string; currency: string; status: 'OPEN' | 'CLEARED'; firstSeenOn: string; lastSeenOn: string; clearedOn: string | null; ageDays: number; needsNote: boolean;
+  rootCause: string | null; note: string | null; notedBy: string | null; notedAt: string | null;
+}
+export interface UnbilledReport {
+  from: string; to: string; noteAfterDays: number; canNote: boolean;
+  summary: UnbilledFigures & { days: number; openItems: number; openValue: string; needingNote: number; clearedInRange: number };
+  departments: (UnbilledFigures & { code: string; name: string | null; openItems: number; openValue: string })[];
+  daily: (UnbilledFigures & { date: string })[];
+  items: UnbilledItemRow[];
+}
+export interface TimeBarRow {
+  invoiceId: string; invoiceNumber: string; invoiceDate: string; facility: string; payer: { id: string; code: string; name: string }; windowDays: number; currency: string; lines: number; unclaimed: string;
+  deadline: string; daysLeft: number; state: 'OK' | 'NEAR' | 'PAST';
+}
+export interface TimeBarList { asOf: string; warnDays: number; canSetWindows: boolean; payers: { id: string; code: string; name: string; type: string; creditTermsDays: number; submissionWindowDays: number | null }[]; summary: { unclaimedInvoices: number; near: number; nearValue: string; past: number; pastValue: string; payersWithoutWindow: number }; invoices: TimeBarRow[] }
