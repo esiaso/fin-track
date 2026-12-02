@@ -3,6 +3,7 @@ import {
   Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, FileSpreadsheet, ArrowLeftRight, BadgeCheck, Repeat, Undo2, Building, TrendingUp, SlidersHorizontal, Gavel, Briefcase, FileBarChart, Filter, AlarmClock, Lock, Eye, UserSearch, Coins, RefreshCcw, type LucideIcon,
   UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList, HardDrive, TrendingDown, Scale3d, Tags,
   FileUp, Gauge, Flag, CreditCard, Mail, PenLine, CalendarRange, Sliders,
+  Vault, Crosshair, ListOrdered, Handshake, WalletCards, Store,
 } from 'lucide-react';
 
 import { Permission, permissionsFor } from '@fintrack/shared';
@@ -175,6 +176,21 @@ export const NAV: NavGroup[] = [
       { title: 'Bank entries & transfers', href: '/cash/entries', icon: Repeat },
       { title: 'Refunds', href: '/cash/refunds', icon: Undo2, perm: P.AR_READ },
       { title: 'Bank accounts & rules', href: '/cash/accounts', icon: Building },
+    ],
+  },
+  {
+    id: 'treasury',
+    label: 'Treasury',
+    icon: Vault,
+    perm: P.CASH_READ,
+    items: [
+      { title: 'Liquidity', href: '/treasury', icon: Vault },
+      { title: 'Forecast accuracy', href: '/treasury/accuracy', icon: Crosshair },
+      { title: 'Payment planning', href: '/treasury/payments', icon: ListOrdered },
+      { title: 'Payables meeting', href: '/treasury/payables-meeting', icon: Handshake, perm: P.AP_READ },
+      { title: 'Petty cash', href: '/treasury/petty-cash', icon: WalletCards },
+      { title: 'Cashiers and tills', href: '/treasury/cashiers', icon: Store },
+      { title: 'Treasury rules', href: '/treasury/rules', icon: Sliders, perm: [P.CASH_READ, P.AR_READ] },
     ],
   },
   {

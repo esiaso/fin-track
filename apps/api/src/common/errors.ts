@@ -26,6 +26,7 @@ const DB_CODES: Record<string, number> = {
   FT_POSTING: 422,
   FT_FOP_RESULT_FROZEN: 409,
   FT_LETTER_HISTORY_IMMUTABLE: 409,
+  FT_TREASURY_HISTORY_IMMUTABLE: 409,
 };
 
 /** Translate errors raised by DB triggers (RAISE EXCEPTION 'FT_xxx: ...') into DomainErrors. */

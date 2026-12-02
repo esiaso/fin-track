@@ -7411,6 +7411,1030 @@
         ]
       }
     },
+    "/api/v1/treasury/rules": {
+      "get": {
+        "operationId": "TreasuryController_ruleList",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The maintained rules table: each rule, the value in force, facility overrides and every dated version",
+        "tags": [
+          "treasury"
+        ]
+      },
+      "post": {
+        "operationId": "TreasuryController_propose",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleProposalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose a new dated value for a rule; it applies once another person approves it",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/rules/{id}/approve": {
+      "post": {
+        "operationId": "TreasuryController_approveRule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/rules/{id}/reject": {
+      "post": {
+        "operationId": "TreasuryController_rejectRule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/rules/{id}/withdraw": {
+      "post": {
+        "operationId": "TreasuryController_withdrawRule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/release-status": {
+      "get": {
+        "operationId": "TreasuryController_releaseStatus",
+        "parameters": [
+          {
+            "name": "docType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "AP_PAYMENT_RUN",
+                "PAYROLL_PAY_RUN"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "docId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Signatures on a payment run and whether a second signatory is still needed",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/snapshots": {
+      "get": {
+        "operationId": "TreasuryController_snapshotList",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      },
+      "post": {
+        "operationId": "TreasuryController_freeze",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreezeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Freeze the 13-week forecast for a week now (the worker does this every Monday)",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/forecast-accuracy": {
+      "get": {
+        "operationId": "TreasuryController_accuracy",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Forecast accuracy (KPI 4.1) by week and month: week-1 forecast closing cash against actual closing cash",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/liquidity": {
+      "get": {
+        "operationId": "TreasuryController_liquidityView",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cash by account and currency, committed outflows over 13 weeks, runway in days and runs awaiting release",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/payment-plan": {
+      "get": {
+        "operationId": "TreasuryController_paymentPlan",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First day of the week; defaults to today",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Weekly payment-priority list: statutory, salaries, doctors, suppliers, against cash available",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/payables-pack": {
+      "get": {
+        "operationId": "TreasuryController_payablesPack",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Payables meeting pack: match exceptions, goods received not invoiced, invoices on hold or disputed",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats": {
+      "get": {
+        "operationId": "TreasuryController_floats",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      },
+      "post": {
+        "operationId": "TreasuryController_createFloat",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FloatDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set up an imprest float for a facility; funded from the bank once another person approves",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/custodians": {
+      "get": {
+        "operationId": "TreasuryController_custodians",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "People who may hold a float: active users with cash:manage for the company or the facility",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats/{id}": {
+      "get": {
+        "operationId": "TreasuryController_float",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats/{id}/approve": {
+      "post": {
+        "operationId": "TreasuryController_approveFloat",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats/{id}/reject": {
+      "post": {
+        "operationId": "TreasuryController_rejectFloat",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats/{id}/vouchers": {
+      "post": {
+        "operationId": "TreasuryController_voucher",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoucherDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a petty cash voucher (the custodian); above the approval threshold it waits for approval",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/vouchers/{id}/approve": {
+      "post": {
+        "operationId": "TreasuryController_approveVoucher",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/vouchers/{id}/reject": {
+      "post": {
+        "operationId": "TreasuryController_rejectVoucher",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats/{id}/replenish": {
+      "post": {
+        "operationId": "TreasuryController_replenish",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Prepare a replenishment of the approved vouchers; posts to the ledger once another person approves",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/replenishments/{id}/approve": {
+      "post": {
+        "operationId": "TreasuryController_approveReplenishment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/replenishments/{id}/reject": {
+      "post": {
+        "operationId": "TreasuryController_rejectReplenishment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/petty-cash/floats/{id}/counts": {
+      "post": {
+        "operationId": "TreasuryController_count",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a cash count sheet: notes and coins counted against imprest less approved vouchers",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/cashier-sessions": {
+      "get": {
+        "operationId": "TreasuryController_sessions",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exceptionsOnly",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cashier sessions from CliniTrack compared with receipts in FinTrack; shortages and overages listed",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/cashier-sessions/{id}/review": {
+      "post": {
+        "operationId": "TreasuryController_reviewSession",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequiredNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a cashier session reviewed, with what was found",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
+    "/api/v1/treasury/tills": {
+      "get": {
+        "operationId": "TreasuryController_tills",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "M-PESA and card till balancing by facility and day: counted, receipts and bank or till statement",
+        "tags": [
+          "treasury"
+        ]
+      }
+    },
     "/api/v1/privacy/inventory": {
       "get": {
         "operationId": "PrivacyController_inventory",
@@ -12981,6 +14005,10 @@
                 "AP_AGEING",
                 "CASH_POSITION",
                 "CASH_FORECAST",
+                "LIQUIDITY",
+                "FORECAST_ACCURACY",
+                "PAYMENT_PRIORITY",
+                "PAYABLES_MEETING",
                 "RECON_EXCEPTIONS",
                 "BUDGET_VS_ACTUAL",
                 "PAYROLL_LIABILITIES",
@@ -13054,6 +14082,10 @@
                 "AP_AGEING",
                 "CASH_POSITION",
                 "CASH_FORECAST",
+                "LIQUIDITY",
+                "FORECAST_ACCURACY",
+                "PAYMENT_PRIORITY",
+                "PAYABLES_MEETING",
                 "RECON_EXCEPTIONS",
                 "BUDGET_VS_ACTUAL",
                 "PAYROLL_LIABILITIES",
@@ -13141,6 +14173,10 @@
                 "AP_AGEING",
                 "CASH_POSITION",
                 "CASH_FORECAST",
+                "LIQUIDITY",
+                "FORECAST_ACCURACY",
+                "PAYMENT_PRIORITY",
+                "PAYABLES_MEETING",
                 "RECON_EXCEPTIONS",
                 "BUDGET_VS_ACTUAL",
                 "PAYROLL_LIABILITIES",
@@ -14921,6 +15957,180 @@
           "companyId",
           "party",
           "instalments"
+        ]
+      },
+      "RuleProposalDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only for rules a facility may override"
+          },
+          "key": {
+            "type": "string",
+            "enum": [
+              "RELEASE_DUAL_ABOVE",
+              "PETTY_FLOAT_MAX",
+              "PETTY_VOUCHER_MAX",
+              "PETTY_VOUCHER_APPROVAL_ABOVE",
+              "CASHIER_VARIANCE_TOLERANCE",
+              "PLAN_MAX_INSTALMENTS"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "example": "500000"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2027-01-01"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId",
+          "key",
+          "value",
+          "effectiveFrom",
+          "reason"
+        ]
+      },
+      "FreezeDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asOf": {
+            "type": "string",
+            "example": "2026-11-23",
+            "description": "A Monday; defaults to this week"
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
+      "FloatDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "PC-NBO-OPD"
+          },
+          "name": {
+            "type": "string",
+            "example": "Nairobi outpatient petty cash"
+          },
+          "custodianId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "imprest": {
+            "type": "string",
+            "example": "30000"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The petty cash asset account"
+          },
+          "bankMappingKey": {
+            "type": "string",
+            "example": "BANK:DEFAULT",
+            "description": "Bank the float is funded and replenished from"
+          }
+        },
+        "required": [
+          "companyId",
+          "facilityId",
+          "code",
+          "name",
+          "custodianId",
+          "imprest",
+          "accountId"
+        ]
+      },
+      "VoucherDto": {
+        "type": "object",
+        "properties": {
+          "voucherDate": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Expense account"
+          },
+          "amount": {
+            "type": "string",
+            "example": "1500"
+          }
+        },
+        "required": [
+          "voucherDate",
+          "payee",
+          "description",
+          "accountId",
+          "amount"
+        ]
+      },
+      "CountDto": {
+        "type": "object",
+        "properties": {
+          "denominations": {
+            "type": "object",
+            "example": {
+              "50": 3,
+              "500": 4,
+              "1000": 12
+            },
+            "description": "Number of each note and coin"
+          },
+          "witnessName": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "Required when the count differs"
+          }
+        },
+        "required": [
+          "denominations"
+        ]
+      },
+      "RequiredNoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
         ]
       },
       "RetentionPolicyDto": {

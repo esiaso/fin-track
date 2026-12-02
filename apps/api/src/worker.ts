@@ -19,6 +19,7 @@ import { FopService } from './fop/fop.service';
 import { CreditService } from './credit/credit.service';
 import { LettersService } from './credit/letters.service';
 import { PlansService } from './credit/plans.service';
+import { SnapshotsService } from './treasury/snapshots.service';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
@@ -27,7 +28,7 @@ class WorkerExtras {}
  * Background worker: consumes the inbox queue, sweeps stuck/retry-due inbox rows, relays the outbox and
  * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page,
  * syncs doctor fee entitlements from matched collections (hourly), produces scheduled management packs (every minute)
- * evaluates payer credit status and payment plans (hourly), produces dunning letters (daily),
+ * evaluates payer credit status and payment plans (hourly), produces dunning letters (daily), freezes the weekly cash forecast snapshot,
  * applies the data retention policy (daily) and freezes finance operations KPI results for ended periods (at start-up, then every 6 hours).
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
@@ -131,7 +132,14 @@ async function main() {
     letters.runAll().catch((err) => log.error(err));
   }, Number(process.env.DUNNING_INTERVAL_MS ?? 86_400_000));
 
+  // Treasury: freeze this week's 13-week cash forecast for every company (once per week; later runs do nothing).
+  const snapshots = app.get(SnapshotsService);
+  const snapshotSweep = setInterval(() => {
+    snapshots.freezeAll().catch((err) => log.error(err));
+  }, Number(process.env.FORECAST_SNAPSHOT_INTERVAL_MS ?? 21_600_000));
+
   const stop = async () => {
+    clearInterval(snapshotSweep);
     clearInterval(creditSweep);
     clearInterval(dunningSweep);
     clearInterval(fopSweep);

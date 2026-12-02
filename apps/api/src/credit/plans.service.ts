@@ -9,6 +9,7 @@ import { Conflict, DomainError, NotFound } from '../common/errors';
 import { assertApprovalLimit, dec, iso, itemOpen, s4, sumDec } from '../ar/ar-common';
 import { nextDocNo } from '../payroll/payroll-common';
 import { SYSTEM_ACTOR_ID } from '../common/system-actor';
+import { RulesService } from '../treasury/rules.service';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -31,7 +32,7 @@ export interface PlanInput {
 @Injectable()
 export class PlansService {
   private readonly log = new Logger(PlansService.name);
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly rules: RulesService) {}
 
   private debtorWhere(p: { party: 'PAYER' | 'PATIENT'; payerId?: string | null; patientRef?: string | null }): Prisma.ArItemWhereInput {
     return p.party === 'PAYER' ? { party: 'PAYER', payerId: p.payerId! } : { party: 'PATIENT', patientRef: p.patientRef! };
@@ -40,7 +41,8 @@ export class PlansService {
   async propose(user: AuthUser, x: PlanInput) {
     assertScope(user, Permission.AR_MANAGE, x.companyId);
     if ((x.party === 'PAYER') !== !!x.payerId || (x.party === 'PATIENT') !== !!x.patientRef) throw new DomainError('VALIDATION', 'Give a payer for a payer plan or a patient reference for a patient plan', 422);
-    if (!x.instalments.length || x.instalments.length > 36) throw new DomainError('VALIDATION', 'A plan has 1 to 36 instalments', 422);
+    const maxInstalments = (await this.rules.value(this.prisma, x.companyId, 'PLAN_MAX_INSTALMENTS')).toNumber();
+    if (!x.instalments.length || x.instalments.length > maxInstalments) throw new DomainError('VALIDATION', `A plan has 1 to ${maxInstalments} instalments`, 422);
     const dates = x.instalments.map((i) => i.dueDate);
     if (dates.some((dt, i) => i && dt <= dates[i - 1])) throw new DomainError('VALIDATION', 'Instalment dates must be in order, one per date', 422);
     if (dates[0] < today()) throw new DomainError('VALIDATION', 'The first instalment cannot be in the past', 422);

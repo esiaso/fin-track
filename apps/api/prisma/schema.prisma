@@ -1164,29 +1164,31 @@ enum RemittanceStatus {
 /// Cash received from a payer or a patient. Posted on receipt to Unapplied Receipts (DR bank / CR unapplied);
 /// each allocation then moves the amount to the debtor (DR unapplied / CR AR control). Unmatched cash stays visible.
 model Remittance {
-  id              String           @id @default(uuid()) @db.Uuid
-  companyId       String           @map("company_id") @db.Uuid
-  facilityId      String?          @map("facility_id") @db.Uuid
-  party           ArParty
-  payerId         String?          @map("payer_id") @db.Uuid
-  patientRef      String?          @map("patient_ref")
-  reference       String
-  receivedDate    DateTime         @map("received_date") @db.Date
-  currency        String           @db.Char(3)
-  amount          Decimal          @db.Decimal(20, 4)
-  amountAllocated Decimal          @default(0) @map("amount_allocated") @db.Decimal(20, 4)
+  id                String           @id @default(uuid()) @db.Uuid
+  companyId         String           @map("company_id") @db.Uuid
+  facilityId        String?          @map("facility_id") @db.Uuid
+  party             ArParty
+  payerId           String?          @map("payer_id") @db.Uuid
+  patientRef        String?          @map("patient_ref")
+  reference         String
+  receivedDate      DateTime         @map("received_date") @db.Date
+  currency          String           @db.Char(3)
+  amount            Decimal          @db.Decimal(20, 4)
+  amountAllocated   Decimal          @default(0) @map("amount_allocated") @db.Decimal(20, 4)
   /// Unapplied cash paid back to the payer or patient (paid refunds only; pending refunds are reserved separately).
-  amountRefunded  Decimal          @default(0) @map("amount_refunded") @db.Decimal(20, 4)
-  method          PaymentMethod    @default(BANK_TRANSFER)
-  bankMappingKey  String           @default("BANK:DEFAULT") @map("bank_mapping_key")
-  status          RemittanceStatus @default(UNALLOCATED)
-  journalId       String?          @unique @map("journal_id") @db.Uuid
-  sourceSystem    String?          @map("source_system")
-  sourceEntityId  String?          @map("source_entity_id")
-  createdBy       String           @map("created_by") @db.Uuid
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  amountRefunded    Decimal          @default(0) @map("amount_refunded") @db.Decimal(20, 4)
+  method            PaymentMethod    @default(BANK_TRANSFER)
+  bankMappingKey    String           @default("BANK:DEFAULT") @map("bank_mapping_key")
+  status            RemittanceStatus @default(UNALLOCATED)
+  journalId         String?          @unique @map("journal_id") @db.Uuid
+  sourceSystem      String?          @map("source_system")
+  sourceEntityId    String?          @map("source_entity_id")
+  createdBy         String           @map("created_by") @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   /// Rate to base currency on the receipt date (1 for base-currency receipts).
-  fxRate          Decimal          @default(1) @map("fx_rate") @db.Decimal(20, 10)
+  fxRate            Decimal          @default(1) @map("fx_rate") @db.Decimal(20, 10)
+  /// CliniTrack cashier session the patient receipt was taken in (Increment 23).
+  cashierSessionRef String?          @map("cashier_session_ref")
 
   lines       RemittanceLine[]
   allocations ArAllocation[]
@@ -3824,4 +3826,222 @@ model PaymentPlanInstalment {
 
   @@unique([planId, seq])
   @@map("ar_payment_plan_instalments")
+}
+
+// ───────────────────────────── Treasury and cash (Increment 23) ─────────────────────────────
+
+enum PolicyRuleStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// The maintained rules table: dated versions of each rule, per company or facility, proposed by one person and
+/// approved by another. Approved versions never change; a later version replaces them from its date.
+model PolicyRule {
+  id            String           @id @default(uuid()) @db.Uuid
+  companyId     String           @map("company_id") @db.Uuid
+  facilityId    String?          @map("facility_id") @db.Uuid
+  key           String
+  value         String
+  effectiveFrom DateTime         @map("effective_from") @db.Date
+  reason        String
+  status        PolicyRuleStatus @default(DRAFT)
+  proposedBy    String           @map("proposed_by") @db.Uuid
+  proposedAt    DateTime         @default(now()) @map("proposed_at") @db.Timestamptz(6)
+  decidedBy     String?          @map("decided_by") @db.Uuid
+  decidedAt     DateTime?        @map("decided_at") @db.Timestamptz(6)
+  decisionNote  String?          @map("decision_note")
+
+  @@index([companyId, key, status])
+  @@map("tr_policy_rules")
+}
+
+/// The 13-week forecast frozen as it stood at the start of a week, kept to measure accuracy (KPI 4.1).
+model ForecastSnapshot {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  asOf         DateTime @map("as_of") @db.Date
+  currency     String   @db.Char(3)
+  opening      Decimal  @db.Decimal(20, 4)
+  week1Closing Decimal  @map("week1_closing") @db.Decimal(20, 4)
+  closing      Decimal  @db.Decimal(20, 4)
+  weeks        Json
+  kind         String
+  createdBy    String   @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([companyId, asOf])
+  @@map("tr_forecast_snapshots")
+}
+
+/// A signatory's release of a payment run that needs two (C3). The run is released when the second one signs.
+model ReleaseAuthorisation {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  docType      String   @map("doc_type")
+  docId        String   @map("doc_id") @db.Uuid
+  authorisedBy String   @map("authorised_by") @db.Uuid
+  authorisedAt DateTime @default(now()) @map("authorised_at") @db.Timestamptz(6)
+  amountBase   Decimal  @map("amount_base") @db.Decimal(20, 4)
+  threshold    Decimal  @db.Decimal(20, 4)
+
+  @@unique([docType, docId, authorisedBy])
+  @@index([docType, docId])
+  @@map("tr_release_authorisations")
+}
+
+enum PettyFloatStatus {
+  DRAFT
+  ACTIVE
+  REJECTED
+  CLOSED
+}
+
+enum PettyVoucherStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REPLENISHED
+}
+
+enum PettyReplenishmentStatus {
+  DRAFT
+  POSTED
+  REJECTED
+}
+
+/// An imprest float held by a custodian at a facility. Funding posts DR petty cash / CR bank for the imprest.
+model PettyCashFloat {
+  id               String           @id @default(uuid()) @db.Uuid
+  companyId        String           @map("company_id") @db.Uuid
+  facilityId       String           @map("facility_id") @db.Uuid
+  code             String
+  name             String
+  custodianId      String           @map("custodian_id") @db.Uuid
+  imprest          Decimal          @db.Decimal(20, 4)
+  currency         String           @db.Char(3)
+  accountId        String           @map("account_id") @db.Uuid
+  bankMappingKey   String           @default("BANK:DEFAULT") @map("bank_mapping_key")
+  status           PettyFloatStatus @default(DRAFT)
+  createdBy        String           @map("created_by") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  approvedBy       String?          @map("approved_by") @db.Uuid
+  approvedAt       DateTime?        @map("approved_at") @db.Timestamptz(6)
+  decisionNote     String?          @map("decision_note")
+  fundingJournalId String?          @map("funding_journal_id") @db.Uuid
+
+  vouchers       PettyCashVoucher[]
+  replenishments PettyCashReplenishment[]
+  counts         PettyCashCount[]
+
+  @@unique([companyId, code])
+  @@map("pc_floats")
+}
+
+/// Cash paid out of a float. APPROVED means paid and waiting to be replenished.
+model PettyCashVoucher {
+  id              String             @id @default(uuid()) @db.Uuid
+  floatId         String             @map("float_id") @db.Uuid
+  companyId       String             @map("company_id") @db.Uuid
+  voucherNo       String             @map("voucher_no")
+  voucherDate     DateTime           @map("voucher_date") @db.Date
+  payee           String
+  description     String
+  accountId       String             @map("account_id") @db.Uuid
+  amount          Decimal            @db.Decimal(20, 4)
+  status          PettyVoucherStatus @default(PENDING)
+  createdBy       String             @map("created_by") @db.Uuid
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  approvedBy      String?            @map("approved_by") @db.Uuid
+  approvedAt      DateTime?          @map("approved_at") @db.Timestamptz(6)
+  decisionNote    String?            @map("decision_note")
+  replenishmentId String?            @map("replenishment_id") @db.Uuid
+
+  float PettyCashFloat @relation(fields: [floatId], references: [id])
+
+  @@unique([companyId, voucherNo])
+  @@index([floatId, status])
+  @@map("pc_vouchers")
+}
+
+/// Restores a float to its imprest: DR each voucher's expense account / CR bank, prepared and approved by two people.
+model PettyCashReplenishment {
+  id              String                   @id @default(uuid()) @db.Uuid
+  floatId         String                   @map("float_id") @db.Uuid
+  companyId       String                   @map("company_id") @db.Uuid
+  replenishmentNo String                   @map("replenishment_no")
+  total           Decimal                  @db.Decimal(20, 4)
+  status          PettyReplenishmentStatus @default(DRAFT)
+  createdBy       String                   @map("created_by") @db.Uuid
+  createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedBy       String?                  @map("decided_by") @db.Uuid
+  decidedAt       DateTime?                @map("decided_at") @db.Timestamptz(6)
+  decisionNote    String?                  @map("decision_note")
+  journalId       String?                  @map("journal_id") @db.Uuid
+
+  float PettyCashFloat @relation(fields: [floatId], references: [id])
+
+  @@unique([companyId, replenishmentNo])
+  @@map("pc_replenishments")
+}
+
+/// A cash count of a float (the count sheet), compared with what should be in the box.
+model PettyCashCount {
+  id            String   @id @default(uuid()) @db.Uuid
+  floatId       String   @map("float_id") @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  countedAt     DateTime @default(now()) @map("counted_at") @db.Timestamptz(6)
+  countedBy     String   @map("counted_by") @db.Uuid
+  witnessName   String?  @map("witness_name")
+  denominations Json
+  counted       Decimal  @db.Decimal(20, 4)
+  expected      Decimal  @db.Decimal(20, 4)
+  difference    Decimal  @db.Decimal(20, 4)
+  note          String?
+
+  float PettyCashFloat @relation(fields: [floatId], references: [id])
+
+  @@map("pc_counts")
+}
+
+/// A CliniTrack cashier session's closing totals, balanced against FinTrack's receipts and the till statement.
+model CashierSession {
+  id           String    @id @default(uuid()) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  facilityId   String    @map("facility_id") @db.Uuid
+  sourceId     String    @map("source_id")
+  cashierRef   String    @map("cashier_ref")
+  cashierName  String?   @map("cashier_name")
+  tillRef      String?   @map("till_ref")
+  businessDate DateTime  @map("business_date") @db.Date
+  openedAt     DateTime  @map("opened_at") @db.Timestamptz(6)
+  closedAt     DateTime  @map("closed_at") @db.Timestamptz(6)
+  currency     String    @db.Char(3)
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  reviewedBy   String?   @map("reviewed_by") @db.Uuid
+  reviewedAt   DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote   String?   @map("review_note")
+
+  tenders CashierSessionTender[]
+
+  @@unique([companyId, sourceId])
+  @@index([companyId, businessDate])
+  @@map("tr_cashier_sessions")
+}
+
+model CashierSessionTender {
+  id        String  @id @default(uuid()) @db.Uuid
+  sessionId String  @map("session_id") @db.Uuid
+  tender    String
+  expected  Decimal @db.Decimal(20, 4)
+  counted   Decimal @db.Decimal(20, 4)
+  receipts  Int?
+
+  session CashierSession @relation(fields: [sessionId], references: [id])
+
+  @@unique([sessionId, tender])
+  @@map("tr_cashier_session_tenders")
 }

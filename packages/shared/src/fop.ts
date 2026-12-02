@@ -114,7 +114,7 @@ export const FOP_CATALOGUE: FopKpiDefinition[] = [
   { code: 'TREASURY_FORECAST_ACCURACY', ref: '4.1', area: 4, name: 'Cash-flow forecast accuracy', unit: 'PCT', direction: 'HIGHER',
     formula: '100 − (|Actual cash − Forecast cash| / Actual cash × 100)', numerator: 'Difference between the frozen forecast and actual cash', denominator: 'Actual cash',
     exclusions: 'None stated', frequencies: ['MONTHLY'], defaultTarget: '95', defaultAmber: '5', ownerTitle: 'Treasury Manager', ownerRole: 'TREASURY_MANAGER',
-    detailPermission: P.CASH_READ, facilityScoped: false, source: { status: 'AWAITING', system: 'FINTRACK', increment: 23, note: 'Needs weekly frozen forecast snapshots (increment 23).' } },
+    detailPermission: P.CASH_READ, facilityScoped: false, source: fin('Weekly frozen 13-week forecasts against closing book cash in the bank accounts (base currency).') },
   { code: 'TREASURY_RECON_ON_TIME', ref: '4.2', area: 4, name: 'Bank reconciliations on time', unit: 'PCT', direction: 'HIGHER',
     formula: '(Reconciliations completed within 2 days of the cut-off / Total accounts) × 100', numerator: 'Active bank, M-PESA, cash and card accounts with an approved reconciliation to the cut-off, approved within 2 business days after it', denominator: 'Active accounts that existed at the cut-off',
     exclusions: 'Inactive accounts', frequencies: ['WEEKLY', 'MONTHLY'], defaultTarget: '100', defaultAmber: '10', ownerTitle: 'Treasury Accountant', ownerRole: 'TREASURY_ACCOUNTANT',

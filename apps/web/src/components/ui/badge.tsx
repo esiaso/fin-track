@@ -141,6 +141,11 @@ const tones: Record<string, string> = {
   PRINTED: 'bg-green-soft text-green',
   EMAIL: 'bg-primary-soft text-primary',
   PRINT: 'bg-blue-soft text-blue',
+  // treasury
+  BALANCED: 'bg-green-soft text-green',
+  BACKDATED: 'bg-amber-soft text-amber',
+  SCHEDULED: 'bg-primary-soft text-primary',
+  REPLENISHED: 'bg-blue-soft text-blue',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

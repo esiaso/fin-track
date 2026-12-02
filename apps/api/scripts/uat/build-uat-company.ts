@@ -503,10 +503,10 @@ async function budgets(A: Record<string, string>, payers: Record<string, string>
 
 // ─────────────────────────────────────────── cash & bank ───────────────────────────────────────────
 
-async function cash(A: Record<string, string>) {
+async function cash(A: Record<string, string>, nboId: string) {
   section('Cash & bank: accounts, a November statement, matching, reconciliation, transfer');
   const eq = await call('controller', 'POST', '/cash/bank-accounts', { companyId: C, accountId: A['1000'], code: 'EQ-OPS', name: 'Equity Bank operating account', bankName: 'Equity Bank Kenya', branch: 'Upper Hill', accountNoLast4: '9012' });
-  await call('controller', 'POST', '/cash/bank-accounts', { companyId: C, accountId: A['1050'], code: 'MPESA-PB', name: 'M-PESA paybill 400200', kind: 'MPESA', bankName: 'Safaricom M-PESA' });
+  await call('controller', 'POST', '/cash/bank-accounts', { companyId: C, accountId: A['1050'], code: 'MPESA-PB', name: 'M-PESA paybill 400200 (Nairobi)', kind: 'MPESA', bankName: 'Safaricom M-PESA', facilityId: nboId });
   const till = await call('controller', 'POST', '/cash/bank-accounts', { companyId: C, accountId: A['1010'], code: 'CASH-NBO', name: 'Nairobi cash office', kind: 'CASH', staleDays: 3 });
   await call('controller', 'POST', '/cash/rules', { companyId: C, name: 'Bank charges and duty', kind: 'BANK_CHARGE', keywords: 'LEDGER FEE|EXCISE DUTY|SMS CHARGES|RTGS CHARGE', offsetAccountId: A['6900'], priority: 50 });
   if (!eq?.id) return;
@@ -800,6 +800,72 @@ async function fixedAssets(ref: { facilities: { nbo: { id: string } } }) {
   log(`categories MEDICAL_EQUIPMENT (1600/1610/6600) and BUILDINGS (1700/1710/6600); ${ct.assetNo} CT scanner on the register; ${cand.length} supplier invoice line(s) on asset accounts waiting to be capitalised`);
 }
 
+// ─────────────────────────────────────────── treasury and cash ───────────────────────────────────────────
+
+async function treasury(ref: { facilities: { nbo: { id: string } }; users: Record<string, { id: string }> }) {
+  section('Treasury: rules table, a run waiting for its second signatory, forecast snapshots, petty cash and cashier sessions');
+  const nbo = ref.facilities.nbo.id;
+  // Rules table: a Nairobi cashier tolerance in force, and a lower voucher approval threshold from January waiting for approval.
+  const tol = await call('maker', 'POST', '/treasury/rules', { companyId: C, facilityId: nbo, key: 'CASHIER_VARIANCE_TOLERANCE', value: '50', effectiveFrom: new Date().toISOString().slice(0, 10), reason: 'Coins and rounding at the Nairobi tills' });
+  if (tol?.id) await call('checker', 'POST', `/treasury/rules/${tol.id}/approve`, { note: 'Agreed with the finance controller' });
+  await call('maker', 'POST', '/treasury/rules', { companyId: C, key: 'PETTY_VOUCHER_APPROVAL_ABOVE', value: '1500', effectiveFrom: '2027-01-01', reason: 'Internal audit asked for a second look at vouchers above 1,500' });
+
+  // The annual malpractice cover, 1,250,000 on its own expense account (no vote head, December, so no November figure
+  // moves), is above the 1,000,000 release threshold: George signs, a second signatory is still needed.
+  const ins = await prisma.account.create({ data: { companyId: C, code: '6200', name: 'Insurance Premiums', type: 'EXPENSE', normalBalance: 'DEBIT' } });
+  await prisma.accountMapping.create({ data: { companyId: C, mappingKey: 'AP_EXPENSE:INSURANCE', accountId: ins.id } });
+  const sup = n('S-INSURE');
+  await send('SUPPLYTRACK', 'supplytrack.supplier.approved', 'supplier', sup, { supplier_id: sup, code: sup, name: 'Madison Medical Indemnity Ltd', currency: 'KES', payment_terms_days: 30, withholding_rate: '0', payee_ref: `vault:${sup}` });
+  await send('SUPPLYTRACK', 'supplytrack.invoice.received', 'supplier_invoice', `SI-${n('MMI-2027-001')}`, { supplier_id: sup, invoice_number: n('MMI-2027-001'), match_type: 'NON_PO', invoice_date: '2026-12-01', currency: 'KES', subtotal: '1250000.00', tax_amount: '0.00', total: '1250000.00', lines: [{ description: 'Medical malpractice cover, calendar 2027', qty: '1', unit_price: '1250000', tax_amount: '0.00', expense_key: 'AP_EXPENSE:INSURANCE' }] });
+  const inv = await prisma.apInvoice.findFirst({ where: { companyId: C, invoiceNumber: n('MMI-2027-001') }, include: { exceptions: true } });
+  for (const x of inv?.exceptions ?? []) await call('controller', 'POST', `/ap/exceptions/${x.id}/override`, { note: 'Annual insurance premium; no purchase order by policy' });
+  if (inv) await call('checker', 'POST', `/ap/invoices/${inv.id}/approve`, {});
+  const run = inv ? await call('apOfficer', 'POST', '/ap/payment-runs', { companyId: C, paymentDate: '2026-12-04', currency: 'KES', items: [{ invoiceId: inv.id, amount: '1250000.00' }] }) : null;
+  if (run?.id) {
+    await call('checker', 'POST', `/ap/payment-runs/${run.id}/approve`, {});
+    const first = await call('treasury', 'POST', `/ap/payment-runs/${run.id}/execute`, {});
+    if (first?.release?.release !== false) problems.push(`[${step}] ${run.runNo} was released on one signature`);
+  } else problems.push(`[${step}] could not prepare the insurance payment run`);
+
+  // Forecast snapshots for the November weeks, frozen from today's records (go-live), so accuracy can be measured.
+  for (const monday of ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23']) await call('treasury', 'POST', '/treasury/snapshots', { companyId: C, asOf: monday });
+
+  // Petty cash: a 20,000 float at Nairobi outpatients held by George, two small vouchers, one waiting for approval, and a count 50 short.
+  const pc = await prisma.account.create({ data: { companyId: C, code: '1015', name: 'Petty Cash - Nairobi', type: 'ASSET', normalBalance: 'DEBIT' } });
+  const fl = await call('maker', 'POST', '/treasury/petty-cash/floats', { companyId: C, facilityId: nbo, code: 'PC-NBO-OPD', name: 'Nairobi outpatient petty cash', custodianId: ref.users.treasury.id, imprest: '20000', accountId: pc.id });
+  let pcv = '';
+  if (fl?.id) {
+    await call('checker', 'POST', `/treasury/petty-cash/floats/${fl.id}/approve`, {});
+    const acct = async (code: string) => (await prisma.account.findFirstOrThrow({ where: { companyId: C, code } })).id;
+    const today = new Date().toISOString().slice(0, 10);
+    await call('treasury', 'POST', `/treasury/petty-cash/floats/${fl.id}/vouchers`, { voucherDate: today, payee: 'Kamau Hardware', description: 'Light bulbs for ward 3', accountId: await acct('6100'), amount: '850' });
+    await call('treasury', 'POST', `/treasury/petty-cash/floats/${fl.id}/vouchers`, { voucherDate: today, payee: 'Speedy Couriers', description: 'Lab samples to the referral lab', accountId: await acct('6000'), amount: '1200' });
+    const big = await call('treasury', 'POST', `/treasury/petty-cash/floats/${fl.id}/vouchers`, { voucherDate: today, payee: 'Nairobi Water', description: 'Emergency plumbing repair, maternity', accountId: await acct('6100'), amount: '3500' });
+    pcv = big?.voucherNo ?? '';
+    await call('maker', 'POST', `/treasury/petty-cash/floats/${fl.id}/counts`, { denominations: { '1000': 17, '500': 1, '200': 2 }, witnessName: 'Grace Nurse In-charge', note: '50 short; custodian to check the courier change' });
+  }
+
+  // Cashier sessions on 1 December: Wanjiru at Nairobi is 200 short in cash; Otieno at Kisumu balances.
+  const day = '2026-12-01';
+  const rc = (no: string, method: string, amount: string, session: string, facility?: string) =>
+    send('CLINITRACK', 'clinitrack.payment.received', 'receipt', n(no), { receipt_number: n(no), patient_ref: `PT-${no}`, method, amount, currency: 'KES', received_date: day, cashier_session_id: n(session) }, { facility });
+  await rc('RCPT-81001', 'CASH', '2500.00', 'CS-NBO-0412');
+  await rc('RCPT-81002', 'CASH', '2000.00', 'CS-NBO-0412');
+  await rc('RCPT-81003', 'MPESA', '6200.00', 'CS-NBO-0412');
+  await rc('RCPT-81010', 'CASH', '1800.00', 'CS-KSM-0077', fac.ksm);
+  const session = (id: string, cashier: string, name: string, totals: Json[], facility?: string) =>
+    send('CLINITRACK', 'clinitrack.cashier_session.closed', 'cashier_session', n(id), { session_id: n(id), cashier_ref: cashier, cashier_name: name, till_ref: 'TILL-1', business_date: day, opened_at: `${day}T07:00:00+03:00`, closed_at: `${day}T19:00:00+03:00`, currency: 'KES', totals }, { facility });
+  await session('CS-NBO-0412', 'CSH-07', 'Wanjiru Kamau', [{ tender: 'CASH', expected: '4500.00', counted: '4300.00', receipts: 2 }, { tender: 'MPESA', expected: '6200.00', counted: '6200.00', receipts: 1 }]);
+  await session('CS-KSM-0077', 'CSH-21', 'Otieno Ouma', [{ tender: 'CASH', expected: '1800.00', counted: '1800.00', receipts: 1 }], fac.ksm);
+  // The paybill statement for 1 December shows 6,000: 200 less than the receipts (an M-PESA reversal still to be traced).
+  const mp = await prisma.bankAccount.findFirst({ where: { companyId: C, code: 'MPESA-PB' } });
+  if (mp) {
+    const csv = ['Safaricom M-PESA,Statement of account,Paybill 400200', 'Date,Value Date,Narrative,Reference,Debit,Credit,Balance', '01/12/2026,01/12/2026,"PAYBILL SETTLEMENT 01 DEC",MP-0112,,6000.00,6000.00'];
+    await call('maker', 'POST', '/cash/statements', { bankAccountId: mp.id, format: 'CSV', content: csv.join('\n'), statementRef: n('MPESA-PB/2026-12-01'), openingBalance: '0.00', periodFrom: day, periodTo: day });
+  }
+  log(`rules: Nairobi cashier tolerance 50 in force, voucher approval 1,500 from January waiting; ${run?.runNo ?? 'insurance run'} (1,250,000) waiting for a second signatory; 4 November snapshots; PC-NBO-OPD with ${pcv} waiting for approval and a count 50 short; ${n('CS-NBO-0412')} 200 short in cash, ${n('CS-KSM-0077')} balanced; paybill 200 short of receipts on ${day}`);
+}
+
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
 
 async function main() {
@@ -815,7 +881,7 @@ async function main() {
   await payroll();
   await doctors(ref.payers);
   await budgets(A, ref.payers);
-  await cash(A);
+  await cash(A, ref.facilities.nbo.id);
   await kpis(ref.payers, ref.users);
   await privacy();
   await fx(A);
@@ -825,6 +891,7 @@ async function main() {
   await apAdvances(ref);
   await fixedAssets(ref);
   await monthEnd();
+  await treasury(ref);
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {
     console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);

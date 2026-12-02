@@ -90,3 +90,15 @@ export const DEFAULT_RULES: (MatchRuleConfig & { name: string; priority: number 
 ];
 
 export const sumOf = (xs: { amount: Decimal | Prisma.Decimal | string }[]) => xs.reduce((a, x) => a.plus(d(x.amount.toString())), d(0));
+
+/** Book (GL) balance of the company's active bank, M-PESA, cash and card accounts in the base currency at the end of a day. */
+export async function bookCashOn(tx: Tx | { $queryRaw: Tx['$queryRaw'] }, companyId: string, currency: string, date: string): Promise<Decimal> {
+  const [r] = await tx.$queryRaw<{ total: Prisma.Decimal }[]>`
+    SELECT COALESCE(SUM(jl.debit - jl.credit), 0) AS total
+      FROM cb_bank_accounts b
+      JOIN journal_lines jl ON jl.account_id = b.account_id AND jl.currency = b.currency
+      JOIN journals j ON j.id = jl.journal_id
+     WHERE b.company_id = ${companyId}::uuid AND b.active AND b.currency = ${currency}
+       AND j.status IN ('POSTED', 'REVERSED') AND j.journal_date <= ${date}::date`;
+  return d(r.total.toString());
+}

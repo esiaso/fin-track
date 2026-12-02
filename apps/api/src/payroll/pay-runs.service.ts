@@ -12,6 +12,8 @@ import { assertScope } from '../auth/scope';
 import { PayrollBatchesService } from './batches.service';
 import { PAYROLL_NET, POSTED_STATES, assertApprovalLimit, bankKeyFor, dec, iso, lineOpen, lineStatus, lockRows, nextDocNo, refreshBatchStatus, resolveAccounts, s4, sumDec } from './payroll-common';
 import { logAccess } from '../privacy/access-log';
+import { approvedRateOn } from '../ledger/fx-rates.service';
+import { ReleaseService } from '../treasury/release.service';
 
 export interface PayRunInput {
   companyId: string;
@@ -46,6 +48,7 @@ export class PayRunsService {
     private readonly journals: JournalsService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly signatories: ReleaseService,
   ) {}
 
   private async scheduled(tx: Tx, lineIds: string[]): Promise<Map<string, Decimal>> {
@@ -120,11 +123,15 @@ export class PayRunsService {
       assertScope(user, Permission.PAYROLL_PAY_EXECUTE, run.companyId);
       if (run.status !== 'APPROVED') throw new DomainError('INVALID_STATUS', `Run is ${run.status}; it must be APPROVED`, 409);
       if (run.createdBy === user.id) throw new DomainError('SOD_VIOLATION', 'The preparer cannot release the pay run', 403);
+      const total = sumDec(run.items, (i) => dec(i.amount));
+      // Signatory matrix (C3): above the threshold the run waits for a second, different signatory.
+      const rate = (await approvedRateOn(tx, run.companyId, run.currency, iso(run.payDate))).rate;
+      const signing = await this.signatories.sign(tx, user, { companyId: run.companyId, docType: 'PAYROLL_PAY_RUN', docId: runId, docNo: run.runNo, amountBase: total.mul(rate).toDecimalPlaces(4) });
+      if (!signing.release) return { run: await this.load(tx, runId), instructions: [], release: signing };
       await tx.payRun.update({ where: { id: runId }, data: { status: 'EXECUTING', releasedBy: user.id, releasedAt: new Date() } });
       const instructions = await this.instructions(tx, user, runId, 'PAYROLL_RUN_RELEASED');
-      const total = sumDec(run.items, (i) => dec(i.amount));
       await this.outbox.add(tx, { aggregateType: 'pr_pay_run', aggregateId: runId, eventType: 'fintrack.payroll_run.released', payload: { runId, runNo: run.runNo, method: run.method, items: run.items.length, total: s4(total) } });
-      return { run: await this.load(tx, runId), instructions };
+      return { run: await this.load(tx, runId), instructions, release: signing };
     });
   }
 

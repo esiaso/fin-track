@@ -4,6 +4,7 @@ import { addBusinessDays, addDaysIso, businessDaysAfter, d, Decimal, DEFAULT_KPI
 import { PrismaService } from '../prisma/prisma.service';
 import { KpiMetricsService } from '../kpis/kpi-metrics.service';
 import { approvedBudgetFor, voteHeadFigures } from '../budgets/budgets-common';
+import { SnapshotsService } from '../treasury/snapshots.service';
 
 /** One record behind a result, for the drill-down. `ok` says whether it counted in the KPI's favour. */
 export interface FopRow { ref: string; label?: string; value?: string; ok?: boolean; note?: string }
@@ -37,12 +38,12 @@ const order = (rows: FopRow[]) => [...rows].sort((a, b) => Number(a.ok ?? true) 
  */
 @Injectable()
 export class FopMetricsService {
-  constructor(private readonly prisma: PrismaService, private readonly kpi: KpiMetricsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly kpi: KpiMetricsService, private readonly snapshots: SnapshotsService) {}
 
   /** The codes this service can compute. */
   static readonly COMPUTED = [
     'BILL_ERROR_RATE', 'CLAIM_FIRST_PASS', 'CLAIM_REJECTION_RATE', 'CREDIT_DSO', 'CREDIT_OVER_90', 'CREDIT_COLLECTION_EFFICIENCY',
-    'TREASURY_RECON_ON_TIME', 'TREASURY_PAYMENTS_ON_TIME', 'GL_CLOSE_DAYS', 'PAYROLL_ACCURACY', 'PAYROLL_ON_TIME', 'PAYROLL_COST_SHARE',
+    'TREASURY_FORECAST_ACCURACY', 'TREASURY_RECON_ON_TIME', 'TREASURY_PAYMENTS_ON_TIME', 'GL_CLOSE_DAYS', 'PAYROLL_ACCURACY', 'PAYROLL_ON_TIME', 'PAYROLL_COST_SHARE',
     'PROC_CYCLE_TIME', 'PROC_SPEND_IN_BUDGET',
   ] as const;
 
@@ -54,6 +55,7 @@ export class FopMetricsService {
       case 'CREDIT_DSO': return this.dso(s);
       case 'CREDIT_OVER_90': return this.over90(s);
       case 'CREDIT_COLLECTION_EFFICIENCY': return this.collectionEfficiency(s);
+      case 'TREASURY_FORECAST_ACCURACY': return this.forecastAccuracy(s);
       case 'TREASURY_RECON_ON_TIME': return this.reconOnTime(s);
       case 'TREASURY_PAYMENTS_ON_TIME': return this.paymentsOnTime(s);
       case 'GL_CLOSE_DAYS': return this.closeDays(s);
@@ -181,6 +183,23 @@ export class FopMetricsService {
   }
 
   // ───────────── 4. treasury ─────────────
+
+  /**
+   * 4.1: the weekly frozen forecasts whose first week ends in the period, each compared with the closing book cash at the
+   * end of that week; differences and actual balances are summed before dividing (see forecastAccuracy).
+   */
+  private async forecastAccuracy(s: FopScope): Promise<FopMeasure> {
+    const r = await this.snapshots.accuracyRows(s.companyId, s.period.start, s.period.end);
+    const weeks = r.weeks.filter((w) => w.actual !== null);
+    if (!weeks.length) return none('No frozen forecast has a first week ending in the period');
+    const m = { absError: weeks.reduce((a, w) => a.plus(d(w.difference!).abs()), d(0)), actual: weeks.reduce((a, w) => a.plus(d(w.actual!).abs()), d(0)) };
+    if (m.actual.isZero()) return none('Actual cash was zero at every week end', { weeks: weeks.length });
+    const value = Decimal.max(0, d(100).minus(m.absError.div(m.actual).times(100)));
+    return {
+      status: 'COMPUTED', numerator: s4(m.absError), denominator: s4(m.actual), value: v2(value), counts: { weeks: weeks.length, currency: r.currency },
+      rows: weeks.map((w) => ({ ref: `Week of ${w.asOf}`, label: `ends ${w.weekEnd}`, value: w.accuracy ?? undefined, ok: w.accuracy !== null && d(w.accuracy).gte(95), note: `forecast ${w.forecast}, actual ${w.actual}, difference ${w.difference}` })),
+    };
+  }
 
   /**
    * 4.2: accounts with an approved reconciliation to the cut-off, approved within 2 business days after it. An account

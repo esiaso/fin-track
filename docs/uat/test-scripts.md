@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-81 cases in 17 areas. Cases marked **control** check that something is refused.
+87 cases in 18 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -10,12 +10,12 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 | Sign in as | Role | Tests |
 |---|---|---|
-| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03, FA-01, FA-02, FA-03, FA-04 |
-| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FO-02, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04, CC-06 |
-| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FO-01, FO-02, FO-03, FX-01, CL-01, CL-03, CL-04, FA-05, AC-01, AC-02, AC-03, X-04 |
+| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03, FA-01, FA-02, FA-03, FA-04, TR-01 |
+| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FO-02, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04, CC-06, TR-01, TR-04 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FO-01, FO-02, FO-03, FX-01, CL-01, CL-03, CL-04, FA-05, TR-02, AC-01, AC-02, AC-03, X-04 |
 | Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, CC-02, X-02, X-03, X-04 |
-| Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, X-01 |
-| George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
+| Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, TR-06, X-01 |
+| George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01, TR-02, TR-03, TR-04, TR-05, TR-06 |
 | Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, AR-08, AR-10, CB-04, FX-02, CC-03 |
 | Irene Claims Officer | Claims Officer | AR-04, AR-09 |
 | James Debt Manager | Debt Manager | AR-05, AR-08, AR-10, KP-01, CC-01, CC-04, CC-05 |
@@ -1314,6 +1314,131 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 * After step 3 the request shows First approved, awaiting second approver; nothing is posted.
 * The Chief Accountant is refused the second approval; the Finance Controller’s approval posts the write-off journal.
 
+## Treasury and cash
+
+### TR-01. Change a rule in the treasury rules table with a second person (control)
+
+**Tester:** Brian Chief Accountant (Chief Accountant), with Amina Accountant (Accountant)
+
+*Why:* Float and voucher limits, the release threshold, the cashier tolerance and the longest payment plan are kept as dated versions; one person proposes a change, another approves it.
+
+**Steps**
+
+1. As Amina Accountant, open Treasury → Treasury rules. Find "Petty cash vouchers needing approval" waiting at 1,500 from 1 Jan 2027 and try Approve.
+2. As Brian Chief Accountant, open the same page, try Reject with no note, then Approve.
+3. Look at "Cashier variance tolerance" and the history column.
+4. As Amina, propose "Largest petty cash float" of 60,000 for Nairobi from today, then Withdraw it.
+
+**Expected**
+
+* Amina is not offered Approve on her own change (only Withdraw); the server refuses it as well.
+* Reject needs a note. After approval the 1,500 change shows Approved from 1 Jan 2027, and today the value is still 2,000 (starting value).
+* The cashier tolerance shows 50 for NBO, set by Amina and approved by Brian.
+* The withdrawn change shows Cancelled and never took effect.
+
+### TR-02. A payment run above the release threshold needs two signatories (control)
+
+**Tester:** Carol Finance Controller (Finance Controller), with George Treasury Officer (Treasury Officer)
+
+*Why:* Bank signatory matrix (C3): runs above 1,000,000 (base currency) need two different releasers; at or below it, one.
+
+**Steps**
+
+1. As George Treasury Officer, open Treasury → Liquidity and find the run for Madison Medical Indemnity (MMI-2027-001) under Runs awaiting release. Open it.
+2. Read the signature panel, then choose Sign release to bank again.
+3. Sign in as Carol Finance Controller, open the same run and choose Sign release to bank.
+4. As the Internal Auditor, open Audit trail and filter on PAYMENT_RELEASE_FIRST_SIGNATURE and AP_RUN_RELEASED.
+
+**Expected**
+
+* The run (1,250,000) is Approved, shows George as the first signatory and "Waiting for a second signatory".
+* George is refused: ALREADY_SIGNED.
+* After Carol signs, the run moves to Executing with both names under the signatures and the payment instruction is issued.
+* Both entries are there; AP_RUN_RELEASED lists both signatories.
+
+### TR-03. Forecast accuracy matches a hand calculation (KPI 4.1)
+
+**Tester:** George Treasury Officer (Treasury Officer)
+
+*Why:* Each Monday the 13-week forecast is frozen; accuracy = 100 − |actual − forecast| ÷ actual × 100, where actual is the book cash in the bank accounts at the end of that week.
+
+**Steps**
+
+1. Open Treasury → Forecast accuracy. Note the Forecast and Actual for the week of 2 Nov 2026.
+2. Open Reports → Trial balance as at 8 Nov 2026 and add up accounts 1000, 1010 and 1050.
+3. Work out 100 − |actual − forecast| ÷ |actual| × 100 by hand. (Book cash is below zero in the UAT company because no opening bank balance was loaded; use the figures without their sign in the divisor.)
+4. For November, add up the four weekly differences and the four actuals, all without sign, and work out 100 − total difference ÷ total actual × 100.
+5. Choose Freeze with the date empty, then Freeze again.
+
+**Expected**
+
+* The actual at step 1 equals the trial balance total at step 2.
+* The week’s accuracy equals the hand figure to two decimals.
+* The November accuracy equals the hand figure; Finance operations KPIs → 4.1 shows the same value for November.
+* The first freeze adds this week as Manual; the second is refused with ALREADY_FROZEN. Snapshots never change once frozen.
+
+### TR-04. Petty cash: approve a voucher, replenish and count (control)
+
+**Tester:** Brian Chief Accountant (Chief Accountant), with George Treasury Officer (Treasury Officer)
+
+*Why:* Floats are capped by the rules table; vouchers above the threshold need approval; replenishment posts to the ledger once a second person approves; counts are recorded.
+
+**Steps**
+
+1. As George, open Treasury → Petty cash → PC-NBO-OPD. Try to approve the 3,500 Nairobi Water voucher.
+2. As Brian, approve it.
+3. As Amina, choose Prepare replenishment. Try Approve and post as Amina.
+4. As Brian, choose Approve and post and open the journal.
+5. Look at the Position and Cash counts.
+
+**Expected**
+
+* George cannot approve (no cash:approve, and he recorded it).
+* The voucher moves to Approved.
+* A replenishment of 5,550 is prepared; Amina is refused (SOD_VIOLATION).
+* The journal debits 6100 Utilities 4,350 and 6000 Medical Supplies 1,200 and credits 1000 Bank 5,550. The three vouchers show Replenished.
+* In the box is back to 20,000. The earlier count shows 17,900 against 17,950, 50 short, with George’s note and the witness.
+
+### TR-05. Balance cashier drawers and the M-PESA till
+
+**Tester:** George Treasury Officer (Treasury Officer)
+
+*Why:* CliniTrack sends each cashier session’s closing totals; FinTrack compares the count with what was expected, the expected with the receipts it holds, and the till with the M-PESA statement.
+
+**Steps**
+
+1. Open Treasury → Cashiers and tills with dates covering 1 Dec 2026.
+2. Untick Exceptions only.
+3. Look at the M-PESA and card tills table.
+4. For Wanjiru’s session type "Cashier short; recovered from her float" and choose Reviewed.
+
+**Expected**
+
+* Wanjiru Kamau (NBO) is an Exception: cash counted 4,300 against 4,500 expected, Short 200 (beyond the 50 tolerance); M-PESA 6,200 is OK; FinTrack holds matching receipts.
+* Otieno Ouma (KSM) shows Balanced.
+* NBO M-PESA on 1 Dec: counted 6,200, receipts 6,200, statement 6,000, Short by 200.
+* The session shows who reviewed it and the note; the audit trail has CASHIER_SESSION_REVIEWED.
+
+### TR-06. Plan the week’s payments and prepare the payables meeting
+
+**Tester:** George Treasury Officer (Treasury Officer), with Faith AP Officer (AP Officer)
+
+*Why:* The priority list orders what is due (statutory, salaries, doctors, suppliers) against cash available; the payables pack shows what blocks payment.
+
+**Steps**
+
+1. Open Treasury → Payment planning and set Week from to 30 Nov 2026.
+2. Check the order of the list and the Fits column.
+3. As Faith AP Officer, open Treasury → Payables meeting.
+4. As the Finance Controller, run a management pack with Liquidity and runway, Cash forecast accuracy, Payment priority list and Payables meeting pack.
+
+**Expected**
+
+* Cash available is book cash plus the week’s expected receipts; totals by category are shown.
+* Salaries come first (no statutory item falls due that week), then doctors, then suppliers; within a category the oldest due date first. UAT book cash is below zero, so nothing fits and the shortfall is the whole amount due plus the overdraft; once one payment does not fit, none below it is marked as fitting.
+* AFD-1177 appears under match exceptions (price), KMS-9015 under invoices on hold, and the PO-2003 reagent kits under goods received, not invoiced.
+* The pack has the four sections with the same figures as the screens.
+
 ## Users and access
 
 ### AC-01. Approve a new starter’s role (control)
@@ -1459,6 +1584,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Performance and reports | KP-01, KP-02, RP-01, RP-02 passed; KPI targets and weights signed off (A-KPI-*) | Finance Controller |
 | Finance operations KPIs | FO-01 to FO-03 passed; KPI definitions, default targets and amber bands agreed (A-FOP-01 to A-FOP-04); Owners named for every KPI that has data | Finance Controller / Chief Accountant |
 | Credit control | CC-01 to CC-06 passed; Status thresholds, escalation days and the large write-off threshold agreed (A-CC-*); Letter wording approved, including any legal wording | Credit Control Manager / Finance Controller |
+| Treasury and cash | TR-01 to TR-06 passed; Rules table starting values agreed: release threshold, float and voucher limits, cashier tolerance (A-TR-*); Signatories for payment and salary runs confirmed with the bank mandate | Treasury Manager / Finance Controller |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
 | Users and access | AC-01 to AC-03 passed; Role conflicts list and who approves access agreed (A-ACC-*); Joiner, mover and leaver procedure agreed with HR (docs/runbook.md) | Finance Controller |
 | Access, audit and go-live | X-01 to X-04 passed; SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03); All Fail results fixed and re-tested, or accepted in writing; Runbook go-live checklist complete (docs/runbook.md) | Finance Director |
