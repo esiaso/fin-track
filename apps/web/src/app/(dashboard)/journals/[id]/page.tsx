@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
+import { DocumentsPanel } from '@/components/governance/documents-panel';
 import { formatAmount, formatDate } from '@/lib/utils';
 import { sum } from '@fintrack/shared';
 
@@ -98,6 +99,7 @@ export default function JournalDetailPage({ params }: { params: Promise<{ id: st
                 </dl>
               </CardBody>
             </Card>
+            {j.source === 'MANUAL' ? <DocumentsPanel entityType="JOURNAL" entityId={j.id} subtitle="Manual journals above the set amount need support before validation and approval" /> : null}
           </div>
         </div>
       )}

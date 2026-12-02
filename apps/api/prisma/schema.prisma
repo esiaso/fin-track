@@ -108,6 +108,8 @@ model Account {
   isPostable    Boolean            @default(true) @map("is_postable")
   /// Null = any currency allowed.
   currency      String?            @db.Char(3)
+  /// Cash flow statement section (increment 24). Null = derived from the account's use (A-GOV-05).
+  cashFlowClass CashFlowClass?     @map("cash_flow_class")
   active        Boolean            @default(true)
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -4044,4 +4046,233 @@ model CashierSessionTender {
 
   @@unique([sessionId, tender])
   @@map("tr_cashier_session_tenders")
+}
+
+// ───────────── Increment 24: reconciliation and reporting governance ─────────────
+
+enum CashFlowClass {
+  CASH
+  OPERATING
+  INVESTING
+  FINANCING
+  NON_CASH
+}
+
+/// A supporting document held in the object store (MinIO or any S3 store). Rows are never deleted; a removal only
+/// hides the file, and the stored object is kept at least until retain_until (C5, decision 8).
+model DocFile {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  entityType    String    @map("entity_type")
+  entityId      String    @map("entity_id") @db.Uuid
+  fileName      String    @map("file_name")
+  contentType   String    @map("content_type")
+  sizeBytes     Int       @map("size_bytes")
+  sha256        String
+  storageDriver String    @map("storage_driver")
+  storageKey    String    @map("storage_key")
+  retainUntil   DateTime  @map("retain_until") @db.Date
+  uploadedBy    String    @map("uploaded_by") @db.Uuid
+  uploadedAt    DateTime  @default(now()) @map("uploaded_at") @db.Timestamptz(6)
+  removedAt     DateTime? @map("removed_at") @db.Timestamptz(6)
+  removedBy     String?   @map("removed_by") @db.Uuid
+  removeReason  String?   @map("remove_reason")
+
+  @@index([entityType, entityId])
+  @@index([companyId])
+  @@map("doc_files")
+}
+
+enum ReconFrequency {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+}
+
+enum ReconStatus {
+  DRAFT
+  PREPARED
+  REVIEWED
+}
+
+/// Balance sheet reconciliation register: who prepares and who reviews each account, and how often.
+model GlReconAccount {
+  id         String         @id @default(uuid()) @db.Uuid
+  companyId  String         @map("company_id") @db.Uuid
+  accountId  String         @map("account_id") @db.Uuid
+  frequency  ReconFrequency @default(MONTHLY)
+  preparerId String         @map("preparer_id") @db.Uuid
+  reviewerId String         @map("reviewer_id") @db.Uuid
+  active     Boolean        @default(true)
+  note       String?
+  createdBy  String         @map("created_by") @db.Uuid
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  reconciliations GlReconciliation[]
+
+  @@unique([companyId, accountId])
+  @@map("gl_recon_accounts")
+}
+
+/// One account's reconciliation for one period: ledger balance at the period end against the supporting balance.
+model GlReconciliation {
+  id                String      @id @default(uuid()) @db.Uuid
+  companyId         String      @map("company_id") @db.Uuid
+  registerId        String      @map("register_id") @db.Uuid
+  accountId         String      @map("account_id") @db.Uuid
+  periodId          String      @map("period_id") @db.Uuid
+  asOf              DateTime    @map("as_of") @db.Date
+  ledgerBalance     Decimal     @map("ledger_balance") @db.Decimal(20, 4)
+  supportingBalance Decimal?    @map("supporting_balance") @db.Decimal(20, 4)
+  supportingSource  String?     @map("supporting_source")
+  status            ReconStatus @default(DRAFT)
+  preparedBy        String?     @map("prepared_by") @db.Uuid
+  preparedAt        DateTime?   @map("prepared_at") @db.Timestamptz(6)
+  reviewedBy        String?     @map("reviewed_by") @db.Uuid
+  reviewedAt        DateTime?   @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote        String?     @map("review_note")
+  returnNote        String?     @map("return_note")
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  register GlReconAccount @relation(fields: [registerId], references: [id])
+  items    GlReconItem[]
+
+  @@unique([registerId, periodId])
+  @@index([companyId, periodId])
+  @@map("gl_reconciliations")
+}
+
+/// An item explaining part of the difference (signed: + where the ledger is above the support).
+model GlReconItem {
+  id               String    @id @default(uuid()) @db.Uuid
+  reconciliationId String    @map("reconciliation_id") @db.Uuid
+  description      String
+  reference        String?
+  amount           Decimal   @db.Decimal(20, 4)
+  itemDate         DateTime? @map("item_date") @db.Date
+  auto             Boolean   @default(false)
+  createdBy        String    @map("created_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reconciliation GlReconciliation @relation(fields: [reconciliationId], references: [id])
+
+  @@index([reconciliationId])
+  @@map("gl_recon_items")
+}
+
+enum ObligationKind {
+  STATUTORY_RETURN
+  TAX_PAYMENT
+  MANAGEMENT_REPORT
+}
+
+enum ObligationFrequency {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+  INSTALMENT_TAX
+}
+
+/// A report, return or tax payment the company owes on a schedule (compliance calendar, KPI 5.3).
+model CmpObligation {
+  id             String              @id @default(uuid()) @db.Uuid
+  companyId      String              @map("company_id") @db.Uuid
+  code           String
+  name           String
+  kind           ObligationKind
+  authority      String
+  frequency      ObligationFrequency
+  dueDay         Int                 @map("due_day")
+  dueMonthsAfter Int                 @default(1) @map("due_months_after")
+  annualAmount   Decimal?            @map("annual_amount") @db.Decimal(20, 4)
+  ownerRole      String?             @map("owner_role")
+  ownerUserId    String?             @map("owner_user_id") @db.Uuid
+  active         Boolean             @default(true)
+  note           String?
+  createdBy      String              @map("created_by") @db.Uuid
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  items CmpDueItem[]
+
+  @@unique([companyId, code])
+  @@map("cmp_obligations")
+}
+
+/// One occurrence of an obligation, with the evidence of submission.
+model CmpDueItem {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  obligationId  String    @map("obligation_id") @db.Uuid
+  periodLabel   String    @map("period_label")
+  periodStart   DateTime  @map("period_start") @db.Date
+  periodEnd     DateTime  @map("period_end") @db.Date
+  dueDate       DateTime  @map("due_date") @db.Date
+  instalment    Int?
+  amount        Decimal?  @db.Decimal(20, 4)
+  submittedOn   DateTime? @map("submitted_on") @db.Date
+  submittedBy   String?   @map("submitted_by") @db.Uuid
+  submittedAt   DateTime? @map("submitted_at") @db.Timestamptz(6)
+  reference     String?
+  notApplicable Boolean   @default(false) @map("not_applicable")
+  note          String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  obligation CmpObligation @relation(fields: [obligationId], references: [id])
+
+  @@unique([obligationId, periodLabel])
+  @@index([companyId, dueDate])
+  @@map("cmp_due_items")
+}
+
+/// Licences and accreditations with an expiry date (regulatory body renewals, decision 9).
+model CmpLicence {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  facilityId   String?  @map("facility_id") @db.Uuid
+  name         String
+  authority    String
+  licenceNo    String?  @map("licence_no")
+  expiryDate   DateTime @map("expiry_date") @db.Date
+  reminderDays Int      @default(60) @map("reminder_days")
+  ownerUserId  String?  @map("owner_user_id") @db.Uuid
+  active       Boolean  @default(true)
+  createdBy    String   @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  renewals CmpLicenceRenewal[]
+
+  @@index([companyId, expiryDate])
+  @@map("cmp_licences")
+}
+
+model CmpLicenceRenewal {
+  id             String   @id @default(uuid()) @db.Uuid
+  licenceId      String   @map("licence_id") @db.Uuid
+  previousExpiry DateTime @map("previous_expiry") @db.Date
+  newExpiry      DateTime @map("new_expiry") @db.Date
+  reference      String?
+  renewedBy      String   @map("renewed_by") @db.Uuid
+  renewedAt      DateTime @default(now()) @map("renewed_at") @db.Timestamptz(6)
+
+  licence CmpLicence @relation(fields: [licenceId], references: [id])
+
+  @@index([licenceId])
+  @@map("cmp_licence_renewals")
+}
+
+/// Reminder emails sent, one per licence and expiry date (so the sweep never sends the same reminder twice).
+model CmpReminder {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  kind       String
+  entityId   String   @map("entity_id") @db.Uuid
+  remindKey  String   @map("remind_key")
+  recipients String[]
+  status     String
+  error      String?
+  sentAt     DateTime @default(now()) @map("sent_at") @db.Timestamptz(6)
+
+  @@unique([kind, entityId, remindKey])
+  @@map("cmp_reminders")
 }

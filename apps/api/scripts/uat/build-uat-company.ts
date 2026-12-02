@@ -145,6 +145,8 @@ async function ledger(A: Record<string, string>) {
     const c = await call('maker', 'POST', '/journals', { companyId: C, journalDate: date, description: desc, lines: [{ accountId: A[dr], currency: 'KES', debit: amt, credit: '0' }, { accountId: A[cr], currency: 'KES', debit: '0', credit: amt }] });
     const id = c?.journal?.id;
     if (!id) return;
+    // Manual journals above the support threshold (100,000 by default) need a document before validation (C5).
+    if (Number(amt) > 100000) await attach('maker', 'JOURNAL', id, `${desc.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}.pdf`, desc);
     await call('maker', 'POST', `/journals/${id}/validate`, {});
     if (!post) return;
     await call('checker', 'POST', `/journals/${id}/approve`, {});
@@ -866,6 +868,81 @@ async function treasury(ref: { facilities: { nbo: { id: string } }; users: Recor
   log(`rules: Nairobi cashier tolerance 50 in force, voucher approval 1,500 from January waiting; ${run?.runNo ?? 'insurance run'} (1,250,000) waiting for a second signatory; 4 November snapshots; PC-NBO-OPD with ${pcv} waiting for approval and a count 50 short; ${n('CS-NBO-0412')} 200 short in cash, ${n('CS-KSM-0077')} balanced; paybill 200 short of receipts on ${day}`);
 }
 
+// ─────────────────────────────────────────── reconciliation and reporting governance ───────────────────────────────────────────
+
+/** A one-page PDF with a line of text, as the supporting document a user would attach. */
+const pdf = (text: string) => Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj 4 0 obj<</Length ${text.length + 40}>>stream\nBT /F1 12 Tf 50 780 Td (${text.replace(/[()\\]/g, '')}) Tj ET\nendstream endobj 5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n`).toString('base64');
+async function attach(who: string, entityType: string, entityId: string, fileName: string, text: string) {
+  return call(who, 'POST', '/governance/documents', { entityType, entityId, fileName, content: pdf(text) });
+}
+
+async function governance(ref: { facilities: { nbo: { id: string } }; users: Record<string, { id: string }> }, A: Record<string, string>) {
+  section('Governance: reconciliation register, compliance calendar, licences and the cash flow statement');
+  const G = '/governance';
+  const U = ref.users;
+  const nov = ((await call('auditor', 'GET', `/periods?companyId=${C}`)) as Json[]).find((p: Json) => p.code === '2026-11');
+  // Register (C4): Amina prepares and Brian reviews the main balance sheet accounts monthly; equity yearly.
+  // Every balance sheet account with a balance goes in, except 1400 VAT Input Recoverable, left for GOV-01.
+  const reg: Record<string, string> = {};
+  const accounts = ((await call('controller', 'GET', `${G}/recon/register?companyId=${C}`))?.accounts ?? []) as Json[];
+  const freq = (code: string) => (code.startsWith('3') ? 'ANNUAL' : ['1600', '1610', '1700', '1710'].includes(code) ? 'QUARTERLY' : 'MONTHLY');
+  for (const a of accounts.filter((x) => Number(x.balance) !== 0 && x.code !== '1400')) {
+    const e = await call('controller', 'POST', `${G}/recon/register`, { companyId: C, accountId: a.accountId, frequency: freq(a.code), preparerId: U.maker.id, reviewerId: U.checker.id });
+    if (e?.id) reg[a.code] = e.id;
+  }
+  if (nov && reg['1500'] && reg['2300']) {
+    // Prepayments: the schedule is 41,666.67 lower because November's amortisation is still waiting for approval.
+    const pre = await call('maker', 'POST', `${G}/recon/periods/${nov.id}/start/${reg['1500']}`, {});
+    if (pre?.id) {
+      await call('maker', 'PATCH', `${G}/recon/${pre.id}/support`, { supportingBalance: '458333.33', supportingSource: 'Prepayment schedule at 30 November' });
+      await call('maker', 'POST', `${G}/recon/${pre.id}/items`, { description: 'November insurance amortisation, journal awaiting approval', amount: '41666.67', reference: 'Reclass prepaid insurance' });
+      await attach('maker', 'RECONCILIATION', pre.id, 'prepayment-schedule-nov-2026.pdf', 'Prepayment schedule 30 November 2026');
+      await call('maker', 'POST', `${G}/recon/${pre.id}/prepare`, {});
+      await call('checker', 'POST', `${G}/recon/${pre.id}/review`, { note: 'Agreed to the schedule and the pending reclass' });
+    }
+    // Accrued expenses: prepared to the accruals listing, waiting for Brian's review.
+    const acc = await call('maker', 'POST', `${G}/recon/periods/${nov.id}/start/${reg['2300']}`, {});
+    if (acc?.id) {
+      const v = await call('maker', 'GET', `${G}/recon/${acc.id}`);
+      await call('maker', 'PATCH', `${G}/recon/${acc.id}/support`, { supportingBalance: v.ledgerBalance, supportingSource: 'Accruals listing at 30 November' });
+      await call('maker', 'POST', `${G}/recon/${acc.id}/prepare`, {});
+    }
+  } else problems.push(`[${step}] could not set up the November reconciliations`);
+  const rp = nov ? await call('auditor', 'GET', `${G}/recon/periods/${nov.id}`) : null;
+
+  // Compliance calendar from 1 November: payroll returns for October filed, one late; the housing levy still overdue.
+  await call('controller', 'POST', `${G}/compliance/obligations/standard`, { companyId: C, firstDueFrom: '2026-11-01' });
+  const obl = await call('auditor', 'GET', `${G}/compliance/obligations?companyId=${C}`);
+  const it = obl?.obligations?.find((o: Json) => o.code === 'INSTALMENT-TAX');
+  if (it) await call('controller', 'PATCH', `${G}/compliance/obligations/${it.id}`, { annualAmount: '4800000' });
+  const cal = await call('auditor', 'GET', `${G}/compliance/calendar?companyId=${C}&from=2026-11-01&to=2026-11-30`);
+  const due = (code: string) => cal?.items?.find((i: Json) => i.code === code);
+  for (const [code, who, on, refNo] of [['PAYE', 'payrollAccountant', '2026-11-08', 'KRA-PAYE-2026-10'], ['SHIF', 'payrollAccountant', '2026-11-09', 'SHA-2026-10-7731'], ['NSSF', 'payrollAccountant', '2026-11-12', 'NSSF-2026-10-118'], ['WHT', 'maker', '2026-11-19', 'KRA-WHT-2026-10'], ['VAT', 'maker', '2026-11-20', 'KRA-VAT-2026-10'], ['MGMT-ACCOUNTS', 'checker', '2026-11-10', 'Board pack October']] as const) {
+    const i = due(code);
+    if (!i) { problems.push(`[${step}] ${code} is not on the November calendar`); continue; }
+    await attach(who, 'COMPLIANCE_ITEM', i.id, `${code.toLowerCase()}-acknowledgement.pdf`, `${code} acknowledgement ${refNo}`);
+    await call(who, 'POST', `${G}/compliance/items/${i.id}/submit`, { submittedOn: on, reference: refNo });
+  }
+  const after = await call('auditor', 'GET', `${G}/compliance/calendar?companyId=${C}&from=2026-11-01&to=2026-11-30`);
+
+  // Licences: the Nairobi operating licence is inside its reminder window; the pharmacy licence was renewed.
+  const today = new Date();
+  const plus = (days: number) => new Date(today.getTime() + days * 86400000).toISOString().slice(0, 10);
+  await call('maker', 'POST', `${G}/compliance/licences`, { companyId: C, facilityId: ref.facilities.nbo.id, name: 'Hospital operating licence', authority: 'KMPDC', licenceNo: n('KMPDC-H-0042'), expiryDate: plus(45), reminderDays: 60, ownerUserId: U.controller.id });
+  const ppb = await call('maker', 'POST', `${G}/compliance/licences`, { companyId: C, facilityId: ref.facilities.nbo.id, name: 'Pharmacy premises licence', authority: 'PPB', licenceNo: n('PPB-P-1188'), expiryDate: plus(10), reminderDays: 30 });
+  if (ppb?.id) {
+    await attach('maker', 'LICENCE', ppb.id, 'ppb-licence-2027.pdf', 'PPB pharmacy premises licence 2027');
+    await call('maker', 'POST', `${G}/compliance/licences/${ppb.id}/renew`, { newExpiry: plus(375), reference: 'PPB receipt 55120' });
+  }
+  await call('maker', 'POST', `${G}/compliance/licences`, { companyId: C, name: 'Radiation protection licence', authority: 'KNRA', licenceNo: n('KNRA-0931'), expiryDate: plus(300), reminderDays: 90 });
+
+  const cf = nov ? await call('auditor', 'GET', `/reports/cash-flow?companyId=${C}&periodId=${nov.id}`) : null;
+  if (cf && !cf.ties) problems.push(`[${step}] the November cash flow statement does not tie to cash (difference ${cf.current?.difference})`);
+  log(`register: ${Object.keys(reg).length} accounts; November: ${rp ? `${rp.summary.reviewed} of ${rp.summary.due} reviewed, ${rp.summary.waiting} awaiting review, ${rp.summary.notInRegister} not in register` : 'not available'}`);
+  log(`compliance: ${after?.summary ? `${after.summary.onTime} of ${after.summary.due} November items on time (${after.summary.pct}%), ${after.summary.overdue} overdue` : 'not available'}; instalment tax 4,800,000 a year; 3 licences (KMPDC renewal due, PPB renewed)`);
+  log(`cash flow November: operating ${cf?.current?.operating?.total ?? '?'}, net change ${cf?.current?.netChange ?? '?'}, ${cf?.ties ? 'ties to cash' : 'does not tie'}`);
+}
+
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
 
 async function main() {
@@ -892,6 +969,7 @@ async function main() {
   await fixedAssets(ref);
   await monthEnd();
   await treasury(ref);
+  await governance(ref, A);
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {
     console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);

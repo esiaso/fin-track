@@ -68,6 +68,35 @@ export class ReportsController {
     return this.statements.incomeStatement(u, { companyId, periodId: periodId || undefined, from: isoOrThrow(from, 'from'), to: isoOrThrow(to, 'to'), compareFrom: isoOrThrow(compareFrom, 'compareFrom'), compareTo: isoOrThrow(compareTo, 'compareTo'), facilityId: facilityId || undefined });
   }
 
+  @Get('cash-flow')
+  @RequirePermissions(Permission.REPORT_READ)
+  @ApiOperation({ summary: 'Cash flow statement (indirect method) in base currency for a period (or from/to), with a comparative period; ties to the movement in cash' })
+  @ApiQuery({ name: 'companyId' })
+  @ApiQuery({ name: 'periodId', required: false })
+  @ApiQuery({ name: 'from', required: false })
+  @ApiQuery({ name: 'to', required: false })
+  @ApiQuery({ name: 'compareFrom', required: false, description: 'Defaults to the previous month (or the same number of days before)' })
+  @ApiQuery({ name: 'compareTo', required: false })
+  cashFlow(
+    @CurrentUser() u: AuthUser,
+    @Query('companyId', ParseUUIDPipe) companyId: string,
+    @Query('periodId') periodId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('compareFrom') compareFrom?: string,
+    @Query('compareTo') compareTo?: string,
+  ) {
+    return this.statements.cashFlow(u, { companyId, periodId: periodId || undefined, from: isoOrThrow(from, 'from'), to: isoOrThrow(to, 'to'), compareFrom: isoOrThrow(compareFrom, 'compareFrom'), compareTo: isoOrThrow(compareTo, 'compareTo') });
+  }
+
+  @Get('cash-flow-classes')
+  @RequirePermissions(Permission.REPORT_READ)
+  @ApiOperation({ summary: 'The cash flow section of every balance sheet account: its own setting or the one derived from its use' })
+  @ApiQuery({ name: 'companyId' })
+  cashFlowClasses(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string) {
+    return this.statements.cashFlowClasses(u, companyId);
+  }
+
   @Get('balance-sheet')
   @RequirePermissions(Permission.REPORT_READ)
   @ApiOperation({ summary: 'Balance sheet in base currency at a date, company-wide, with a comparative date (default: the previous month end)' })

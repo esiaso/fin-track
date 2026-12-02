@@ -18,6 +18,8 @@ export const POLICY_RULES: PolicyRuleDef[] = [
   { key: 'PETTY_VOUCHER_MAX', name: 'Largest petty cash voucher', help: 'No single petty cash voucher may be above this amount.', unit: 'AMOUNT', scope: 'FACILITY', default: '10000', min: '0', max: '100000000' },
   { key: 'PETTY_VOUCHER_APPROVAL_ABOVE', name: 'Petty cash vouchers needing approval', help: 'Vouchers above this amount wait for another person to approve them; at or below it the custodian’s entry is enough.', unit: 'AMOUNT', scope: 'FACILITY', default: '2000', min: '0', max: '100000000' },
   { key: 'CASHIER_VARIANCE_TOLERANCE', name: 'Cashier variance tolerance', help: 'Drawer and till differences up to this amount are shown but not listed as shortages or overages.', unit: 'AMOUNT', scope: 'FACILITY', default: '0', min: '0', max: '1000000' },
+  { key: 'JOURNAL_ATTACHMENT_ABOVE', name: 'Manual journals needing a supporting document', help: 'Manual journals whose total is above this amount in base currency cannot be validated or approved without at least one attached document. Journals from other systems and sub-ledgers are exempt.', unit: 'AMOUNT', scope: 'COMPANY', default: '100000', min: '0', max: '1000000000000' },
+  { key: 'DOCUMENT_RETENTION_YEARS', name: 'Years to keep supporting documents', help: 'Stored documents cannot be removed from the store until this many years after upload.', unit: 'COUNT', scope: 'COMPANY', default: '7', min: '5', max: '30' },
   { key: 'PLAN_MAX_INSTALMENTS', name: 'Longest payment plan', help: 'The most instalments a debtor payment plan may have.', unit: 'COUNT', scope: 'COMPANY', default: '36', min: '1', max: '36' },
 ];
 export const POLICY_RULE = Object.fromEntries(POLICY_RULES.map((r) => [r.key, r])) as Record<string, PolicyRuleDef>;

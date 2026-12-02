@@ -132,11 +132,11 @@ export const FOP_CATALOGUE: FopKpiDefinition[] = [
   { code: 'GL_RECONCILIATIONS_REVIEWED', ref: '5.2', area: 5, name: 'Account reconciliations reviewed', unit: 'PCT', direction: 'HIGHER',
     formula: '(Fully reconciled balance sheet accounts / Total GL accounts) × 100', numerator: 'Balance sheet accounts reconciled and reviewed for the period', denominator: 'Balance sheet accounts in the reconciliation register',
     exclusions: 'None stated', frequencies: ['MONTHLY'], defaultTarget: '100', defaultAmber: '5', ownerTitle: 'Senior General Accountant', ownerRole: 'SENIOR_GENERAL_ACCOUNTANT',
-    detailPermission: P.LEDGER_READ, facilityScoped: false, source: { status: 'AWAITING', system: 'FINTRACK', increment: 24, note: 'Needs the balance sheet reconciliation register (increment 24).' } },
+    detailPermission: P.LEDGER_READ, facilityScoped: false, source: fin('Balance sheet reconciliation register: accounts due in the period whose reconciliation is reviewed and still matches the ledger.') },
   { code: 'GL_REPORTS_ON_TIME', ref: '5.3', area: 5, name: 'Financial reports issued on deadline', unit: 'PCT', direction: 'HIGHER',
     formula: '(Reports submitted on schedule / Total required compliance reports) × 100', numerator: 'Reports and returns submitted by their due date', denominator: 'Reports and returns due in the period',
     exclusions: 'None stated', frequencies: ['MONTHLY'], defaultTarget: '100', defaultAmber: '5', ownerTitle: 'Financial Reporting Lead', ownerRole: 'FINANCIAL_REPORTING_LEAD',
-    detailPermission: P.REPORT_READ, facilityScoped: false, source: { status: 'AWAITING', system: 'FINTRACK', increment: 24, note: 'Needs the compliance report calendar (increment 24).' } },
+    detailPermission: P.COMPLIANCE_READ, facilityScoped: false, source: fin('Compliance calendar: returns, tax payments and management reports due in the period, submitted by their due date.') },
 
   // 6. Tariff setting & management
   { code: 'TARIFF_COVERAGE', ref: '6.1', area: 6, name: 'Services with approved tariffs', unit: 'PCT', direction: 'HIGHER',

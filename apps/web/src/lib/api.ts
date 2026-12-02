@@ -639,3 +639,63 @@ export interface PettyFloatDetail {
 export interface CashierTender { tender: 'CASH' | 'MPESA' | 'CARD'; expected: string; counted: string; receipts: number | null; inFinTrack: string; drawerDifference: string; drawer: 'SHORT' | 'OVER' | 'OK'; receiptsDifference: string; receiptsCheck: 'SHORT' | 'OVER' | 'OK' }
 export interface CashierSessionRow { id: string; sessionId: string; facility: Ref3 | null; cashierRef: string; cashierName: string | null; tillRef: string | null; businessDate: string; closedAt: string; currency: string; version: number; tolerance: string; tenders: CashierTender[]; shortage: string; overage: string; status: 'BALANCED' | 'EXCEPTION'; reviewedAt: string | null; reviewedByName: string | null; reviewNote: string | null }
 export interface TillRow { facility: Ref3 | null; day: string; tender: string; sessions: number; counted: string; receipts: string; statement: string | null; statementDifference: string | null; check: 'SHORT' | 'OVER' | 'OK' | 'NO_STATEMENT' }
+
+// ───────────── Governance (increment 24) ─────────────
+export interface DocFileRow {
+  id: string; fileName: string; contentType: string; sizeBytes: number; sha256: string; retainUntil: string; uploadedBy: string; uploadedAt: string;
+  removedAt: string | null; removedBy: string | null; removeReason: string | null; canRemove: boolean;
+}
+export interface DocList { canAdd: boolean; why: string | null; files: DocFileRow[] }
+export type ReconState = 'NOT_IN_REGISTER' | 'NOT_STARTED' | 'NOT_DUE' | 'DRAFT' | 'PREPARED' | 'REVIEWED' | 'STALE';
+export interface Person { id: string; name: string | null }
+export interface ReconRow {
+  registerId: string | null; accountId: string; code: string; name: string; type: string; frequency: string | null; due: boolean;
+  preparer: Person | null; reviewer: Person | null; ledgerBalance: string; state: ReconState; reconciliationId: string | null; unexplained: string | null;
+}
+export interface ReconPeriod { period: { id: string; code: string; endDate: string; status: string }; summary: { due: number; reviewed: number; waiting: number; notInRegister: number }; rows: ReconRow[] }
+export interface ReconRegister {
+  canManage: boolean;
+  accounts: { accountId: string; code: string; name: string; type: string; controlType: string; accountActive: boolean; balance: string; entry: { id: string; frequency: string; active: boolean; note: string | null; preparer: Person; reviewer: Person } | null }[];
+  people: Person[];
+}
+export interface ReconDetail {
+  id: string; companyId: string; status: 'DRAFT' | 'PREPARED' | 'REVIEWED'; state: ReconState;
+  period: { id: string; code: string; endDate: string; status: string }; account: { id: string; code: string; name: string; type: string; controlType: string }; asOf: string;
+  ledgerBalance: string; liveLedgerBalance: string; supportingBalance: string | null; supportingSource: string | null; unexplained: string | null;
+  items: { id: string; description: string; reference: string | null; amount: string; itemDate: string | null; auto: boolean; createdBy: string | null }[];
+  preparer: Person; reviewer: Person; preparedBy: string | null; preparedAt: string | null; reviewedBy: string | null; reviewedAt: string | null;
+  reviewNote: string | null; returnNote: string | null; documents: number; can: { edit: boolean; review: boolean; reopen: boolean };
+}
+export interface CashFlowLineRow { accountId: string | null; code: string; name: string; amount: string }
+export interface CashFlowFigures {
+  surplus: string; operating: { adjustments: CashFlowLineRow[]; workingCapital: CashFlowLineRow[]; total: string }; investing: { lines: CashFlowLineRow[]; total: string }; financing: { lines: CashFlowLineRow[]; total: string };
+  netChange: string; fxEffect: string; openingCash: string; closingCash: string; difference: string;
+}
+export interface CashFlowStatement { companyName: string; currency: string; periodCode: string | null; from: string; to: string; compareFrom: string; compareTo: string; current: CashFlowFigures; comparative: CashFlowFigures; ties: boolean }
+export interface CashFlowClassRow { accountId: string; code: string; name: string; type: string; controlType: string; set: string | null; derived: string; cls: string }
+export type DueState = 'UPCOMING' | 'DUE_SOON' | 'OVERDUE' | 'SUBMITTED_ON_TIME' | 'SUBMITTED_LATE' | 'NOT_APPLICABLE';
+export interface DueItemRow {
+  id: string; obligationId: string; code: string; name: string; kind: string; authority: string; periodLabel: string; periodStart: string; periodEnd: string; dueDate: string;
+  instalment: number | null; amount: string | null; owner: string | null; ownerRole: string | null; submittedOn: string | null; submittedBy: string | null; reference: string | null;
+  note: string | null; notApplicable: boolean; state: DueState; documents: number;
+}
+export interface ComplianceCalendar { from: string; to: string; canManage: boolean; canAdmin: boolean; summary: { due: number; onTime: number; pct: string | null; overdue: number; dueSoon: number }; items: DueItemRow[] }
+export interface ObligationRow {
+  id: string; code: string; name: string; kind: string; authority: string; frequency: string; dueDay: number; dueMonthsAfter: number; annualAmount: string | null;
+  ownerRole: string | null; ownerUserId: string | null; ownerName: string | null; active: boolean; note: string | null;
+}
+export interface ObligationList { canAdmin: boolean; obligations: ObligationRow[]; standard: { code: string; name: string; authority: string; frequency: string; dueDay: number }[] }
+export interface LicenceRow {
+  id: string; name: string; authority: string; licenceNo: string | null; facility: { id: string; code: string; name: string } | null; expiryDate: string; reminderDays: number; active: boolean;
+  owner: Person | null; documents: number; state: 'VALID' | 'RENEWAL_DUE' | 'EXPIRED'; remindOn: string; daysLeft: number;
+  renewals: { previousExpiry: string; newExpiry: string; reference: string | null; renewedBy: string | null; renewedAt: string }[];
+}
+export interface LicenceList { canManage: boolean; licences: LicenceRow[]; people: Person[] }
+
+/** A file picked in the browser, as base64 for the JSON upload endpoints. */
+export async function fileToBase64(f: File): Promise<string> {
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}

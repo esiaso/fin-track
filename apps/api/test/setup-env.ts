@@ -7,3 +7,5 @@ process.env.NODE_ENV = 'test';
 process.env.LOG_LEVEL = 'silent';
 process.env.INTEGRATION_SECRET_SUPPLYTRACK = 'supply-test-secret';
 process.env.INTEGRATION_SECRET_PEOPLETRACK = 'people-test-secret';
+process.env.STORAGE_DRIVER = 'local';
+process.env.STORAGE_LOCAL_DIR = require('path').join(require('os').tmpdir(), 'fintrack-test-documents');

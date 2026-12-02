@@ -1,4 +1,5 @@
 import { TreasuryModule } from '../treasury/treasury.module';
+import { GovernanceModule } from '../governance/governance.module';
 import { Module } from '@nestjs/common';
 import { ArModule } from '../ar/ar.module';
 import { ApModule } from '../ap/ap.module';
@@ -20,7 +21,7 @@ import { CloseController } from './close.controller';
 import { StatementsService } from './statements.service';
 
 @Module({
-  imports: [LedgerModule, ArModule, ApModule, CashModule, BudgetsModule, PayrollModule, DoctorsModule, KpisModule, AssetsModule, FopModule, CreditModule, TreasuryModule],
+  imports: [LedgerModule, ArModule, ApModule, CashModule, BudgetsModule, PayrollModule, DoctorsModule, KpisModule, AssetsModule, FopModule, CreditModule, TreasuryModule, GovernanceModule],
   controllers: [ReportsController, CloseController],
   providers: [ReportsService, ClaimToCashService, PacksService, CloseService, StatementsService],
   exports: [PacksService],
