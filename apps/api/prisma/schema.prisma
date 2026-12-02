@@ -1189,6 +1189,8 @@ model Remittance {
   payerId           String?          @map("payer_id") @db.Uuid
   patientRef        String?          @map("patient_ref")
   reference         String
+  /// The payment channel's own reference (M-PESA code, card authorisation, bank reference), when the source sends it.
+  paymentReference  String?          @map("payment_reference")
   receivedDate      DateTime         @map("received_date") @db.Date
   currency          String           @db.Char(3)
   amount            Decimal          @db.Decimal(20, 4)
@@ -1213,6 +1215,7 @@ model Remittance {
 
   @@unique([companyId, party, reference])
   @@index([companyId, status])
+  @@index([companyId, paymentReference])
   @@map("ar_remittances")
 }
 

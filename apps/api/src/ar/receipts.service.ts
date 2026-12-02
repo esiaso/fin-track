@@ -303,7 +303,7 @@ export class ReceiptsService {
       method: p.method === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : p.method, bankMappingKey: foreign ? `BANK:${currency}` : BANK_FOR_METHOD[p.method], description: `Patient receipt ${p.receipt_number}`,
       source: { system: ev.sourceSystem, entityId: ev.sourceEntityId, entityType: ev.sourceEntityType, eventId: ev.id, correlationId: ev.correlationId, version: ev.sourceVersion },
     });
-    if (p.cashier_session_id) await tx.remittance.update({ where: { id: rem.id }, data: { cashierSessionRef: p.cashier_session_id } });
+    if (p.cashier_session_id || p.payment_reference) await tx.remittance.update({ where: { id: rem.id }, data: { cashierSessionRef: p.cashier_session_id, paymentReference: p.payment_reference?.trim() } });
     const traces: HandlerResult['traces'] = [{ targetType: 'JOURNAL', targetId: rem.journalId! }, { targetType: 'AR_REMITTANCE', targetId: rem.id }];
 
     const key = { party: 'PATIENT' as const, patientRef: p.patient_ref };

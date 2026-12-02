@@ -1852,7 +1852,7 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 **Tester:** George Treasury Officer (Treasury Officer)
 
-*Why:* Daraja tells FinTrack about every paybill payment as it happens; each should have a CliniTrack receipt carrying its M-PESA code. Needs the Daraja sandbox or test double (see the UAT README).
+*Why:* Daraja tells FinTrack about every paybill payment as it happens; each should have a CliniTrack receipt (with its own receipt number) carrying the M-PESA code as its payment reference. Needs the Daraja sandbox or test double (see the UAT README).
 
 **Steps**
 
@@ -1869,7 +1869,7 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 **Tester:** George Treasury Officer (Treasury Officer)
 
-*Why:* Salaries paid by M-PESA go out as B2C payments; each result comes back by itself and is posted once. M-PESA moves whole shillings only, so net pay with cents is refused before it is sent.
+*Why:* Salaries paid by M-PESA go out as B2C payments; each result comes back by itself and is posted once. M-PESA moves whole shillings only, so FinTrack rounds each payout down and posts the cents to payroll rounding.
 
 **Steps**
 
@@ -1878,8 +1878,8 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 **Expected**
 
-* Each employee with whole-shilling net pay is accepted and, after the result arrives, PAID with an M-PESA receipt; any net pay with cents is FAILED: "M-PESA pays whole shillings" and stays open for a later run.
-* Result files show one BANK-… file per arrival with its journal (DR net salaries payable, CR M-PESA).
+* Each employee is accepted and, after the result arrives, PAID with an M-PESA receipt. Net pay with cents is sent rounded down (35,832.50 goes as 35,832) and the employee’s net pay shows fully paid.
+* Result files show one BANK-… file per arrival with its journal (DR net salaries payable, CR M-PESA with the whole shillings, CR Payroll rounding 4980 with the cents).
 * Access log shows the decryption of payee numbers with purpose "Pay run sent to M-PESA (Daraja)".
 
 ## Users and access

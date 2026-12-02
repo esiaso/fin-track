@@ -1169,10 +1169,11 @@ async function banking() {
   const a = await pay(2500, '254712345678', 'PT-4G7H21');
   const b = await pay(1800, '254722111333', 'PT-9Q2M55');
   const c = await pay(3200, '254733555777', 'PT-1Z8K04');
-  // CliniTrack receipted the first in full and the third for less; the second has no receipt yet.
+  // CliniTrack receipted the first in full and the third for less, each under its own receipt number with the M-PESA code
+  // as the payment reference; the second has no receipt yet.
   const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
-  await send('CLINITRACK', 'clinitrack.payment.received', 'receipt', a, { receipt_number: a, patient_ref: 'PT-4G7H21', method: 'MPESA', amount: '2500.00', currency: 'KES', received_date: today });
-  await send('CLINITRACK', 'clinitrack.payment.received', 'receipt', c, { receipt_number: c, patient_ref: 'PT-1Z8K04', method: 'MPESA', amount: '3000.00', currency: 'KES', received_date: today });
+  await send('CLINITRACK', 'clinitrack.payment.received', 'receipt', n('RCPT-88101'), { receipt_number: n('RCPT-88101'), payment_reference: a, patient_ref: 'PT-4G7H21', method: 'MPESA', amount: '2500.00', currency: 'KES', received_date: today });
+  await send('CLINITRACK', 'clinitrack.payment.received', 'receipt', n('RCPT-88102'), { receipt_number: n('RCPT-88102'), payment_reference: c, patient_ref: 'PT-1Z8K04', method: 'MPESA', amount: '3000.00', currency: 'KES', received_date: today });
   const col = await call('treasury', 'GET', `/banking/collections?companyId=${C}&from=${today}&to=${today}`);
   log(`M-PESA paybill: ${col?.summary?.payments ?? '?'} payments today (${b} has no receipt), ${col?.summary?.matched ?? '?'} receipted`);
 }

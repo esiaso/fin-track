@@ -250,6 +250,11 @@ export const PatientPaymentPayload = z.object({
   received_date: z.string().date(),
   /** CliniTrack cashier session the receipt was taken in (Increment 23), for drawer and till balancing. */
   cashier_session_id: z.string().max(80).optional(),
+  /**
+   * The payment channel's own reference (Increment 27): the M-PESA transaction code, card authorisation or bank
+   * transfer reference. Independent of the receipt number; M-PESA paybill payments are matched on it.
+   */
+  payment_reference: z.string().min(1).max(100).optional(),
 });
 export type PatientPaymentPayload = z.infer<typeof PatientPaymentPayload>;
 

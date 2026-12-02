@@ -14,6 +14,7 @@ import { PaymentsService } from '../ap/payments.service';
 import { PayRunsService } from '../payroll/pay-runs.service';
 import { StatementsService } from '../cash/statements.service';
 import { todayEat } from '../feeds/billing-feed.service';
+import { payout } from '../payroll/payroll-common';
 import { BankAdapter, ConnectionContext, TransferInstruction } from './adapters/adapter';
 import { EquityStubAdapter } from './adapters/equity-stub.adapter';
 import { c2bShortCode, DarajaAdapter, DARAJA_SECRETS } from './adapters/daraja.adapter';
@@ -291,9 +292,9 @@ export class BankingService {
       const account = decryptPii(p.accountCipher);
       const reference = `${run.runNo}/${i.line.employeeRef}`.slice(0, 100);
       const transfer = await tx.bankTransfer.create({
-        data: { companyId: run.companyId, connectionId: conn.id, sourceType: 'PAY_RUN_ITEM', sourceId: i.id, runId, runNo: run.runNo, amount: i.amount, currency: run.currency, payee: `${i.line.employeeRef} ${mask(last4(account))}`, reference, submittedBy: user.id },
+        data: { companyId: run.companyId, connectionId: conn.id, sourceType: 'PAY_RUN_ITEM', sourceId: i.id, runId, runNo: run.runNo, amount: payout(run.method, d(i.amount.toString())).pay.toFixed(2), currency: run.currency, payee: `${i.line.employeeRef} ${mask(last4(account))}`, reference, submittedBy: user.id },
       });
-      pending.push({ transfer, instruction: { transferId: transfer.id, source: 'PAY_RUN_ITEM', reference, amount: d(i.amount.toString()).toFixed(2), currency: run.currency, destination: run.method === 'MPESA' ? account : `${p.bankCode ?? ''}:${account}`, remarks: `Salary ${reference}` } });
+      pending.push({ transfer, instruction: { transferId: transfer.id, source: 'PAY_RUN_ITEM', reference, amount: payout(run.method, d(i.amount.toString())).pay.toFixed(2), currency: run.currency, destination: run.method === 'MPESA' ? account : `${p.bankCode ?? ''}:${account}`, remarks: `Salary ${reference}` } });
     }
     if (pending.length) {
       await logAccess(tx, user, { companyId: run.companyId, action: 'DECRYPT', subjectType: 'EMPLOYEE', resource: `payroll.pay_run:${runId}`, recordCount: pending.length, purpose: `Pay run sent to ${BANK_PROVIDER_LABEL[conn.provider]}` });
@@ -513,7 +514,7 @@ export class BankingService {
     });
   }
 
-  /** Paybill payments M-PESA confirmed, each matched to the FinTrack M-PESA receipt carrying its transaction id. */
+  /** Paybill payments M-PESA confirmed, each matched to the FinTrack M-PESA receipt whose payment reference is the M-PESA code. */
   async collections(user: AuthUser, q: { companyId: string; from?: string; to?: string; unmatched?: boolean }) {
     assertScope(user, Permission.CASH_READ, q.companyId);
     const to = q.to ?? todayEat();
@@ -522,7 +523,7 @@ export class BankingService {
     const rows = await this.prisma.$queryRaw<{ id: string; trans_id: string; paid_at: Date; amount: Prisma.Decimal; short_code: string; bill_ref: string | null; msisdn_masked: string | null; payer_name: string | null; transaction_type: string | null; remittance_id: string | null; receipt_amount: Prisma.Decimal | null; facility: string | null }[]>`
       SELECT c.id, c.trans_id, c.paid_at, c.amount, c.short_code, c.bill_ref, c.msisdn_masked, c.payer_name, c.transaction_type, r.id AS remittance_id, r.amount AS receipt_amount, f.code AS facility
         FROM bk_mpesa_c2b c
-        LEFT JOIN LATERAL (SELECT id, amount, facility_id FROM ar_remittances x WHERE x.company_id = c.company_id AND x.method = 'MPESA' AND upper(x.reference) = c.trans_id ORDER BY x.created_at LIMIT 1) r ON true
+        LEFT JOIN LATERAL (SELECT id, amount, facility_id FROM ar_remittances x WHERE x.company_id = c.company_id AND upper(x.payment_reference) = c.trans_id ORDER BY x.created_at LIMIT 1) r ON true
         LEFT JOIN facilities f ON f.id = r.facility_id
        WHERE c.company_id = ${q.companyId}::uuid AND (c.paid_at AT TIME ZONE 'Africa/Nairobi')::date BETWEEN ${from}::date AND ${to}::date
        ORDER BY c.paid_at DESC, c.trans_id`;

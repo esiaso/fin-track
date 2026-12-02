@@ -645,7 +645,7 @@ erDiagram
 
 ## Banking adapters (Increment 27)
 
-`bk_connections` (one per bank account) hold the provider (EQUITY_STUB, MPESA_DARAJA), environment, short codes and initiator, the encrypted credentials and the hash of the callback token. `bk_transfers` (unique per source type and run item) are the instructions sent: amount, masked payee, reference, status (SUBMITTED, PAID, FAILED), provider reference, receipt, value date, the last problem with the provider, and when the result was applied to the run. `bk_mpesa_c2b` (unique per M-PESA code) are the paybill payments Daraja confirmed.
+`bk_connections` (one per bank account) hold the provider (EQUITY_STUB, MPESA_DARAJA), environment, short codes and initiator, the encrypted credentials and the hash of the callback token. `bk_transfers` (unique per source type and run item) are the instructions sent: amount, masked payee, reference, status (SUBMITTED, PAID, FAILED), provider reference, receipt, value date, the last problem with the provider, and when the result was applied to the run. `bk_mpesa_c2b` (unique per M-PESA code) are the paybill payments Daraja confirmed. `ar_remittances` gain `payment_reference` (the M-PESA code, card or bank reference CliniTrack sends, indexed per company), which paybill payments match on.
 
 ```mermaid
 erDiagram
@@ -655,7 +655,7 @@ erDiagram
   pr_pay_run_items ||--o| bk_transfers : "PAY_RUN_ITEM"
   users ||--o{ bk_transfers : "sent by"
   bk_connections ||--o{ bk_mpesa_c2b : "paybill payments"
-  bk_mpesa_c2b |o..o| ar_remittances : "M-PESA code = reference"
+  bk_mpesa_c2b |o..o| ar_remittances : "M-PESA code = payment_reference"
 ```
 
 ## Data feeds (Increment 26)
