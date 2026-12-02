@@ -49,7 +49,15 @@ export class S3Store implements ObjectStore {
     });
   }
   async put(key: string, body: Buffer, contentType: string, sha256: string) {
-    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType, Metadata: { sha256 } }));
+    const send = () => this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType, Metadata: { sha256 } }));
+    try {
+      await send();
+    } catch (e) {
+      // The store may have come up after the API (the bucket is created at start-up): create it now and try once more.
+      if (!this.createBucket || (e as { name?: string }).name !== 'NoSuchBucket') throw e;
+      await this.ready();
+      await send();
+    }
   }
   async get(key: string) {
     const out = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
