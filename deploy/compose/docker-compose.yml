@@ -106,7 +106,7 @@ services:
   # Document store for supporting documents (profile "minio", on by default in .env.example). To use another
   # S3-compatible store, remove "minio" from COMPOSE_PROFILES and set S3_ENDPOINT and the keys to that store's.
   minio:
-    image: ${MINIO_IMAGE:-quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z}
+    image: ${MINIO_IMAGE:-pgsty/minio:RELEASE.2026-08-04T00-00-00Z}
     profiles: [minio]
     restart: unless-stopped
     networks: [backend]
@@ -117,10 +117,6 @@ services:
       MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?}
     volumes:
       - ${DATA_DIR:-/srv/fintrack}/minio:/data
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 10s
-      retries: 20
 
   # Release step: forward-only migrations as fintrack_migrator. If this fails, nothing new starts.
   migrate:
