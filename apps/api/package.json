@@ -19,7 +19,8 @@
     "uat:build": "ts-node --transpile-only scripts/uat/build-uat-company.ts",
     "uat:docs": "ts-node --transpile-only scripts/uat/publish.ts",
     "load:settlement": "ts-node --transpile-only scripts/load/concurrent-settlement.ts",
-    "dev:idp": "ts-node --transpile-only scripts/dev-idp.ts"
+    "dev:idp": "ts-node --transpile-only scripts/dev-idp.ts",
+    "dev:daraja": "ts-node --transpile-only scripts/dev-daraja.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

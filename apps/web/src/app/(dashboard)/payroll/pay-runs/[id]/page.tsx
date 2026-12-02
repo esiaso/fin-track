@@ -11,6 +11,7 @@ import { Table, THead, TH, TR, TD } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { ReleaseSignatures } from '@/components/treasury/release-signatures';
+import { RunTransfers } from '@/components/banking/run-transfers';
 import { formatAmount, formatDate } from '@/lib/utils';
 
 /** Build the bank / M-PESA upload file in the browser; it is never stored by the web app. */
@@ -102,6 +103,7 @@ export default function PayRunPage({ params }: { params: Promise<{ id: string }>
                 </CardBody>
               )}
             </Card>
+            <RunTransfers runType="PAYROLL" runId={id} status={r.status} onChange={refresh} />
             {file && (
               <Card>
                 <CardHeader title="Payment file" subtitle="Decrypted for you only; the release is recorded in the audit trail" action={<Button size="sm" onClick={() => downloadCsv(r.runNo, file)}>Download CSV</Button>} />

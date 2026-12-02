@@ -60,6 +60,10 @@ jobs:
       # The development stand-in for SynergyOne Identity, so the browser tests can sign in the real way.
       OIDC_ISSUER: http://localhost:4400
       OIDC_CLIENT_ID: fintrack-web
+      # The development stand-in for Safaricom Daraja: M-PESA payouts and paybill payments with callbacks.
+      DARAJA_BASE_URL: http://localhost:4600
+      DEV_DARAJA_URL: http://localhost:4600
+      PUBLIC_API_URL: http://localhost:4000/api/v1
       LOG_LEVEL: warn
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +79,7 @@ jobs:
         run: |
           mkdir -p logs
           (cd apps/api && nohup pnpm dev:idp > ../../logs/idp.log 2>&1 &)
+          (cd apps/api && nohup pnpm dev:daraja > ../../logs/daraja.log 2>&1 &)
           (cd apps/api && nohup node dist/main.js > ../../logs/api.log 2>&1 &)
           (cd apps/api && nohup node dist/worker.js > ../../logs/worker.log 2>&1 &)
           (cd apps/web && nohup npx next start -p 3000 > ../../logs/web.log 2>&1 &)

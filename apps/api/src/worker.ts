@@ -22,6 +22,7 @@ import { PlansService } from './credit/plans.service';
 import { SnapshotsService } from './treasury/snapshots.service';
 import { ComplianceService } from './governance/compliance.service';
 import { TariffReviewsService } from './tariff/reviews.service';
+import { BankingService } from './banking/banking.service';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
@@ -31,7 +32,7 @@ class WorkerExtras {}
  * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page,
  * syncs doctor fee entitlements from matched collections (hourly), produces scheduled management packs (every minute)
  * evaluates payer credit status and payment plans (hourly), produces dunning letters (daily), freezes the weekly cash forecast snapshot,
- * extends the compliance calendar and emails licence renewal reminders (every 6 hours), applies the data retention policy (daily) and freezes finance operations KPI results for ended periods (at start-up, then every 6 hours).
+ * extends the compliance calendar and emails licence renewal reminders (every 6 hours), applies the data retention policy (daily) and freezes finance operations KPI results for ended periods (at start-up, then every 6 hours), and follows bank transfers to their results (every 5 minutes).
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
 async function main() {
@@ -154,7 +155,19 @@ async function main() {
     tariffReviews.sweep().catch((err) => log.error(err));
   }, Number(process.env.TARIFF_SWEEP_INTERVAL_MS ?? 86_400_000));
 
+  // Banking: ask the bank about transfers still out and apply finished ones to their runs (also retries any whose
+  // posting failed, e.g. in a closed period). M-PESA results arrive by callback; this only applies them if needed.
+  const banking = app.get(BankingService);
+  let bankBusy = false;
+  const bankSweep = setInterval(async () => {
+    if (bankBusy) return;
+    bankBusy = true;
+    await banking.sweep().catch((err) => log.error(err));
+    bankBusy = false;
+  }, Number(process.env.BANK_SWEEP_INTERVAL_MS ?? 300_000));
+
   const stop = async () => {
+    clearInterval(bankSweep);
     clearInterval(tariffSweep);
     clearInterval(complianceSweep);
     clearInterval(snapshotSweep);

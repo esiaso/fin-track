@@ -1119,6 +1119,64 @@ async function feeds() {
   log(`time bar: ${tb?.summary?.near ?? '?'} invoice(s) near the deadline, ${tb?.summary?.past ?? '?'} past it; 3 timed AAR invoices and claims; stock-outs for both facilities`);
 }
 
+// ─────────────────────────────────────────── banking adapters ───────────────────────────────────────────
+
+async function banking() {
+  section('Banking adapters: Equity Bank (stub) and M-PESA (Daraja) connections, a run ready to send, paybill payments');
+  const banks = ((await call('controller', 'GET', `/cash/bank-accounts?companyId=${C}`)) ?? []) as Json[];
+  const eq = banks.find((b: Json) => b.code === 'EQ-OPS');
+  const mp = banks.find((b: Json) => b.code === 'MPESA-PB');
+  if (!eq || !mp) return void problems.push(`[${step}] bank accounts EQ-OPS and MPESA-PB are missing`);
+  await call('controller', 'POST', '/banking/connections', { companyId: C, bankAccountId: eq.id, provider: 'EQUITY_STUB', environment: 'SANDBOX' });
+  const mpc = await call('controller', 'POST', '/banking/connections', {
+    companyId: C, bankAccountId: mp.id, provider: 'MPESA_DARAJA', environment: 'SANDBOX', shortCode: '600981', initiatorName: 'fintrack_uat', c2bShortCode: '400200',
+    secrets: { consumerKey: 'dev-key', consumerSecret: 'dev-secret', securityCredential: 'uat-sandbox-security-credential' },
+  });
+
+  // Two supplier invoices on a released run, not yet sent: the bank will pay one and refuse the other (closed account).
+  const st = (type: string, entity: string, id: string, payload: Json) => send('SUPPLYTRACK', type, entity, id, payload);
+  const sups: [string, string, string, string, number][] = [
+    [n('S-CHK'), 'Crown Healthcare Kenya', `vault:${n('S-CHK')}`, n('CHK-27001'), 20000],
+    [n('S-SPH'), 'Surgipharm Ltd', `vault:${n('S-SPH')}-CLOSED`, n('SPH-27002'), 10000],
+  ];
+  for (const [id, name, payee, inv, net] of sups) {
+    await st('supplytrack.supplier.approved', 'supplier', id, { supplier_id: id, code: id, name, currency: 'KES', payment_terms_days: 30, withholding_rate: '0', payee_ref: payee });
+    const po = `PO-${inv}`;
+    await st('supplytrack.po.approved', 'purchase_order', po, { po_number: po, supplier_id: id, currency: 'KES', order_date: '2026-11-10', lines: [{ line_ref: '1', description: 'Theatre consumables', qty: '1', unit_price: String(net), tax_rate: '0.16', expense_key: 'AP_EXPENSE:MEDICAL_SUPPLIES' }] });
+    await st('supplytrack.grn.accepted', 'goods_receipt', `GRN-${po}`, { grn_number: `GRN-${po}`, po_number: po, received_date: '2026-11-12', lines: [{ po_line_ref: '1', qty_accepted: '1' }] });
+    await st('supplytrack.invoice.received', 'supplier_invoice', `SI-${inv}`, { supplier_id: id, invoice_number: inv, po_number: po, match_type: 'THREE_WAY', invoice_date: '2026-11-14', currency: 'KES', subtotal: net.toFixed(2), tax_amount: (net * 0.16).toFixed(2), total: (net * 1.16).toFixed(2), lines: [{ po_line_ref: '1', description: 'Theatre consumables', qty: '1', unit_price: String(net), tax_amount: (net * 0.16).toFixed(2) }] });
+  }
+  const invs = ((await call('apOfficer', 'GET', `/ap/due?companyId=${C}&asOf=2026-12-31`)) ?? []) as Json[];
+  const items = sups.map(([, , , inv]) => invs.find((x: Json) => x.invoiceNumber === inv)).filter(Boolean);
+  if (items.length === 2) {
+    const run = await call('apOfficer', 'POST', '/ap/payment-runs', { companyId: C, paymentDate: '2026-12-03', currency: 'KES', items: items.map((x: Json) => ({ invoiceId: x.id, amount: x.payable })) });
+    await call('checker', 'POST', `/ap/payment-runs/${run.id}/approve`, {});
+    await call('treasury', 'POST', `/ap/payment-runs/${run.id}/execute`, {});
+    log(`payment run ${run.runNo} released and ready to send to Equity Bank (Crown Healthcare 23,200; Surgipharm 11,600)`);
+  } else problems.push(`[${step}] expected the two Equity invoices to be due, found ${items.length}`);
+
+  // M-PESA: only with the Daraja test double running (pnpm dev:daraja) and the API pointed at it.
+  const fake = process.env.DEV_DARAJA_URL?.replace(/\/$/, '');
+  if (!fake) return void log('M-PESA paybill payments skipped: set DEV_DARAJA_URL (and run the API with DARAJA_BASE_URL and PUBLIC_API_URL) to include them');
+  await call('controller', 'POST', `/banking/connections/${mpc.id}/register-c2b`, {});
+  const auth = Buffer.from('dev-key:dev-secret').toString('base64');
+  const token = ((await (await fetch(`${fake}/oauth/v1/generate?grant_type=client_credentials`, { headers: { authorization: `Basic ${auth}` } })).json()) as Json).access_token;
+  const pay = async (amount: number, msisdn: string, bill: string) => {
+    const r = (await (await fetch(`${fake}/mpesa/c2b/v1/simulate`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ ShortCode: '400200', CommandID: 'CustomerPayBillOnline', Amount: amount, Msisdn: msisdn, BillRefNumber: bill }) })).json()) as Json;
+    if (r.ResponseCode !== '0') problems.push(`[${step}] C2B simulate -> ${JSON.stringify(r).slice(0, 200)}`);
+    return r.OriginatorCoversationID as string;
+  };
+  const a = await pay(2500, '254712345678', 'PT-4G7H21');
+  const b = await pay(1800, '254722111333', 'PT-9Q2M55');
+  const c = await pay(3200, '254733555777', 'PT-1Z8K04');
+  // CliniTrack receipted the first in full and the third for less; the second has no receipt yet.
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+  await send('CLINITRACK', 'clinitrack.payment.received', 'receipt', a, { receipt_number: a, patient_ref: 'PT-4G7H21', method: 'MPESA', amount: '2500.00', currency: 'KES', received_date: today });
+  await send('CLINITRACK', 'clinitrack.payment.received', 'receipt', c, { receipt_number: c, patient_ref: 'PT-1Z8K04', method: 'MPESA', amount: '3000.00', currency: 'KES', received_date: today });
+  const col = await call('treasury', 'GET', `/banking/collections?companyId=${C}&from=${today}&to=${today}`);
+  log(`M-PESA paybill: ${col?.summary?.payments ?? '?'} payments today (${b} has no receipt), ${col?.summary?.matched ?? '?'} receipted`);
+}
+
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
 
 async function main() {
@@ -1148,6 +1206,7 @@ async function main() {
   await governance(ref, A);
   await tariff();
   await feeds();
+  await banking();
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {
     console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
