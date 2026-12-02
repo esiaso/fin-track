@@ -606,3 +606,18 @@ erDiagram
   ar_payer_import_lines }o--o| ar_claims : "decides"
   ar_payer_import_lines }o--o| ar_remittances : "recorded as"
 ```
+
+## Finance operations KPI register (Increment 21)
+
+`fop_owners` name the owner of a KPI (by catalogue code) for the company or one facility from `effective_from` to `effective_to` (open-ended while current); naming a new owner ends the previous one the day before. `fop_targets` hold a target and amber band in the KPI's unit from `effective_from`, DRAFT → APPROVED | REJECTED (by someone other than the proposer), and SUPERSEDED when another target for the same KPI, scope and date is approved. `fop_results` are frozen results: period key and dates, status (COMPUTED or NO_DATA), numerator, denominator and value, the target, amber band and target id in force, red/amber/green, the owner, and `detail` (note, counts and up to 200 records behind the result). One row per company, scope (`ALL` or a facility id), KPI, frequency and period; a trigger makes rows immutable.
+
+```mermaid
+erDiagram
+  companies ||--o{ fop_owners : "names"
+  companies ||--o{ fop_targets : "sets"
+  companies ||--o{ fop_results : "freezes"
+  users ||--o{ fop_owners : "owns"
+  facilities |o--o{ fop_owners : "for"
+  facilities |o--o{ fop_targets : "for"
+  fop_targets |o--o{ fop_results : "measured against"
+```

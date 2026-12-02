@@ -7,6 +7,14 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 21: Finance operations KPI register.**
+
+* *The 24 KPIs of the Financial Operations Framework* in 8 areas (billing, claims, credit control, treasury, accounting and reporting, tariffs, payroll, procurement), each with its formula, numerator, denominator, exclusions, frequency, default target and amber band, and the owner role named in the framework. 19 owner roles are added (credit control manager, treasury accountant, payroll manager and so on), plus *KPI owner* for people whose job role lives in CliniTrack or SupplyTrack.
+* *14 KPIs measured from data FinTrack already holds*: billing errors, first-pass claims and claim rejections, debtor days, debt over 90 days, collection efficiency, bank reconciliations and supplier payments on time, close days, payroll accuracy, payroll on time, staff cost share, procurement cycle time and spend within budget. The other 10 show *Awaiting data* and say which app or increment will supply it.
+* *Owners* named per KPI and facility from a date; the owner must hold the KPI's owner role. *Targets* with amber bands proposed by one person and approved by another; a facility target overrides the company one.
+* *Results* live for the current period and frozen once a period has ended and its grace days have passed (daily 1, weekly 3, monthly and longer 10), keeping the records behind them; frozen results cannot be changed, even by the database owner. Results freeze only once an approved target applies.
+* *Register and detail screens* with red/amber/green, trend, 24-period history and drill-down to the records; owners and targets screen; a pack section for PDF/Excel; people see the KPIs they own or whose module they can read. UAT cases FO-01 to FO-03.
+
 **Increment 19: Fixed assets and depreciation.**
 
 * *Asset register* by category (medical equipment, buildings, …), each with its own cost, accumulated depreciation and depreciation accounts, useful life and method (straight line, or reducing balance).

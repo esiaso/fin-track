@@ -113,7 +113,18 @@ async function setUp() {
     secret: process.env.JWT_SECRET ?? 'change-me-dev-only',
     signOptions: { issuer: process.env.JWT_ISSUER ?? 'fintrack', expiresIn: Number(process.env.UAT_TOKEN_TTL_SECONDS ?? 14 * 86400), ...(audience ? { audience } : {}) },
   });
-  const users: Record<string, { id: string; roles: unknown[] }> = { ...ref.users, groupDpo: { id: dpo.id, roles: [{ role: 'DATA_PROTECTION_OFFICER', companyId: null, facilityId: null }] } };
+  // Finance operations KPI owners (Increment 21): a FinTrack owner role, and a KPI owner whose job role lives in another app.
+  const fopPerson = async (email: string, displayName: string, role: string) => {
+    const u = await prisma.user.create({ data: { email: email.replace('@', `${S.toLowerCase()}@`), displayName } });
+    await prisma.roleAssignment.create({ data: { userId: u.id, role, companyId: C, facilityId: null } });
+    return { id: u.id, roles: [{ role, companyId: C, facilityId: null }] };
+  };
+  const users: Record<string, { id: string; roles: unknown[] }> = {
+    ...ref.users,
+    groupDpo: { id: dpo.id, roles: [{ role: 'DATA_PROTECTION_OFFICER', companyId: null, facilityId: null }] },
+    creditManager: await fopPerson('credit.control@demo.fintrack.local', 'Rose Credit Control Manager', 'CREDIT_CONTROL_MANAGER'),
+    kpiOwner: await fopPerson('billing.lead@demo.fintrack.local', 'Tom Billing Lead', 'KPI_OWNER'),
+  };
   for (const [k, u] of Object.entries(users)) tokens[k] = jwt.sign({ sub: u.id, roles: u.roles });
   const people = await prisma.user.findMany({ where: { id: { in: Object.values(users).map((u) => u.id) } }, select: { id: true, email: true, displayName: true } });
   const out = Object.fromEntries(Object.entries(users).map(([k, u]) => {
@@ -697,6 +708,16 @@ async function access() {
   log('1 new starter and 1 conflicting grant waiting for approval; Peter Leaver holds AR Officer');
 }
 
+// ─────────────────────────────────────────── finance operations KPIs ───────────────────────────────────────────
+
+async function financeOperationsKpis() {
+  section('Finance operations KPIs: framework default targets proposed, one owner named');
+  const d = await call('controller', 'POST', '/fop/targets/defaults', { companyId: C, effectiveFrom: '2026-10-01' });
+  const dso = (await call('controller', 'GET', `/fop/owner-candidates?companyId=${C}&kpiCode=CREDIT_DSO`))?.people?.[0];
+  if (dso?.id) await call('controller', 'POST', '/fop/owners', { companyId: C, kpiCode: 'CREDIT_DSO', userId: dso.id, effectiveFrom: '2026-10-01' });
+  log(`${d?.proposed ?? 0} default targets waiting for approval; Rose Credit Control Manager owns 3.1`);
+}
+
 // ─────────────────────────────────────────── prepayments, retention, returns ───────────────────────────────────────────
 
 async function apAdvances(ref: { facilities: { nbo: { id: string } } }) {
@@ -782,6 +803,7 @@ async function main() {
   await privacy();
   await fx(A);
   await access();
+  await financeOperationsKpis();
   await apAdvances(ref);
   await fixedAssets(ref);
   await monthEnd();

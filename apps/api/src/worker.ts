@@ -15,6 +15,7 @@ import { DoctorEntitlementsService } from './doctors/entitlements.service';
 import { SYSTEM_ACTOR_ID } from './common/system-actor';
 import { PacksService } from './reports/packs.service';
 import { PrivacyService } from './privacy/privacy.service';
+import { FopService } from './fop/fop.service';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
@@ -23,7 +24,7 @@ class WorkerExtras {}
  * Background worker: consumes the inbox queue, sweeps stuck/retry-due inbox rows, relays the outbox and
  * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page,
  * syncs doctor fee entitlements from matched collections (hourly), produces scheduled management packs (every minute)
- * and applies the data retention policy (daily).
+ * applies the data retention policy (daily) and freezes finance operations KPI results for ended periods (at start-up, then every 6 hours).
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
 async function main() {
@@ -106,7 +107,16 @@ async function main() {
     privacy.runScheduled().catch((err) => log.error(err));
   }, Number(process.env.DP_RETENTION_INTERVAL_MS ?? 86_400_000));
 
+  // Finance operations KPIs: freeze results for periods past their grace days. Frozen rows are unique per
+  // KPI/scope/period and inserted with skipDuplicates, so replicas running this at the same time are harmless.
+  const fop = app.get(FopService);
+  fop.freezeAll().catch((err) => log.error(err));
+  const fopSweep = setInterval(() => {
+    fop.freezeAll().catch((err) => log.error(err));
+  }, Number(process.env.FOP_FREEZE_INTERVAL_MS ?? 21_600_000));
+
   const stop = async () => {
+    clearInterval(fopSweep);
     clearInterval(retentionSweep);
     clearInterval(packSweep);
     clearInterval(sweep);

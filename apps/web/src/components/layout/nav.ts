@@ -2,7 +2,7 @@ import {
   LayoutDashboard, BookOpenText, FileWarning, Wallet, Clock3, FilePlus2, Scale, CalendarClock, Inbox, ShieldCheck, Settings,
   Receipt, Truck, Users, Banknote, Send, CalendarCheck2, HandCoins, ClipboardCheck, PhoneCall, FileX2, Building2, Stethoscope, PiggyBank, Landmark, Target, ShieldAlert, FileSignature, Calculator, Network, ClipboardList, Split, FileSpreadsheet, ArrowLeftRight, BadgeCheck, Repeat, Undo2, Building, TrendingUp, SlidersHorizontal, Gavel, Briefcase, FileBarChart, Filter, AlarmClock, Lock, Eye, UserSearch, Coins, RefreshCcw, type LucideIcon,
   UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList, HardDrive, TrendingDown, Scale3d, Tags,
-  FileUp,
+  FileUp, Gauge, Flag,
 } from 'lucide-react';
 
 import { Permission, permissionsFor } from '@fintrack/shared';
@@ -174,6 +174,8 @@ export const NAV: NavGroup[] = [
       { title: 'Targets & weights', href: '/kpis/targets', icon: SlidersHorizontal },
       { title: 'Appeals', href: '/kpis/appeals', icon: Gavel },
       { title: 'Officer portfolios', href: '/kpis/portfolios', icon: Briefcase },
+      { title: 'Finance operations KPIs', href: '/fop', icon: Gauge, perm: P.FOP_READ },
+      { title: 'KPI owners & targets', href: '/fop/targets', icon: Flag, perm: P.FOP_READ },
     ],
   },
   {

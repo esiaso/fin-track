@@ -3,7 +3,7 @@
 Everything the finance team needs to test FinTrack before go-live:
 
 * **The UAT company.** A demo hospital group with months of realistic activity in every module, built with one command.
-* **Test scripts.** 69 step-by-step cases, one tester per case: [test-scripts.md](test-scripts.md).
+* **Test scripts.** 75 step-by-step cases, one tester per case: [test-scripts.md](test-scripts.md).
 * **The workbook.** The same cases in Excel, with result, defect and sign-off sheets: [FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx).
 * **Sample payer files** for AR-08 and AR-09, laid out like SHA's own exports: [files/](files/).
 
@@ -48,6 +48,7 @@ The demo year is 2026, and most activity falls in October and November. Some ite
 | Data protection | Logged statement views, a legal hold, a released hold, three data subject requests | Holds and requests (DP-01 to DP-03) |
 | Foreign exchange | Daily USD and EUR rates imported from a CBK-style file and approved; a USD bank account; a US-dollar insurer (Cigna) with one invoice paid and one open; a US-dollar supplier invoice (Siemens) and an open US-dollar PO (PO-3002) | The 30 Nov USD rate (FX-01), a USD receipt (FX-02), a USD to KES conversion (FX-03), the November revaluation (FX-04), the PO's shilling commitment (BG-04) |
 | Users and access | A System Administrator; Peter Leaver with AR Officer | A new starter's AP Officer grant (AC-01) and Faith's conflicting Treasury Officer grant (AC-02) to decide; Peter to disable (AC-03) |
+| Finance operations KPIs | The 24 framework default targets from 1 Oct 2026, proposed by the Finance Controller; Rose Credit Control Manager owns 3.1 Days sales outstanding; Tom Billing Lead holds the KPI owner role | Approving the targets and freezing (FO-02), naming owners (FO-03) |
 
 ## 3. Running the tests
 

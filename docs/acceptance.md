@@ -41,6 +41,7 @@ Each acceptance test named in the FinTrack specification, and the automated test
 | Foreign-currency budget commitments at the booking rate; waiting without a rate, converted on approval | `budgets.int.spec.ts`: *foreign-currency commitments count at their booking rate …* |
 | Multi-currency: rate register maker-checker and import, foreign AR/AP with realised differences, cross-currency transfers, month-end revaluation and reversal | `fx.int.spec.ts`; `fx.spec.ts` (shared); `balance.spec.ts` |
 | Go-live hardening: security headers, rate limits, token checks, production config check | `hardening.int.spec.ts`; `security.spec.ts` |
+| Finance operations KPI register: 24 framework KPIs, owners holding the owner role, targets approved by a second person, computed results with the records behind them, visibility, frozen results that never change, pack section | `fop.int.spec.ts`; `fop.spec.ts` (shared) |
 | Every screen works for every role, with no outside requests; maker-checker through the UI | Browser end-to-end on the UAT company: `apps/web/e2e/pages.spec.ts`, `journal.spec.ts`, `ap-payment.spec.ts`, `ar-remittance.spec.ts`, `access.spec.ts` (CI job `e2e`) |
 | Concurrent settlement under load | `apps/api/scripts/load/concurrent-settlement.ts` (CI job `e2e`): 25 simultaneous payments of one invoice and 25 allocations of the same cash, exactly one wins |
-| User acceptance by the finance team | [uat/](uat/README.md): UAT company, 69 test scripts, workbook and sign-off |
+| User acceptance by the finance team | [uat/](uat/README.md): UAT company, 75 test scripts, workbook and sign-off |

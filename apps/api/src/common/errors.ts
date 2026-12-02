@@ -24,6 +24,7 @@ const DB_CODES: Record<string, number> = {
   FT_AUDIT_APPEND_ONLY: 409,
   FT_ACCESS_LOG_APPEND_ONLY: 409,
   FT_POSTING: 422,
+  FT_FOP_RESULT_FROZEN: 409,
 };
 
 /** Translate errors raised by DB triggers (RAISE EXCEPTION 'FT_xxx: ...') into DomainErrors. */
