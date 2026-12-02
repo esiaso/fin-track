@@ -6175,6 +6175,456 @@
         ]
       }
     },
+    "/api/v1/fop/catalogue": {
+      "get": {
+        "operationId": "FopController_catalogue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The 24 finance operations KPIs: formula, numerator, denominator, exclusions, frequency, default target and owner role",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/register": {
+      "get": {
+        "operationId": "FopController_register",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One line per KPI the caller may see: current and last period, red/amber/green, owner and trend",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/kpis/{code}": {
+      "get": {
+        "operationId": "FopController_detail",
+        "parameters": [
+          {
+            "name": "code",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "frequency",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "description": "Period key, e.g. 2026-11, 2026-W48, 2026-Q4",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One KPI for a period with the records behind it, 24-period history, owners and targets",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/owners": {
+      "get": {
+        "operationId": "FopController_owners",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fop"
+        ]
+      },
+      "post": {
+        "operationId": "FopController_assignOwner",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopOwnerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Name the owner of a KPI from a date; the previous owner ends the day before",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/owner-candidates": {
+      "get": {
+        "operationId": "FopController_ownerCandidates",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kpiCode",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Active users holding the KPI owner role",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/owners/{id}/end": {
+      "post": {
+        "operationId": "FopController_endOwner",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopEndOwnerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/targets": {
+      "get": {
+        "operationId": "FopController_targets",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fop"
+        ]
+      },
+      "post": {
+        "operationId": "FopController_proposeTarget",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopTargetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose a target and amber band; it applies only once approved by someone else",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/targets/defaults": {
+      "post": {
+        "operationId": "FopController_proposeDefaults",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopDefaultsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose the framework default target for every KPI that has none",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/targets/{id}/approve": {
+      "post": {
+        "operationId": "FopController_approveTarget",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/targets/{id}/reject": {
+      "post": {
+        "operationId": "FopController_rejectTarget",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "fop"
+        ]
+      }
+    },
+    "/api/v1/fop/freeze": {
+      "post": {
+        "operationId": "FopController_freeze",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FopCompanyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Freeze results for periods past their grace days now (the worker also does this daily)",
+        "tags": [
+          "fop"
+        ]
+      }
+    },
     "/api/v1/privacy/inventory": {
       "get": {
         "operationId": "PrivacyController_inventory",
@@ -11751,6 +12201,7 @@
                 "STATUTORY_AGEING",
                 "DOCTOR_FUND",
                 "KPI_SCORECARDS",
+                "FOP_KPIS",
                 "ASSET_REGISTER"
               ]
             }
@@ -11822,6 +12273,7 @@
                 "STATUTORY_AGEING",
                 "DOCTOR_FUND",
                 "KPI_SCORECARDS",
+                "FOP_KPIS",
                 "ASSET_REGISTER"
               ]
             }
@@ -11907,6 +12359,7 @@
                 "STATUTORY_AGEING",
                 "DOCTOR_FUND",
                 "KPI_SCORECARDS",
+                "FOP_KPIS",
                 "ASSET_REGISTER"
               ]
             }
@@ -13293,6 +13746,131 @@
         "required": [
           "accept",
           "note"
+        ]
+      },
+      "FopOwnerDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Omit for company-wide; only for KPIs measured per facility"
+          },
+          "kpiCode": {
+            "type": "string",
+            "example": "CREDIT_DSO"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Must hold the KPI owner role"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-01"
+          }
+        },
+        "required": [
+          "companyId",
+          "kpiCode",
+          "userId",
+          "effectiveFrom"
+        ]
+      },
+      "FopEndOwnerDto": {
+        "type": "object",
+        "properties": {
+          "effectiveTo": {
+            "type": "string",
+            "example": "2026-12-31"
+          }
+        },
+        "required": [
+          "effectiveTo"
+        ]
+      },
+      "FopTargetDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facilityId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Omit for company-wide"
+          },
+          "kpiCode": {
+            "type": "string",
+            "example": "CREDIT_DSO"
+          },
+          "target": {
+            "type": "string",
+            "example": "45",
+            "description": "In the KPI unit (percent, hours, days)"
+          },
+          "amber": {
+            "type": "string",
+            "example": "10",
+            "description": "Amber band: how far past the target still counts as amber"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId",
+          "kpiCode",
+          "target",
+          "amber",
+          "effectiveFrom"
+        ]
+      },
+      "FopDefaultsDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-01"
+          }
+        },
+        "required": [
+          "companyId",
+          "effectiveFrom"
+        ]
+      },
+      "FopDecisionDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "Required to reject"
+          }
+        }
+      },
+      "FopCompanyDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "companyId"
         ]
       },
       "RetentionPolicyDto": {

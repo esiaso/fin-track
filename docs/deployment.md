@@ -42,7 +42,7 @@ pnpm --filter @fintrack/web exec playwright test   # browser end-to-end; API, wo
   [runbook.md](runbook.md); the API refuses to start in production with unsafe values.
 * Secrets come from the secret manager, never from files in images: `DATABASE_URL` (app and migrator), `REDIS_URL`,
   `JWT_SECRET`, `INTEGRATION_SECRET_*`, `PII_ENCRYPTION_KEY`, `OIDC_CLIENT_SECRET` if the client has one.
-* Worker schedules (env): `REPORT_SWEEP_INTERVAL_MS` (60 s), `DP_RETENTION_INTERVAL_MS` (24 h).
+* Worker schedules (env): `REPORT_SWEEP_INTERVAL_MS` (60 s), `DP_RETENTION_INTERVAL_MS` (24 h), `FOP_FREEZE_INTERVAL_MS` (6 h; freezes finance operations KPI results).
 * Appoint at least two people with an all-companies `DATA_PROTECTION_OFFICER` grant, and the first all-company
   System Administrator and Finance Controller (A-ACC-05).
 * **First administrators.** A new install has no users, so nobody can sign in. Create the first system administrators

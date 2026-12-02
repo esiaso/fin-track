@@ -14,6 +14,7 @@ import { DoctorsModule } from './doctors/doctors.module';
 import { BudgetsModule } from './budgets/budgets.module';
 import { CashModule } from './cash/cash.module';
 import { KpisModule } from './kpis/kpis.module';
+import { FopModule } from './fop/fop.module';
 import { PrivacyModule } from './privacy/privacy.module';
 import { AccessModule } from './access/access.module';
 import { AssetsModule } from './assets/assets.module';
@@ -45,6 +46,7 @@ export class AppModule {
         BudgetsModule,
         CashModule,
         KpisModule,
+        FopModule,
         PrivacyModule,
         AccessModule,
         AssetsModule,

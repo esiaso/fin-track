@@ -39,6 +39,8 @@ export const TESTERS: Tester[] = [
   { key: 'dpo', name: 'Pauline Data Protection Officer', role: 'Data Protection Officer (company)', does: 'Access log, holds, data requests' },
   { key: 'admin', name: 'Sam System Administrator', role: 'System Administrator', does: 'Adds people and asks for role changes; disables leavers' },
   { key: 'groupDpo', name: 'Ruth Group Data Protection Officer', role: 'Data Protection Officer (group)', does: 'Retention runs and group legal holds' },
+  { key: 'creditManager', name: 'Rose Credit Control Manager', role: 'Credit Control Manager', does: 'Owns debtor days; reads the credit control KPIs' },
+  { key: 'kpiOwner', name: 'Tom Billing Lead', role: 'KPI owner (job role held in CliniTrack)', does: 'Owns the billing error KPI' },
 ];
 
 export const CASES: UatCase[] = [
@@ -368,6 +370,58 @@ export const CASES: UatCase[] = [
     steps: ['Open Schedules; the weekly cash & collections pack ran once. Choose Run now on the month-end pack.'],
     expected: ['The run appears with its files; recipients can download it.'],
   },
+  // ── Finance operations KPIs ──
+  {
+    id: 'FO-01', area: 'Finance operations KPIs', tester: 'controller', title: 'Read the register and the records behind a KPI',
+    why: 'All 24 framework KPIs are in one place, each with its owner, its target and the records it was measured on.',
+    steps: [
+      'Open Performance → Finance operations KPIs.',
+      'Open 2.3 Claims rejection rate. Under Period choose 2026-11, then 2026-10.',
+      'Open 3.1 Days sales outstanding and choose period 2026-11.',
+      'Back on the register, choose Export PDF.',
+    ],
+    expected: [
+      'The register lists 24 KPIs under 8 areas. Ten show Awaiting data (1.1, 1.3, 2.1, 4.1, 5.2, 5.3, 6.1, 6.2, 6.3 and 8.3), each saying where the data will come from.',
+      'Targets show "not approved" with "1 awaiting approval". 3.1 is owned by Rose Credit Control Manager; the others show Not named.',
+      '2.3 for 2026-11 is 5.28%: 3,500 rejected of 66,350 claimed, listing JUB-C-7781 (2,500) and SHA-CLM-0901 (1,000) as against the KPI. October is 0.00% (21,375 claimed, nothing rejected).',
+      '3.1 for 2026-11 is 213.54 days: 549,025 open over 938,450 billed in the 365 days to 30 Nov, with NBO-INV-30108 (100,000) the largest open item.',
+      'The PDF has a Finance operations KPIs section with all 24 KPIs.',
+    ],
+  },
+  {
+    id: 'FO-02', area: 'Finance operations KPIs', tester: 'checker', with: 'controller', control: true, title: 'Approve KPI targets (maker-checker) and freeze results',
+    why: 'A target counts only when a second person agrees it, and a result once frozen never changes.',
+    steps: [
+      'As the Finance Controller, open Performance → KPI owners & targets. Look at the 24 targets awaiting approval (the framework defaults from 1 Oct 2026).',
+      'Sign in as the Chief Accountant and open KPI owners & targets.',
+      'On 3.1 Days sales outstanding, try Reject with no note, then type "Hold at 60 days until the SHA backlog clears" and Reject.',
+      'Approve every other target.',
+      'As the Finance Controller, propose 3.1 target 60, amber band 15, from 1 Oct 2026. As the Chief Accountant, approve it.',
+      'As the Finance Controller, choose Freeze ended periods now, then open 2.3 Claims rejection rate for 2026-10 and for 2026-11.',
+    ],
+    expected: [
+      'At step 1 the Controller has no Approve button on targets they proposed ("you: someone else decides").',
+      'Reject stays unavailable until a note is typed. 3.1 moves to Decided targets as Rejected with the note.',
+      'After step 5 the register shows 3.1 at 213.54 days in red against at most 60, 2.3 for 2026-11 red against at most 3%, 5.1 and 8.1 green.',
+      'After step 6, periods that ended more than their grace days ago (10 days for monthly KPIs, 3 for weekly) show frozen with the date; later periods stay live. Proposing and approving a new target afterwards does not change a frozen result.',
+    ],
+  },
+  {
+    id: 'FO-03', area: 'Finance operations KPIs', tester: 'controller', with: 'kpiOwner', control: true, title: 'Name KPI owners, who see only their own KPIs',
+    why: 'Each KPI has one accountable owner who holds the matching role, and people only see the KPIs that concern them.',
+    steps: [
+      'Open KPI owners & targets. Under Name an owner choose 3.2 Debt over 90 days and look at the Person list.',
+      'Choose 1.2 Billing error rate, person Tom Billing Lead, whole company, from 1 Dec 2026, and Name owner.',
+      'Sign in as Tom Billing Lead and open Performance → Finance operations KPIs. Open 1.2, then try the address /fop/CREDIT_DSO.',
+      'Sign in as Rose Credit Control Manager and open the register.',
+    ],
+    expected: [
+      'The 3.2 list is empty, with a note that nobody holds the Senior credit officer role yet.',
+      'Tom appears under Owners for 1.2 from 1 Dec 2026.',
+      'Tom sees only 1.2 Billing error rate. Opening 3.1 is refused: he does not own it and cannot read receivables.',
+      'Rose sees the billing, claims and credit control KPIs and the reporting and tariff KPIs, but not treasury, payroll or procurement.',
+    ],
+  },
   // ── Data protection ──
   {
     id: 'DP-01', area: 'Data protection', tester: 'dpo', title: 'Access log shows who saw personal data',
@@ -593,6 +647,7 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Month-end close', checks: ['CL-01 to CL-04 passed', 'Close checklist items and who may sign them off agreed (A-CLOSE-01 to A-CLOSE-03)', 'Received-not-invoiced accrual basis agreed with the auditors (A-CLOSE-04)'], signer: 'Finance Controller' },
   { area: 'Fixed assets', checks: ['FA-01 to FA-05 passed', 'Asset categories, useful lives and the capitalisation threshold agreed (A-FA-01, A-FA-02)', 'Depreciation, disposal and transfer rules agreed with the auditors (A-FA-03 to A-FA-06)'], signer: 'Chief Accountant / Finance Controller' },
   { area: 'Performance and reports', checks: ['KP-01, KP-02, RP-01, RP-02 passed', 'KPI targets and weights signed off (A-KPI-*)'], signer: 'Finance Controller' },
+  { area: 'Finance operations KPIs', checks: ['FO-01 to FO-03 passed', 'KPI definitions, default targets and amber bands agreed (A-FOP-01 to A-FOP-04)', 'Owners named for every KPI that has data'], signer: 'Finance Controller / Chief Accountant' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
   { area: 'Users and access', checks: ['AC-01 to AC-03 passed', 'Role conflicts list and who approves access agreed (A-ACC-*)', 'Joiner, mover and leaver procedure agreed with HR (docs/runbook.md)'], signer: 'Finance Controller' },
   { area: 'Access, audit and go-live', checks: ['X-01 to X-04 passed', 'SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03)', 'All Fail results fixed and re-tested, or accepted in writing', 'Runbook go-live checklist complete (docs/runbook.md)'], signer: 'Finance Director' },

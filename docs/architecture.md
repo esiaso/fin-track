@@ -132,6 +132,24 @@ flowchart LR
 * Reports: debtor ageing (`/ar/ageing`, 6 buckets), debtor statements (`/ar/statement`), collections worklist, claims pipeline, provision matrix.
 * CliniTrack events consumed: `clinitrack.invoice.finalized` (now with `payer_code`, `patient_ref`, per-line `patient_share`), `clinitrack.invoice.credited`, `clinitrack.claim.submitted` (a higher version is a resubmission), `clinitrack.claim.status_changed`, `clinitrack.claim.adjudicated`, `clinitrack.payment.received`.
 
+### Finance operations KPI register (Increment 21)
+
+```mermaid
+flowchart LR
+  CAT[FOP_CATALOGUE: 24 KPIs<br/>packages/shared/src/fop.ts] --> SVC[FopService]
+  SVC -->|computed KPIs| M[FopMetricsService<br/>SQL over AR, claims, cash, AP, GL, payroll, budgets]
+  M --> LIVE[live result + records]
+  T[(fop_targets: DRAFT → APPROVED by another person)] --> SVC
+  O[(fop_owners: effective-dated, owner role required)] --> SVC
+  W[worker: start-up, then every 6 h] -->|period ended + grace days, target approved| FR[(fop_results: frozen, trigger-protected)]
+  LIVE --> UI[register, detail, pack section FOP_KPIS]
+  FR --> UI
+```
+
+* The catalogue, period keys (daily, ISO week, month, quarter, half-year), business-day arithmetic and red/amber/green are pure and shared (`packages/shared/src/fop.ts`, unit-tested). `FopMetricsService` (`src/fop/fop-metrics.service.ts`) measures the 14 KPIs FinTrack has data for; credit control reuses `KpiMetricsService.itemFacts`, the same receivable facts the Increment 8 scorecards use, and spend within budget reuses the budget figures.
+* `fop_results` is unique per company, scope (`ALL` or a facility), KPI, frequency and period, written with `skipDuplicates`, so several workers can freeze at once. A trigger refuses any update or delete (`FT_FOP_RESULT_FROZEN`).
+* Visibility: `fop:manage`, `fop:approve` and `audit:read` see every KPI; anyone else sees the KPIs they own and those whose module they can read (each KPI names that permission).
+
 ### Payer file uploads (Increment 20)
 
 ```mermaid

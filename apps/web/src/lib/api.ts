@@ -541,3 +541,34 @@ export interface DepreciationRunDetail extends DepreciationRunRow {
 }
 export interface AssetRegister { asOf: string; rows: { id: string; assetNo: string; description: string; tagNo: string | null; categoryCode: string; category: string; facility: string; inServiceDate: string; cost: string; accumulated: string; netBookValue: string; status: string }[]; totals: { cost: string; accumulated: string; netBookValue: string } }
 export interface AssetReconRow { accountId: string; code: string; name: string; kind: 'COST' | 'ACCUMULATED'; glBalance: string; registerBalance: string; difference: string }
+
+// ── finance operations KPI register (Increment 21) ──
+export type FopRag = 'GREEN' | 'AMBER' | 'RED' | 'NO_TARGET' | 'NO_DATA';
+export interface FopDefinition {
+  code: string; ref: string; area: number; name: string; unit: 'PCT' | 'HOURS' | 'DAYS' | 'BUSINESS_DAYS' | 'WORKING_DAYS'; direction: 'HIGHER' | 'LOWER';
+  formula: string; numerator: string; denominator: string; exclusions: string; frequencies: string[]; defaultTarget: string; defaultAmber: string;
+  ownerTitle: string; ownerRole: string; ownerRoleLabel: string; detailPermission: string; facilityScoped: boolean;
+  source: { status: 'COMPUTED' | 'AWAITING'; system: string; increment?: number; note: string };
+}
+export interface FopRow { ref: string; label?: string; value?: string; ok?: boolean; note?: string }
+export interface FopResult {
+  kpiCode: string; frequency: string; periodKey: string; periodStart: string; periodEnd: string; scope: string; status: 'COMPUTED' | 'NO_DATA' | 'AWAITING';
+  frozen: boolean; frozenAt: string | null; numerator: string | null; denominator: string | null; value: string | null; target: string | null; amber: string | null;
+  targetId: string | null; rag: FopRag; ownerUserId: string | null; ownerName?: string | null; note: string | null; counts: Record<string, string | number>; rows?: FopRow[];
+}
+export interface FopCatalogue { areas: { area: number; name: string }[]; kpis: FopDefinition[]; freezeAfterDays: Record<string, number> }
+export interface FopRegisterLine {
+  definition: FopDefinition; frequency: string; applies: boolean; owner: { userId: string; since: string; name: string | null } | null;
+  current: FopResult | null; previous: FopResult | null; pendingTargets: number; trend: { periodKey: string; value: string | null; rag: FopRag | null }[];
+}
+export interface FopOwner { id: string; companyId: string; facilityId: string | null; kpiCode: string; userId: string; name?: string | null; effectiveFrom: string; effectiveTo: string | null; assignedBy: string; assignedByName?: string | null }
+export interface FopTarget {
+  id: string; companyId: string; facilityId: string | null; kpiCode: string; target: string; amber: string; effectiveFrom: string; status: 'DRAFT' | 'APPROVED' | 'REJECTED' | 'SUPERSEDED';
+  note: string | null; proposedBy: string; proposedByName: string | null; proposedAt: string; decidedBy: string | null; decidedByName: string | null; decidedAt: string | null; decisionNote: string | null;
+}
+export interface FopDetail {
+  definition: FopDefinition; result: FopResult; owners: FopOwner[]; targets: FopTarget[];
+  history: { periodKey: string; periodEnd: string; value: string | null; target: string | null; rag: FopRag | null; frozen: boolean }[];
+}
+export const FOP_UNIT_SUFFIX: Record<FopDefinition['unit'], string> = { PCT: '%', HOURS: ' h', DAYS: ' days', BUSINESS_DAYS: ' business days', WORKING_DAYS: ' working days' };
+export const fopValue = (v: string | null | undefined, unit: FopDefinition['unit']) => (v === null || v === undefined ? '—' : `${Number(v).toLocaleString('en-US', { maximumFractionDigits: unit === 'PCT' ? 2 : 1 })}${FOP_UNIT_SUFFIX[unit]}`);

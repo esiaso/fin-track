@@ -22,6 +22,7 @@ import { BudgetReportsService } from '../budgets/budget-reports.service';
 import { PayrollRemittancesService } from '../payroll/remittances.service';
 import { DoctorReportsService } from '../doctors/reports.service';
 import { KpisService } from '../kpis/kpis.service';
+import { FopService } from '../fop/fop.service';
 import { AssetsService } from '../assets/assets.service';
 import { SYSTEM_ACTOR_ID } from '../common/system-actor';
 import { logAccess, PERSONAL_SECTIONS } from '../privacy/access-log';
@@ -83,6 +84,7 @@ export class PacksService {
     private readonly remits: PayrollRemittancesService,
     private readonly doctors: DoctorReportsService,
     private readonly kpis: KpisService,
+    private readonly fop: FopService,
     private readonly statements: StatementsService,
     private readonly assets: AssetsService,
   ) {}
@@ -261,6 +263,21 @@ export class PacksService {
         const cards = (await this.kpis.listScorecards(user, { companyId: c.companyId })).filter((s) => s.periodTo.toISOString().slice(0, 10) >= c.from && s.periodFrom.toISOString().slice(0, 10) <= c.to);
         const rows = cards.map((s) => ({ role: s.role.replace('_', ' ').toLowerCase(), subject: s.subject?.name ?? 'Team', period: `${s.periodFrom.toISOString().slice(0, 10)} to ${s.periodTo.toISOString().slice(0, 10)}`, status: s.status, totalScore: s.totalScore?.toString() ?? null, rating: s.rating?.replace('_', ' ').toLowerCase() ?? null, openAppeals: s.openAppeals }));
         return { subtitle: 'Collection and claims team scorecards overlapping the period (drafts are marked as such)', tables: [{ columns: [{ key: 'role', label: 'Role', width: 1.4 }, { key: 'subject', label: 'Person', width: 2 }, { key: 'period', label: 'Period', width: 1.8 }, { key: 'status', label: 'Status' }, { key: 'totalScore', label: 'Score', kind: 'amount', width: 0.8 }, { key: 'rating', label: 'Rating' }, { key: 'openAppeals', label: 'Open appeals', kind: 'int', width: 0.8 }], rows }], notes: [`Scores are weighted against approved targets; each KPI is capped. See ${kpiByCode('DM_CEI') ? 'the KPI catalogue' : 'KPIs'} for definitions.`] };
+      }
+      case 'FOP_KPIS': {
+        const reg = await this.fop.register(user, { companyId: c.companyId, facilityId: c.facilityId });
+        const fmt = (r: { value: string | null; status: string } | null, unit: string) => (!r ? 'n/a' : r.status === 'AWAITING' ? 'awaiting data' : r.value === null ? 'no data' : `${d(r.value).toFixed(unit === 'PCT' ? 2 : 1)}${unit === 'PCT' ? '%' : ''}`);
+        const rows = reg.kpis.map((k) => ({
+          ref: k.definition.ref, name: k.definition.name, owner: k.owner?.name ?? 'Not named',
+          period: k.previous?.periodKey ?? '', last: fmt(k.previous, k.definition.unit), lastRag: k.previous?.rag ?? '',
+          current: fmt(k.current, k.definition.unit), currentRag: k.current?.rag ?? '',
+          target: k.previous?.target ?? k.current?.target ?? 'not approved',
+        }));
+        return {
+          subtitle: 'Financial Operations Framework KPIs: the last completed period (frozen once past its grace days) and the current period so far',
+          tables: [{ columns: [{ key: 'ref', label: 'Ref', width: 0.5 }, { key: 'name', label: 'KPI', width: 2.6 }, { key: 'owner', label: 'Owner', width: 1.6 }, { key: 'period', label: 'Last period', width: 1 }, { key: 'last', label: 'Result', width: 1 }, { key: 'lastRag', label: 'RAG', width: 0.8 }, { key: 'current', label: 'This period', width: 1 }, { key: 'currentRag', label: 'RAG', width: 0.8 }, { key: 'target', label: 'Target', width: 0.9 }], rows }],
+          notes: ['Green meets the approved target, amber is within the amber band, red is beyond it. KPIs marked awaiting data need records from CliniTrack, SupplyTrack or a later FinTrack increment.'],
+        };
       }
     }
   }

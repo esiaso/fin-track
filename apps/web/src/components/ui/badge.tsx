@@ -1,6 +1,13 @@
 import { cn } from '@/lib/utils';
 
 const tones: Record<string, string> = {
+  // finance operations KPI register (red/amber/green)
+  GREEN: 'bg-green-soft text-green',
+  AMBER: 'bg-amber-soft text-amber',
+  RED: 'bg-red-soft text-red',
+  NO_TARGET: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  NO_DATA: 'bg-gray-2 text-dark-4 dark:bg-white/5 dark:text-dark-6',
+  AWAITING: 'bg-blue-soft text-blue',
   // data protection
   FULFILLED: 'bg-green-soft text-green',
   VIEW: 'bg-blue-soft text-blue',

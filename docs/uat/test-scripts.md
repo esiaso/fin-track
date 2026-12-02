@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-72 cases in 15 areas. Cases marked **control** check that something is refused.
+75 cases in 16 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -11,8 +11,8 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 | Sign in as | Role | Tests |
 |---|---|---|
 | Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03, FA-01, FA-02, FA-03, FA-04 |
-| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04 |
-| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FX-01, CL-01, CL-03, CL-04, FA-05, AC-01, AC-02, AC-03, X-04 |
+| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FO-02, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FO-01, FO-02, FO-03, FX-01, CL-01, CL-03, CL-04, FA-05, AC-01, AC-02, AC-03, X-04 |
 | Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, X-02, X-03, X-04 |
 | Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01 |
@@ -27,6 +27,8 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 | Pauline Data Protection Officer | Data Protection Officer (company) | DP-01, DP-02, DP-03 |
 | Sam System Administrator | System Administrator | AC-01, AC-03 |
 | Ruth Group Data Protection Officer | Data Protection Officer (group) | DP-02 |
+| Rose Credit Control Manager | Credit Control Manager | — |
+| Tom Billing Lead | KPI owner (job role held in CliniTrack) | FO-03 |
 
 ## General ledger
 
@@ -821,6 +823,71 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 * The run appears with its files; recipients can download it.
 
+## Finance operations KPIs
+
+### FO-01. Read the register and the records behind a KPI
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* All 24 framework KPIs are in one place, each with its owner, its target and the records it was measured on.
+
+**Steps**
+
+1. Open Performance → Finance operations KPIs.
+2. Open 2.3 Claims rejection rate. Under Period choose 2026-11, then 2026-10.
+3. Open 3.1 Days sales outstanding and choose period 2026-11.
+4. Back on the register, choose Export PDF.
+
+**Expected**
+
+* The register lists 24 KPIs under 8 areas. Ten show Awaiting data (1.1, 1.3, 2.1, 4.1, 5.2, 5.3, 6.1, 6.2, 6.3 and 8.3), each saying where the data will come from.
+* Targets show "not approved" with "1 awaiting approval". 3.1 is owned by Rose Credit Control Manager; the others show Not named.
+* 2.3 for 2026-11 is 5.28%: 3,500 rejected of 66,350 claimed, listing JUB-C-7781 (2,500) and SHA-CLM-0901 (1,000) as against the KPI. October is 0.00% (21,375 claimed, nothing rejected).
+* 3.1 for 2026-11 is 213.54 days: 549,025 open over 938,450 billed in the 365 days to 30 Nov, with NBO-INV-30108 (100,000) the largest open item.
+* The PDF has a Finance operations KPIs section with all 24 KPIs.
+
+### FO-02. Approve KPI targets (maker-checker) and freeze results (control)
+
+**Tester:** Brian Chief Accountant (Chief Accountant), with Carol Finance Controller (Finance Controller)
+
+*Why:* A target counts only when a second person agrees it, and a result once frozen never changes.
+
+**Steps**
+
+1. As the Finance Controller, open Performance → KPI owners & targets. Look at the 24 targets awaiting approval (the framework defaults from 1 Oct 2026).
+2. Sign in as the Chief Accountant and open KPI owners & targets.
+3. On 3.1 Days sales outstanding, try Reject with no note, then type "Hold at 60 days until the SHA backlog clears" and Reject.
+4. Approve every other target.
+5. As the Finance Controller, propose 3.1 target 60, amber band 15, from 1 Oct 2026. As the Chief Accountant, approve it.
+6. As the Finance Controller, choose Freeze ended periods now, then open 2.3 Claims rejection rate for 2026-10 and for 2026-11.
+
+**Expected**
+
+* At step 1 the Controller has no Approve button on targets they proposed ("you: someone else decides").
+* Reject stays unavailable until a note is typed. 3.1 moves to Decided targets as Rejected with the note.
+* After step 5 the register shows 3.1 at 213.54 days in red against at most 60, 2.3 for 2026-11 red against at most 3%, 5.1 and 8.1 green.
+* After step 6, periods that ended more than their grace days ago (10 days for monthly KPIs, 3 for weekly) show frozen with the date; later periods stay live. Proposing and approving a new target afterwards does not change a frozen result.
+
+### FO-03. Name KPI owners, who see only their own KPIs (control)
+
+**Tester:** Carol Finance Controller (Finance Controller), with Tom Billing Lead (KPI owner (job role held in CliniTrack))
+
+*Why:* Each KPI has one accountable owner who holds the matching role, and people only see the KPIs that concern them.
+
+**Steps**
+
+1. Open KPI owners & targets. Under Name an owner choose 3.2 Debt over 90 days and look at the Person list.
+2. Choose 1.2 Billing error rate, person Tom Billing Lead, whole company, from 1 Dec 2026, and Name owner.
+3. Sign in as Tom Billing Lead and open Performance → Finance operations KPIs. Open 1.2, then try the address /fop/CREDIT_DSO.
+4. Sign in as Rose Credit Control Manager and open the register.
+
+**Expected**
+
+* The 3.2 list is empty, with a note that nobody holds the Senior credit officer role yet.
+* Tom appears under Owners for 1.2 from 1 Dec 2026.
+* Tom sees only 1.2 Billing error rate. Opening 3.1 is refused: he does not own it and cannot read receivables.
+* Rose sees the billing, claims and credit control KPIs and the reporting and tariff KPIs, but not treasury, payroll or procurement.
+
 ## Data protection
 
 ### DP-01. Access log shows who saw personal data
@@ -1274,6 +1341,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Month-end close | CL-01 to CL-04 passed; Close checklist items and who may sign them off agreed (A-CLOSE-01 to A-CLOSE-03); Received-not-invoiced accrual basis agreed with the auditors (A-CLOSE-04) | Finance Controller |
 | Fixed assets | FA-01 to FA-05 passed; Asset categories, useful lives and the capitalisation threshold agreed (A-FA-01, A-FA-02); Depreciation, disposal and transfer rules agreed with the auditors (A-FA-03 to A-FA-06) | Chief Accountant / Finance Controller |
 | Performance and reports | KP-01, KP-02, RP-01, RP-02 passed; KPI targets and weights signed off (A-KPI-*) | Finance Controller |
+| Finance operations KPIs | FO-01 to FO-03 passed; KPI definitions, default targets and amber bands agreed (A-FOP-01 to A-FOP-04); Owners named for every KPI that has data | Finance Controller / Chief Accountant |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
 | Users and access | AC-01 to AC-03 passed; Role conflicts list and who approves access agreed (A-ACC-*); Joiner, mover and leaver procedure agreed with HR (docs/runbook.md) | Finance Controller |
 | Access, audit and go-live | X-01 to X-04 passed; SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03); All Fail results fixed and re-tested, or accepted in writing; Runbook go-live checklist complete (docs/runbook.md) | Finance Director |

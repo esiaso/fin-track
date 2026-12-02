@@ -8,6 +8,7 @@ import { DoctorsModule } from '../doctors/doctors.module';
 import { KpisModule } from '../kpis/kpis.module';
 import { LedgerModule } from '../ledger/ledger.module';
 import { AssetsModule } from '../assets/assets.module';
+import { FopModule } from '../fop/fop.module';
 import { ReportsController } from './reports.controller';
 import { ReportsService } from './reports.service';
 import { ClaimToCashService } from './claim-to-cash.service';
@@ -17,7 +18,7 @@ import { CloseController } from './close.controller';
 import { StatementsService } from './statements.service';
 
 @Module({
-  imports: [LedgerModule, ArModule, ApModule, CashModule, BudgetsModule, PayrollModule, DoctorsModule, KpisModule, AssetsModule],
+  imports: [LedgerModule, ArModule, ApModule, CashModule, BudgetsModule, PayrollModule, DoctorsModule, KpisModule, AssetsModule, FopModule],
   controllers: [ReportsController, CloseController],
   providers: [ReportsService, ClaimToCashService, PacksService, CloseService, StatementsService],
   exports: [PacksService],

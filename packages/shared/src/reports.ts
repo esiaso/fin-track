@@ -19,6 +19,7 @@ export const REPORT_SECTIONS = [
   { code: 'STATUTORY_AGEING', title: 'Statutory remittance ageing', permission: Permission.PAYROLL_READ },
   { code: 'DOCTOR_FUND', title: 'Doctor fund', permission: Permission.DOCTORS_READ },
   { code: 'KPI_SCORECARDS', title: 'Collection and claims scorecards', permission: Permission.KPI_READ },
+  { code: 'FOP_KPIS', title: 'Finance operations KPIs', permission: Permission.FOP_READ },
   { code: 'ASSET_REGISTER', title: 'Fixed asset register', permission: Permission.ASSET_READ },
 ] as const;
 export type ReportSectionCode = (typeof REPORT_SECTIONS)[number]['code'];
