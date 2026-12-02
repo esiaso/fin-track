@@ -132,7 +132,7 @@ export interface ClaimRow {
 }
 export interface RemittanceRow {
   id: string; companyId: string; party: Party; payerId: string | null; patientRef: string | null; reference: string; receivedDate: string; currency: string;
-  amount: string; amountAllocated: string; unallocated: string; method: string; status: string; journalId: string | null; sourceSystem: string | null;
+  amount: string; amountAllocated: string; unallocated: string; method: string; status: string; journalId: string | null; sourceSystem: string | null; paymentReference?: string | null;
   payer: PayerRef | null; _count?: { lines: number; allocations: number };
 }
 export interface RemittanceDetail extends RemittanceRow {

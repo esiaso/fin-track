@@ -229,7 +229,7 @@ flowchart LR
   BS -->|applyPending| PR[PayRunsService.applyBankResults]
   EQ -->|statement| ST[StatementsService.import JSON]
   DJ -.->|C2B confirmation| C2B[(bk_mpesa_c2b)]
-  C2B -->|M-PESA code = receipt number| RM[(ar_remittances)]
+  C2B -->|M-PESA code = payment reference| RM[(ar_remittances)]
 ```
 
 * The adapter interface is the seam for the real Equity link: `submit` (instruction in, provider reference out, or a clear refusal, or *unknown*), `status`, `statement` and `registerCollections`. Destinations are decrypted only to build the instruction and are never stored; the transfer keeps a masked payee.

@@ -172,20 +172,21 @@ describe('Banking adapters: Equity Bank stub and M-PESA Daraja', () => {
       { ref: `E-${R}-1`, basic: '30000.00', method: 'MPESA', account: '0712 000 111' }, // net 25,220 paid
       { ref: `E-${R}-2`, basic: '30000.00', method: 'MPESA', account: '254712340000' }, // M-PESA declines
       { ref: `E-${R}-3`, basic: '30000.00', method: 'MPESA', account: '254712349999' }, // result never arrives
-      { ref: `E-${R}-4`, basic: '45000.00', method: 'MPESA', account: '254722000444' }, // net 35,832.50 has cents
+      { ref: `E-${R}-4`, basic: '45000.00', method: 'MPESA', account: '254722000444' }, // net 35,832.50: M-PESA pays 35,832, the 0.50 goes to payroll rounding
     ]);
     const before = daraja.b2c.length;
     const sent = await http.post('/api/v1/banking/send').set(auth(u().treasury)).send({ runType: 'PAYROLL', runId }).expect(200);
-    expect(sent.body).toMatchObject({ sent: 4, accepted: 3, rejected: 1, unknown: 0, applied: 1, provider: 'MPESA_DARAJA', polls: false });
+    expect(sent.body).toMatchObject({ sent: 4, accepted: 4, rejected: 0, unknown: 0, applied: 0, provider: 'MPESA_DARAJA', polls: false });
     const reqs = daraja.b2c.slice(before).sort((a, b) => a.PartyB.localeCompare(b.PartyB));
     expect(reqs.map((r) => [r.CommandID, r.PartyA, r.PartyB, r.Amount, r.InitiatorName, r.SecurityCredential])).toEqual([
       ['SalaryPayment', '600981', '254712000111', 25220, 'fintrack_api', SECRETS.securityCredential],
       ['SalaryPayment', '600981', '254712340000', 25220, 'fintrack_api', SECRETS.securityCredential],
       ['SalaryPayment', '600981', '254712349999', 25220, 'fintrack_api', SECRETS.securityCredential],
+      ['SalaryPayment', '600981', '254722000444', 35832, 'fintrack_api', SECRETS.securityCredential],
     ]);
     expect(reqs[0].ResultURL).toMatch(/\/banking\/daraja\/[0-9a-f]{48}\/b2c\/result$/);
     let ts = await transfers({ runId });
-    expect(ts.find((t) => t.payee.startsWith(`E-${R}-4`))).toMatchObject({ status: 'FAILED', failureReason: 'M-PESA pays whole shillings; 35832.50 has cents' });
+    expect(ts.find((t) => t.payee.startsWith(`E-${R}-4`))).toMatchObject({ status: 'SUBMITTED', amount: '35832' });
     expect(ts.find((t) => t.payee.startsWith(`E-${R}-1`))!.payee).toBe(`E-${R}-1 ••••0111`);
     // The PII access is logged.
     expect(await ctx.prisma.accessLog.count({ where: { companyId: cid(), resource: `payroll.pay_run:${runId}`, purpose: 'Pay run sent to M-PESA (Daraja)' } })).toBe(1);
@@ -197,6 +198,7 @@ describe('Banking adapters: Equity Bank stub and M-PESA Daraja', () => {
     expect((await http.post(path).send(paidBody).expect(200)).body).toEqual({ ResultCode: 0, ResultDesc: 'Accepted' });
     await http.post(path).send(paidBody).expect(200);
     await http.post(path).send(daraja.resultFor(reqs[1])).expect(200);
+    await http.post(path).send(daraja.resultFor(reqs[3])).expect(200);
     // The third timed out in M-PESA's queue.
     await http.post(callbackPath(reqs[2].QueueTimeOutURL)).send({ Result: { ResultCode: 1, ResultDesc: 'The request timed out', OriginatorConversationID: reqs[2].OriginatorConversationID, ConversationID: reqs[2].ConversationID } }).expect(200);
 
@@ -220,16 +222,20 @@ describe('Banking adapters: Equity Bank stub and M-PESA Daraja', () => {
 
     const items = await ctx.prisma.payRunItem.findMany({ where: { runId }, include: { line: true, run: true } });
     const by = (n: number) => items.find((i) => i.line.employeeRef === `E-${R}-${n}`)!;
-    expect([1, 2, 3, 4].map((n) => by(n).status)).toEqual(['PAID', 'FAILED', 'PAID', 'FAILED']);
+    expect([1, 2, 3, 4].map((n) => by(n).status)).toEqual(['PAID', 'FAILED', 'PAID', 'PAID']);
+    // The rounded-down payout settles the whole net pay.
+    expect(by(4).line.status).toBe('PAID');
     expect(by(1).reference).toBe(t1.receipt);
     expect(by(3).reference).toBe('SL99XYZ001');
     expect(items[0].run.status).toBe('COMPLETED');
-    // Paid net pay was posted once per result: 2 x 25,220.
+    // Paid net pay was posted once per result: 2 x 25,220 + 35,832 from the bank, 0.50 to payroll rounding.
     const files = await ctx.prisma.payRunResultFile.findMany({ where: { runId } });
-    expect(files.reduce((a, f) => a + f.paid, 0)).toBe(2);
-    expect(files.reduce((a, f) => a + f.failed, 0)).toBe(2);
+    expect(files.reduce((a, f) => a + f.paid, 0)).toBe(3);
+    expect(files.reduce((a, f) => a + f.failed, 0)).toBe(1);
     const credited = await ctx.prisma.journalLine.aggregate({ where: { journalId: { in: files.map((f) => f.journalId!).filter(Boolean) }, accountId: ctx.ref.accounts['1050'] }, _sum: { credit: true } });
-    expect(d(credited._sum.credit!.toString()).toFixed(2)).toBe('50440.00');
+    expect(d(credited._sum.credit!.toString()).toFixed(2)).toBe('86272.00');
+    const rounding = await ctx.prisma.journalLine.aggregate({ where: { journalId: { in: files.map((f) => f.journalId!).filter(Boolean) }, account: { code: '4980', companyId: cid() } }, _sum: { credit: true } });
+    expect(d(rounding._sum.credit!.toString()).toFixed(2)).toBe('0.50');
   });
 
   it('M-PESA (Daraja): when M-PESA cannot be reached the payment is left open for a person, never failed or resent', async () => {
@@ -266,9 +272,10 @@ describe('Banking adapters: Equity Bank stub and M-PESA Daraja', () => {
     await http.post(confirm).send(tx(`SL${K}D04`.slice(0, 10), '10', { BusinessShortCode: '999999' })).expect(422);
     await http.post(confirm).send({ TransID: 'bad' }).expect(422);
 
-    // CliniTrack receipted A in full and C for a different amount; B has no receipt.
+    // CliniTrack receipted A in full and C for a different amount, each with its own receipt number and the M-PESA code as
+    // the payment reference; B has no receipt.
     for (const [no, amount] of [[A, '1500.00'], [C, '600.00']]) {
-      await deliver(envelope('CLINITRACK', 'clinitrack.payment.received', 'receipt', no, { receipt_number: no, patient_ref: `P-${no}`, method: 'MPESA', amount, currency: 'KES', received_date: '2026-12-01' }), 'clini-test-secret');
+      await deliver(envelope('CLINITRACK', 'clinitrack.payment.received', 'receipt', no, { receipt_number: `RC-${no}`, payment_reference: no.toLowerCase(), patient_ref: `P-${no}`, method: 'MPESA', amount, currency: 'KES', received_date: '2026-12-01' }), 'clini-test-secret');
     }
     const r = await http.get('/api/v1/banking/collections').query({ companyId: cid(), from: '2026-12-01', to: '2026-12-01' }).set(auth(u().treasury)).expect(200);
     expect(r.body.summary).toEqual({ payments: 3, total: '4200.00', matched: 1, unmatched: 2, unmatchedValue: '2700.00' });

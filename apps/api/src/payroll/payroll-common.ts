@@ -7,6 +7,18 @@ export { dec, s4, iso, resolveAccounts, assertApprovalLimit } from '../ap/ap-com
 export { sumDec, daysBetween } from '../ar/ar-common';
 
 export const PAYROLL_NET = 'PAYROLL_NET';
+/** Where the cents go when an M-PESA salary is rounded down to whole shillings (Increment 27, A-BANK-06). */
+export const PAYROLL_ROUNDING = 'PAYROLL_ROUNDING';
+
+/**
+ * What actually leaves the account for a pay run item. M-PESA moves whole shillings, so an M-PESA salary is paid
+ * rounded down and the cents settle the net pay through the rounding account; other methods pay the amount as it is.
+ */
+export function payout(method: string, amount: Decimal): { pay: Decimal; rounding: Decimal } {
+  if (method !== 'MPESA') return { pay: amount, rounding: d(0) };
+  const pay = amount.toDecimalPlaces(0, Decimal.ROUND_DOWN);
+  return pay.gt(0) ? { pay, rounding: amount.minus(pay) } : { pay: amount, rounding: d(0) };
+}
 export const STAFF_ADVANCES = 'STAFF_ADVANCES';
 export const expenseKey = (k: string) => `PAYROLL_EXPENSE:${k}`;
 export const bankKeyFor = (method: string) => (method === 'MPESA' ? 'BANK:MPESA' : 'BANK:DEFAULT');

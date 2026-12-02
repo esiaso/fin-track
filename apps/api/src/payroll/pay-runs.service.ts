@@ -10,7 +10,7 @@ import { decryptPii, mask } from '../common/pii';
 import { AuthUser } from '../auth/auth.types';
 import { assertScope } from '../auth/scope';
 import { PayrollBatchesService } from './batches.service';
-import { PAYROLL_NET, POSTED_STATES, assertApprovalLimit, bankKeyFor, dec, iso, lineOpen, lineStatus, lockRows, nextDocNo, refreshBatchStatus, resolveAccounts, s4, sumDec } from './payroll-common';
+import { PAYROLL_NET, PAYROLL_ROUNDING, POSTED_STATES, payout, assertApprovalLimit, bankKeyFor, dec, iso, lineOpen, lineStatus, lockRows, nextDocNo, refreshBatchStatus, resolveAccounts, s4, sumDec } from './payroll-common';
 import { logAccess } from '../privacy/access-log';
 import { approvedRateOn } from '../ledger/fx-rates.service';
 import { ReleaseService } from '../treasury/release.service';
@@ -154,7 +154,7 @@ export class PayRunsService {
       const p = byRef.get(i.line.employeeRef);
       if (!p) throw new DomainError('NO_PAYEE', `No payment details for ${i.line.employeeRef}`, 409);
       if (p.method !== run.method) throw new DomainError('METHOD_MISMATCH', `${i.line.employeeRef} is now paid by ${p.method}; cancel and re-create the run`, 409);
-      return { itemId: i.id, employeeRef: i.line.employeeRef, method: p.method, account: decryptPii(p.accountCipher), bankCode: p.bankCode, amount: s4(dec(i.amount)), currency: run.currency, reference: `${run.runNo}/${i.line.employeeRef}` };
+      return { itemId: i.id, employeeRef: i.line.employeeRef, method: p.method, account: decryptPii(p.accountCipher), bankCode: p.bankCode, amount: s4(payout(run.method, dec(i.amount)).pay), currency: run.currency, reference: `${run.runNo}/${i.line.employeeRef}` };
     });
     // Log that destinations were disclosed, and to whom; never the values themselves.
     await this.audit.record(tx, { actorId: user.id, action, entityType: 'pr_pay_run', entityId: runId, companyId: run.companyId, data: { piiAccess: 'payee_accounts', records: out.length } });
@@ -232,8 +232,15 @@ export class PayRunsService {
         const b = [...lines.values()].find((l) => l.batchId === batchId)!.batch;
         jl.push({ accountId: acct.get(PAYROLL_NET)!, currency: run.currency, debit: s4(amt), credit: '0', facilityId: b.facilityId, description: `Net pay ${b.batchRef}`, dimensions: { pay_run: run.runNo, payroll_batch: b.batchRef, file_ref: input.fileRef } });
       }
-      const total = sumDec(paid, (p) => p.amount);
+      // M-PESA moves whole shillings: the bank pays the rounded amount and the cents go to payroll rounding.
+      const outs = paid.map((p) => payout(run.method, p.amount));
+      const total = sumDec(outs, (o) => o.pay);
+      const rounding = sumDec(outs, (o) => o.rounding);
       jl.push({ accountId: acct.get(run.bankMappingKey)!, currency: run.currency, debit: '0', credit: s4(total), description: `${run.runNo} ${input.fileRef}`, dimensions: { pay_run: run.runNo, file_ref: input.fileRef, items: paid.length } });
+      if (rounding.gt(0)) {
+        const r = await resolveAccounts(tx, run.companyId, [PAYROLL_ROUNDING]);
+        jl.push({ accountId: r.get(PAYROLL_ROUNDING)!, currency: run.currency, debit: '0', credit: s4(rounding), description: `M-PESA rounding ${run.runNo}`, dimensions: { pay_run: run.runNo, file_ref: input.fileRef } });
+      }
       const { journal } = await this.journals.postSystemJournal(tx, actorId, {
         companyId: run.companyId,
         journalDate: valueDate,
@@ -265,14 +272,15 @@ export class PayRunsService {
   private async returnPayment(
     tx: Tx,
     actorId: string,
-    run: { id: string; companyId: string; runNo: string; currency: string; bankMappingKey: string },
+    run: { id: string; companyId: string; runNo: string; currency: string; bankMappingKey: string; method: string },
     item: { id: string; amount: unknown; lineId: string },
     line: { id: string; netPay: unknown; paidAmount: unknown; batch: { facilityId: string; batchRef: string } },
     reason: string,
     valueDate: string,
   ) {
     const amt = dec(item.amount as string);
-    const acct = await resolveAccounts(tx, run.companyId, [PAYROLL_NET, run.bankMappingKey]);
+    const { pay, rounding } = payout(run.method, amt);
+    const acct = await resolveAccounts(tx, run.companyId, rounding.gt(0) ? [PAYROLL_NET, run.bankMappingKey, PAYROLL_ROUNDING] : [PAYROLL_NET, run.bankMappingKey]);
     const dims = { pay_run: run.runNo, payroll_batch: line.batch.batchRef, pay_item: item.id };
     const { journal } = await this.journals.postSystemJournal(tx, actorId, {
       companyId: run.companyId,
@@ -283,7 +291,8 @@ export class PayRunsService {
       sourceEntityType: 'pr_pay_run_item',
       sourceEntityId: item.id,
       lines: [
-        { accountId: acct.get(run.bankMappingKey)!, currency: run.currency, debit: s4(amt), credit: '0', description: `Return ${run.runNo}`, dimensions: dims },
+        { accountId: acct.get(run.bankMappingKey)!, currency: run.currency, debit: s4(pay), credit: '0', description: `Return ${run.runNo}`, dimensions: dims },
+        ...(rounding.gt(0) ? [{ accountId: acct.get(PAYROLL_ROUNDING)!, currency: run.currency, debit: s4(rounding), credit: '0', description: `M-PESA rounding reversed ${run.runNo}`, dimensions: dims }] : []),
         { accountId: acct.get(PAYROLL_NET)!, currency: run.currency, debit: '0', credit: s4(amt), facilityId: line.batch.facilityId, description: `Net pay re-opened ${line.batch.batchRef}`, dimensions: dims },
       ],
     });

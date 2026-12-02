@@ -824,15 +824,15 @@ export const CASES: UatCase[] = [
   },
   {
     id: 'BK-04', area: 'Banking links', tester: 'treasury', title: 'M-PESA paybill payments and their receipts',
-    why: 'Daraja tells FinTrack about every paybill payment as it happens; each should have a CliniTrack receipt carrying its M-PESA code. Needs the Daraja sandbox or test double (see the UAT README).',
+    why: 'Daraja tells FinTrack about every paybill payment as it happens; each should have a CliniTrack receipt (with its own receipt number) carrying the M-PESA code as its payment reference. Needs the Daraja sandbox or test double (see the UAT README).',
     steps: ['Open Cash & bank → M-PESA paybill with today’s date.', 'Tick Only those without a matching receipt.'],
     expected: ['Three payments today totalling 7,500: one Receipted (2,500), one No receipt (1,800) and one Amount differs (3,200 paid, receipt 3,000).', 'Payer numbers show masked (2547••••5678); the account number column shows what the payer typed (PT-…).', 'With the tick only the 1,800 and 3,200 payments remain: Not receipted 5,000.'],
   },
   {
     id: 'BK-05', area: 'Banking links', tester: 'treasury', title: 'Pay the November M-PESA run through Daraja',
-    why: 'Salaries paid by M-PESA go out as B2C payments; each result comes back by itself and is posted once. M-PESA moves whole shillings only, so net pay with cents is refused before it is sent.',
+    why: 'Salaries paid by M-PESA go out as B2C payments; each result comes back by itself and is posted once. M-PESA moves whole shillings only, so FinTrack rounds each payout down and posts the cents to payroll rounding.',
     steps: ['Run this instead of the manual results in PR-03: release the November M-PESA pay run, then in Bank link choose Send to bank.', 'Wait a few seconds and refresh the page.'],
-    expected: ['Each employee with whole-shilling net pay is accepted and, after the result arrives, PAID with an M-PESA receipt; any net pay with cents is FAILED: "M-PESA pays whole shillings" and stays open for a later run.', 'Result files show one BANK-… file per arrival with its journal (DR net salaries payable, CR M-PESA).', 'Access log shows the decryption of payee numbers with purpose "Pay run sent to M-PESA (Daraja)".'],
+    expected: ['Each employee is accepted and, after the result arrives, PAID with an M-PESA receipt. Net pay with cents is sent rounded down (35,832.50 goes as 35,832) and the employee’s net pay shows fully paid.', 'Result files show one BANK-… file per arrival with its journal (DR net salaries payable, CR M-PESA with the whole shillings, CR Payroll rounding 4980 with the cents).', 'Access log shows the decryption of payee numbers with purpose "Pay run sent to M-PESA (Daraja)".'],
   },
   // ── Users and access ──
   {
