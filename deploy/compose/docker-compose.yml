@@ -106,7 +106,7 @@ services:
   # Document store for supporting documents (profile "minio", on by default in .env.example). To use another
   # S3-compatible store, remove "minio" from COMPOSE_PROFILES and set S3_ENDPOINT and the keys to that store's.
   minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    image: ${MINIO_IMAGE:-quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z}
     profiles: [minio]
     restart: unless-stopped
     networks: [backend]
