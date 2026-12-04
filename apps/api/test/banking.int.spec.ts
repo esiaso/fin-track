@@ -286,4 +286,64 @@ describe('Banking adapters: Equity Bank stub and M-PESA Daraja', () => {
     const only = await http.get('/api/v1/banking/collections').query({ companyId: cid(), from: '2026-12-01', to: '2026-12-01', unmatched: 'true' }).set(auth(u().treasury)).expect(200);
     expect(only.body.items.map((i: { transId: string }) => i.transId).sort()).toEqual([B, C].sort());
   });
+
+  it('M-PESA go-live: checks a connection before production, refuses to move it until ready, and tests the sign-in', async () => {
+    type Check = { key: string; ok: boolean; level: string; detail?: string };
+    const check = (body: { checks: Check[] }, key: string) => body.checks.find((c) => c.key === key)!;
+    // In the sandbox the test credential is only a warning.
+    const sandbox = await http.get(`/api/v1/banking/connections/${conn.mpesa}/readiness`).set(auth(u().treasury)).expect(200);
+    expect(sandbox.body).toMatchObject({ environment: 'SANDBOX', ready: true, live: false });
+    expect(check(sandbox.body, 'securityCredential')).toMatchObject({ ok: false, level: 'WARNING' });
+    expect(check(sandbox.body, 'callbackUrl')).toMatchObject({ ok: true });
+    expect(JSON.stringify(sandbox.body)).not.toContain(SECRETS.securityCredential);
+
+    // The Equity stub never goes to production.
+    const eq = await http.patch(`/api/v1/banking/connections/${conn.equity}`).set(auth(u().controller)).send({ environment: 'PRODUCTION' }).expect(422);
+    expect(eq.body.message).toMatch(/^Not ready for production: Real Equity Bank link/);
+
+    // M-PESA is refused while the credential is a plain password and the server points at the test double.
+    const refused = await http.patch(`/api/v1/banking/connections/${conn.mpesa}`).set(auth(u().controller)).send({ environment: 'PRODUCTION' }).expect(422);
+    expect(refused.body.message).toMatch(/Security credential is the encrypted initiator password/);
+    expect(refused.body.message).toMatch(/DARAJA_BASE_URL sends M-PESA calls to http:\/\/127\.0\.0\.1/);
+    expect((await ctx.prisma.bankConnection.findUniqueOrThrow({ where: { id: conn.mpesa } })).environment).toBe('SANDBOX');
+
+    const encrypted = Buffer.alloc(256, 9).toString('base64');
+    const double = process.env.DARAJA_BASE_URL;
+    delete process.env.DARAJA_BASE_URL;
+    try {
+      await http.patch(`/api/v1/banking/connections/${conn.mpesa}`).set(auth(u().controller)).send({ environment: 'PRODUCTION', secrets: { securityCredential: encrypted } }).expect(200);
+      // A private address is not good enough for production.
+      process.env.PUBLIC_API_URL = 'http://10.0.0.5:4000/api/v1';
+      const prod = await http.get(`/api/v1/banking/connections/${conn.mpesa}/readiness`).set(auth(u().treasury)).expect(200);
+      expect(prod.body).toMatchObject({ environment: 'PRODUCTION', ready: false });
+      expect(check(prod.body, 'callbackUrl').detail).toMatch(/only to HTTPS.*10\.0\.0\.5 cannot be reached/);
+    } finally {
+      process.env.DARAJA_BASE_URL = double;
+      process.env.PUBLIC_API_URL = 'https://fintrack.test/api/v1';
+    }
+
+    // A live connection whose server settings drifted sends nothing.
+    const R = randomUUID().slice(0, 4);
+    const runId = await releasedMpesaRun([{ ref: `E-${R}-1`, basic: '30000.00', method: 'MPESA', account: '0712000222' }], '2026-09');
+    const before = daraja.b2c.length;
+    const blocked = await http.post('/api/v1/banking/send').set(auth(u().treasury)).send({ runType: 'PAYROLL', runId }).expect(409);
+    expect(blocked.body.message).toMatch(/is not ready for production: DARAJA_BASE_URL/);
+    expect(daraja.b2c.length).toBe(before);
+    expect(await ctx.prisma.bankTransfer.count({ where: { runId } })).toBe(0);
+
+    // Back to the sandbox (the paybill URLs must be registered again): the live test signs in to Daraja and calls
+    // FinTrack's public address.
+    await http.patch(`/api/v1/banking/connections/${conn.mpesa}`).set(auth(u().controller)).send({ environment: 'SANDBOX', secrets: { securityCredential: SECRETS.securityCredential } }).expect(200);
+    await http.post(`/api/v1/banking/connections/${conn.mpesa}/readiness-test`).set(auth(u().apOfficer)).expect(403);
+    const live = await http.post(`/api/v1/banking/connections/${conn.mpesa}/readiness-test`).set(auth(u().treasury)).expect(200);
+    expect(live.body.live).toBe(true);
+    expect(check(live.body, 'signIn')).toMatchObject({ ok: true });
+    expect(check(live.body, 'reachable')).toMatchObject({ ok: false, detail: expect.stringMatching(/^https:\/\/fintrack\.test\/health\/live did not answer/) });
+    await http.patch(`/api/v1/banking/connections/${conn.mpesa}`).set(auth(u().controller)).send({ secrets: { consumerSecret: 'wrong' } }).expect(200);
+    const badKey = await http.post(`/api/v1/banking/connections/${conn.mpesa}/readiness-test`).set(auth(u().treasury)).expect(200);
+    expect(check(badKey.body, 'signIn')).toMatchObject({ ok: false, detail: expect.stringMatching(/did not accept the consumer key and secret: Invalid Authentication passed/) });
+    await http.patch(`/api/v1/banking/connections/${conn.mpesa}`).set(auth(u().controller)).send({ secrets: { consumerSecret: SECRETS.consumerSecret } }).expect(200);
+    const tested = await ctx.prisma.auditLog.findMany({ where: { entityId: conn.mpesa, action: 'BANK_CONNECTION_TESTED' }, orderBy: { seq: 'asc' } });
+    expect(tested.map((a) => (a.data as { failed: string[] }).failed)).toEqual([['securityCredential', 'c2bRegistered', 'reachable'], ['securityCredential', 'c2bRegistered', 'signIn', 'reachable']]);
+  });
 });

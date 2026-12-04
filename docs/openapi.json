@@ -1217,6 +1217,39 @@
         ]
       }
     },
+    "/api/v1/integration/clinitrack/messages": {
+      "post": {
+        "operationId": "IntegrationController_cliniTrackMessage",
+        "parameters": [
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "Bearer CLINITRACK_MESSAGES_TOKEN",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Receive a CliniTrack SynergyOne message (FHIR envelope): payments, invoices and claims become FinTrack events",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
     "/api/v1/integration/inbox": {
       "get": {
         "operationId": "IntegrationController_list",
@@ -9706,6 +9739,64 @@
           }
         ],
         "summary": "Change a connection: environment, codes, credentials, on or off",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/connections/{id}/readiness": {
+      "get": {
+        "operationId": "BankingController_readiness",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Go-live checks for a connection: credentials, short codes, callback address, endpoint (settings only)",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/connections/{id}/readiness-test": {
+      "post": {
+        "operationId": "BankingController_readinessTest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Go-live checks plus a live test: signs in to Daraja (no money moves) and calls FinTrack through its public address",
         "tags": [
           "banking"
         ]

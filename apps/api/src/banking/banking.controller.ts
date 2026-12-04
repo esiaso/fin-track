@@ -73,6 +73,23 @@ export class BankingController {
     return this.banking.updateConnection(u, id, dto);
   }
 
+  @Get('connections/:id/readiness')
+  @ApiBearerAuth()
+  @RequirePermissions(Permission.CASH_READ)
+  @ApiOperation({ summary: 'Go-live checks for a connection: credentials, short codes, callback address, endpoint (settings only)' })
+  readiness(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.banking.readiness(u, id);
+  }
+
+  @Post('connections/:id/readiness-test')
+  @HttpCode(200)
+  @ApiBearerAuth()
+  @RequirePermissions(Permission.CASH_MANAGE)
+  @ApiOperation({ summary: 'Go-live checks plus a live test: signs in to Daraja (no money moves) and calls FinTrack through its public address' })
+  readinessTest(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.banking.readiness(u, id, true);
+  }
+
   @Post('connections/:id/register-c2b')
   @HttpCode(200)
   @ApiBearerAuth()

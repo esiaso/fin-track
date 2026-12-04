@@ -182,6 +182,9 @@ const tones: Record<string, string> = {
   SANDBOX: 'bg-amber-soft text-amber',
   PRODUCTION: 'bg-green-soft text-green',
   ATTENTION: 'bg-red-soft text-red',
+  // M-PESA go-live checks
+  READY: 'bg-green-soft text-green',
+  NOT_READY: 'bg-red-soft text-red',
 };
 
 export function StatusBadge({ status, label, className }: { status: string; label?: string; className?: string }) {

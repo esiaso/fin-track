@@ -775,6 +775,8 @@ export interface BankConnectionRow {
   canPullStatement: boolean; collects: boolean;
 }
 export interface BankConnectionList { canManage: boolean; callbacksReady: boolean; connections: BankConnectionRow[] }
+export interface ReadinessCheck { key: string; label: string; ok: boolean; level: 'BLOCKER' | 'WARNING'; detail?: string }
+export interface ConnectionReadiness { connectionId: string; provider: string; environment: 'SANDBOX' | 'PRODUCTION'; live: boolean; ready: boolean; checks: ReadinessCheck[]; checkedAt: string }
 export interface BankTransferRow {
   id: string; sourceType: 'AP_PAYMENT_ITEM' | 'PAY_RUN_ITEM'; sourceId: string; runId: string; runNo: string; amount: string; currency: string; payee: string; reference: string;
   status: 'SUBMITTED' | 'PAID' | 'FAILED'; providerRef: string | null; receipt: string | null; failureReason: string | null; lastError: string | null; valueDate: string | null;
