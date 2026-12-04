@@ -5,7 +5,8 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
 /**
  * Banking adapters (Increment 27) on the UAT company: treasury sends a released supplier run to Equity Bank (stub),
  * the bank's answers are applied to the run, the statement is fetched, and the M-PESA paybill payments Daraja (the
- * test double) confirmed are shown against their receipts.
+ * test double) confirmed are shown against their receipts. The M-PESA connection passes its go-live checks for the
+ * sandbox, including a live sign-in test.
  */
 test('treasury sends a run to the bank, follows the results and fetches the statement', async ({ page, request }) => {
   const u = await signIn(page, 'treasury');
@@ -18,6 +19,11 @@ test('treasury sends a run to the bank, follows the results and fetches the stat
   await page.getByTestId('connection-MPESA-PB').click();
   await expect(page.getByText('Consumer key, Consumer secret, Security credential')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Register paybill URLs' })).toHaveCount(0); // cash approvers only
+  // Go-live checks: the sandbox connection is ready; the live test signs in to Daraja and reaches FinTrack.
+  await expect(page.getByTestId('go-live-checks')).toContainText('Ready');
+  await page.getByRole('button', { name: 'Test sign-in and callback address' }).click();
+  await expect(page.getByTestId('check-signIn')).toHaveAttribute('data-ok', 'true');
+  await expect(page.getByTestId('check-reachable')).toHaveAttribute('data-ok', 'true');
 
   // The released run the UAT build left for the bank: Crown Healthcare and Surgipharm.
   const runs = (await (await request.get(`${API}/ap/payment-runs?companyId=${tokens().companyId}`, { headers })).json()) as { id: string; status: string }[];

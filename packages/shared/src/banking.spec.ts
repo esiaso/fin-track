@@ -1,5 +1,5 @@
 import { d } from './money';
-import { darajaTimestamp, maskMsisdn, msisdn, parseDarajaTime, readB2cResult, readC2bConfirmation, statementFromMovements, wholeShillings } from './banking';
+import { callbackUrlProblems, darajaTimestamp, maskMsisdn, msisdn, parseDarajaTime, readB2cResult, readC2bConfirmation, securityCredentialLooksEncrypted, statementFromMovements, wholeShillings } from './banking';
 
 describe('banking adapters', () => {
   it('normalises Kenyan mobile numbers for Daraja', () => {
@@ -50,5 +50,28 @@ describe('banking adapters', () => {
   it('adds up a statement built from movements', () => {
     const s = statementFromMovements(d('1000'), [{ date: '2026-12-01', amount: d('-300') }, { date: '2026-12-01', amount: d('50') }]);
     expect([s.closing.toFixed(2), s.totalIn.toFixed(2), s.totalOut.toFixed(2)]).toEqual(['750.00', '50.00', '300.00']);
+  });
+});
+
+describe('M-PESA go-live checks', () => {
+  it('accepts a public HTTPS callback address and lists what is wrong with others', () => {
+    expect(callbackUrlProblems('https://fin.hospital.co.ke/api/v1', 'PRODUCTION')).toEqual([]);
+    expect(callbackUrlProblems('http://localhost:4000/api/v1', 'SANDBOX')).toEqual([]);
+    expect(callbackUrlProblems(undefined, 'SANDBOX')[0]).toMatch(/not set/);
+    expect(callbackUrlProblems('not a url', 'PRODUCTION')[0]).toMatch(/not a valid address/);
+    const local = callbackUrlProblems('http://192.168.1.20:4000/api/v1', 'PRODUCTION');
+    expect(local).toHaveLength(2);
+    expect(local[0]).toMatch(/only to HTTPS/);
+    expect(local[1]).toMatch(/192\.168\.1\.20 cannot be reached/);
+    expect(callbackUrlProblems('https://mpesa-api.hospital.co.ke/api/v1', 'SANDBOX')).toEqual(['Safaricom refuses callback addresses containing "mpesa"; PUBLIC_API_URL has it']);
+    expect(callbackUrlProblems('https://fin.hospital.co.ke/SQL/api', 'PRODUCTION')[0]).toMatch(/"sql"/);
+  });
+
+  it('tells an encrypted security credential from a plain password', () => {
+    expect(securityCredentialLooksEncrypted(Buffer.alloc(256, 7).toString('base64'))).toBe(true);
+    expect(securityCredentialLooksEncrypted(Buffer.alloc(512, 7).toString('base64'))).toBe(true);
+    expect(securityCredentialLooksEncrypted('Safaricom999!')).toBe(false);
+    expect(securityCredentialLooksEncrypted(Buffer.alloc(100, 7).toString('base64'))).toBe(false);
+    expect(securityCredentialLooksEncrypted('')).toBe(false);
   });
 });

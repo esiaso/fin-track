@@ -187,3 +187,45 @@ export function statementFromMovements(opening: Decimal, moves: { date: string; 
   const totalOut = moves.filter((m) => m.amount.lt(0)).reduce((a, m) => a.plus(m.amount), d(0)).negated();
   return { opening, closing: opening.plus(totalIn).minus(totalOut), totalIn, totalOut };
 }
+
+/**
+ * Go-live readiness (after Increment 27). Words Safaricom refuses in callback URLs: Daraja rejects a registration
+ * or result URL that contains any of them, in any case.
+ */
+export const DARAJA_FORBIDDEN_URL_WORDS = ['m-pesa', 'mpesa', 'safaricom', 'exe', 'exec', 'cmd', 'sql', 'query'] as const;
+
+const PRIVATE_HOST = /^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|0\.0\.0\.0|\[::1\]|.+\.local|.+\.internal)$/i;
+
+/**
+ * What is wrong with the public API address M-PESA would post results to, for the given environment. Production
+ * needs a public HTTPS address; both environments refuse the words Safaricom blocks. Empty when it is usable.
+ */
+export function callbackUrlProblems(raw: string | null | undefined, environment: BankEnvironment): string[] {
+  if (!raw) return ['PUBLIC_API_URL is not set, so M-PESA has nowhere to send results'];
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return [`PUBLIC_API_URL (${raw}) is not a valid address`];
+  }
+  const out: string[] = [];
+  if (environment === 'PRODUCTION') {
+    if (u.protocol !== 'https:') out.push(`M-PESA production posts only to HTTPS addresses; PUBLIC_API_URL is ${u.protocol.replace(':', '')}`);
+    if (PRIVATE_HOST.test(u.hostname)) out.push(`${u.hostname} cannot be reached from the internet; PUBLIC_API_URL must be the address Safaricom can reach`);
+  } else if (u.protocol !== 'https:' && u.protocol !== 'http:') out.push(`PUBLIC_API_URL must be http or https, not ${u.protocol}`);
+  const lower = raw.toLowerCase();
+  const words = DARAJA_FORBIDDEN_URL_WORDS.filter((w) => lower.includes(w));
+  if (words.length) out.push(`Safaricom refuses callback addresses containing ${words.map((w) => `"${w}"`).join(', ')}; PUBLIC_API_URL has it`);
+  return out;
+}
+
+/**
+ * Whether a security credential looks like what Daraja expects: the initiator password encrypted with Safaricom's
+ * public certificate (RSA, 2048 or 4096 bits) and base64-encoded. A plain password is the usual mistake.
+ */
+export function securityCredentialLooksEncrypted(s: string | null | undefined): boolean {
+  const t = (s ?? '').replace(/\s/g, '');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(t) || t.length % 4 !== 0) return false;
+  const bytes = (t.length / 4) * 3 - (t.endsWith('==') ? 2 : t.endsWith('=') ? 1 : 0);
+  return bytes === 256 || bytes === 512;
+}

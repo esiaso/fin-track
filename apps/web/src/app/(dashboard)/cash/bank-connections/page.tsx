@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, BankAccountRow, BankConnectionList, BankConnectionRow, BankTransferRow } from '@/lib/api';
+import { CheckCircle2, CircleAlert, XCircle } from 'lucide-react';
+import { api, BankAccountRow, BankConnectionList, BankConnectionRow, BankTransferRow, ConnectionReadiness } from '@/lib/api';
 import { useCompany } from '@/lib/company';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -23,7 +24,7 @@ export default function BankConnectionsPage() {
   const banks = useQuery({ queryKey: ['cash-banks', companyId], enabled, queryFn: () => api<BankAccountRow[]>(`/cash/bank-accounts?companyId=${companyId}`) });
   const attention = useQuery({ queryKey: ['bank-attention', companyId], enabled, queryFn: () => api<BankTransferRow[]>(`/banking/transfers?companyId=${companyId}&status=ATTENTION`) });
   const [selected, setSelected] = useState<string | null>(null);
-  const refresh = () => ['bank-connections', 'bank-attention', 'cash-statements'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+  const refresh = () => ['bank-connections', 'bank-attention', 'cash-statements', 'bank-readiness'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   const d = q.data;
   const sel = d?.connections.find((c) => c.id === selected) ?? null;
   const unconnected = (banks.data ?? []).filter((b) => b.active && (b.kind === 'BANK' || b.kind === 'MPESA') && !d?.connections.some((c) => c.bankAccount.id === b.id));
@@ -55,7 +56,8 @@ export default function BankConnectionsPage() {
           </div>
         </Card>
         <div className="space-y-4">
-          {sel ? <ConnectionPanel key={sel.id} c={sel} canManage={!!d?.canManage} onDone={refresh} /> : <Card><CardBody className="text-sm text-dark-5">Choose a connection to see it, check its payments or fetch its statement.</CardBody></Card>}
+          {sel ? <ConnectionPanel key={sel.id} c={sel} canManage={!!d?.canManage} onDone={refresh} /> : null}
+          {sel ? <GoLiveChecks key={`ready-${sel.id}`} c={sel} /> : <Card><CardBody className="text-sm text-dark-5">Choose a connection to see it, check its payments or fetch its statement.</CardBody></Card>}
           {d?.canManage && unconnected.length > 0 && <NewConnection companyId={companyId!} banks={unconnected} onDone={refresh} />}
         </div>
       </div>
@@ -169,6 +171,45 @@ function NewConnection({ companyId, banks, onDone }: { companyId: string; banks:
           </>
         )}
         <Button size="sm" disabled={!bankAccountId || add.isPending} onClick={() => add.mutate()}>Connect {bank ? (provider === 'MPESA_DARAJA' ? 'to M-PESA' : 'to Equity Bank') : ''}</Button>
+      </CardBody>
+    </Card>
+  );
+}
+
+/** Go-live checks for the chosen connection; the live test signs in to Daraja (no money moves). */
+function GoLiveChecks({ c }: { c: BankConnectionRow }) {
+  const q = useQuery({ queryKey: ['bank-readiness', c.id, c.updatedAt], queryFn: () => api<ConnectionReadiness>(`/banking/connections/${c.id}/readiness`) });
+  const test = useMutation({ mutationFn: () => api<ConnectionReadiness>(`/banking/connections/${c.id}/readiness-test`, { method: 'POST', body: '{}' }) });
+  const r = test.data ?? q.data;
+  const mpesa = c.provider === 'MPESA_DARAJA';
+  return (
+    <Card data-testid="go-live-checks">
+      <CardHeader
+        title="Go-live checks"
+        subtitle={`For ${c.environment === 'SANDBOX' ? 'the sandbox' : 'production'}. A connection moves to production only when every required check passes.`}
+        action={r ? <StatusBadge status={r.ready ? 'READY' : 'NOT_READY'} label={r.ready ? 'Ready' : 'Not ready'} /> : null}
+      />
+      <CardBody className="space-y-3 text-sm">
+        {q.error || test.error ? <ErrorNotice error={(test.error ?? q.error)!} /> : null}
+        <ul className="space-y-2">
+          {r?.checks.map((x) => (
+            <li key={x.key} className="flex gap-2" data-testid={`check-${x.key}`} data-ok={x.ok}>
+              {x.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green" aria-label="passed" /> : x.level === 'BLOCKER' ? <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red" aria-label="required, failed" /> : <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber" aria-label="warning" />}
+              <div>
+                <div className="text-dark dark:text-white">{x.label}</div>
+                {x.detail && (!x.ok || x.key === 'reachable') ? <div className="break-all text-xs text-dark-5">{x.detail}</div> : null}
+              </div>
+            </li>
+          ))}
+          {!r && <li className="text-dark-5">{q.isLoading ? 'Checking…' : ''}</li>}
+        </ul>
+        {mpesa && (
+          <div className="flex items-center gap-3 border-t border-stroke pt-3 dark:border-stroke-dark">
+            <Button size="sm" variant="outline" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? 'Testing…' : 'Test sign-in and callback address'}</Button>
+            {test.data && <span className="text-xs text-dark-5">Tested {new Date(test.data.checkedAt).toLocaleTimeString('en-KE')}</span>}
+          </div>
+        )}
+        {mpesa && <p className="text-xs text-dark-5">The test asks Daraja for a token with the consumer key and secret and calls FinTrack through its public address. No money moves. The runbook lists what Safaricom needs before go-live.</p>}
       </CardBody>
     </Card>
   );

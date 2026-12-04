@@ -101,6 +101,19 @@ export class DarajaAdapter implements BankAdapter {
     }
   }
 
+  /** Go-live check: ask Daraja for a fresh token with the connection's consumer key and secret. Moves no money. */
+  async checkSignIn(ctx: ConnectionContext): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const lack = this.missing(ctx, ['consumerKey', 'consumerSecret']);
+    if (lack.length) return { ok: false, reason: `The M-PESA connection has no ${lack.join(', ')}` };
+    this.tokens.delete(`${ctx.connection.id}:${ctx.connection.updatedAt.getTime()}`);
+    try {
+      await this.token(ctx);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, reason: `Daraja did not accept the consumer key and secret: ${(e as Error).message}` };
+    }
+  }
+
   async registerCollections(ctx: ConnectionContext): Promise<{ ok: true } | { ok: false; reason: string }> {
     const lack = this.missing(ctx, ['consumerKey', 'consumerSecret']);
     if (lack.length) return { ok: false, reason: `The M-PESA connection has no ${lack.join(', ')}` };

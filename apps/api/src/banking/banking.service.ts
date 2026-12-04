@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BankConnection, BankEnvironment, BankProvider, BankTransfer, Prisma } from '@prisma/client';
 import { createHash, randomBytes } from 'crypto';
-import { BANK_PROVIDER_KIND, BANK_PROVIDER_LABEL, BANK_PROVIDER_METHOD, d, Permission, readB2cResult, readC2bConfirmation } from '@fintrack/shared';
+import { BANK_PROVIDER_KIND, BANK_PROVIDER_LABEL, BANK_PROVIDER_METHOD, callbackUrlProblems, d, Permission, readB2cResult, readC2bConfirmation, securityCredentialLooksEncrypted } from '@fintrack/shared';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
@@ -51,6 +51,16 @@ export interface ConnectionUpdate {
 }
 
 type Pending = { transfer: BankTransfer; instruction: TransferInstruction };
+
+/** One go-live check. A failed BLOCKER stops the connection moving to production; a WARNING is shown only. */
+export interface ReadinessCheck {
+  key: string;
+  label: string;
+  ok: boolean;
+  level: 'BLOCKER' | 'WARNING';
+  detail?: string;
+}
+
 
 /**
  * Banking adapters (Increment 27). Sends released payment runs to the bank or M-PESA, follows each payment to its
@@ -137,6 +147,9 @@ export class BankingService {
       if (!bank.active) throw new DomainError('INACTIVE', `Bank account ${bank.code} is inactive`, 422);
       if (bank.kind !== BANK_PROVIDER_KIND[input.provider]) throw new DomainError('VALIDATION', `${BANK_PROVIDER_LABEL[input.provider]} connects ${BANK_PROVIDER_KIND[input.provider]} accounts; ${bank.code} is ${bank.kind}`, 422);
       if (await tx.bankConnection.findUnique({ where: { bankAccountId: bank.id } })) throw new DomainError('DUPLICATE', `${bank.code} already has a connection`, 409);
+      if (input.environment === 'PRODUCTION') {
+        this.assertProductionReady({ provider: input.provider, shortCode: input.shortCode || null, initiatorName: input.initiatorName || null, settings: { c2bShortCode: input.c2bShortCode }, c2bRegisteredAt: null, active: true }, input.secrets ?? {});
+      }
       const secrets: Record<string, string> = Object.fromEntries(Object.entries(input.secrets ?? {}).filter(([, v]) => v));
       let tokenHash: string | null = null;
       if (input.provider === 'MPESA_DARAJA') {
@@ -172,6 +185,11 @@ export class BankingService {
       const changed: Record<string, unknown> = {};
       for (const k of ['environment', 'shortCode', 'initiatorName', 'active'] as const) if (input[k] !== undefined && input[k] !== c[k]) changed[k] = input[k];
       if (input.c2bShortCode !== undefined && input.c2bShortCode !== (c.settings as { c2bShortCode?: string })?.c2bShortCode) changed.c2bShortCode = input.c2bShortCode;
+      // Moving to production, or changing a production connection, must leave it ready for go-live.
+      const target = input.environment ?? c.environment;
+      if (target === 'PRODUCTION' && Object.keys(changed).length + Object.keys(input.secrets ?? {}).length > 0) {
+        this.assertProductionReady({ provider: c.provider, shortCode: input.shortCode === undefined ? c.shortCode : input.shortCode || null, initiatorName: input.initiatorName === undefined ? c.initiatorName : input.initiatorName || null, settings, c2bRegisteredAt: null, active: input.active ?? c.active }, secrets);
+      }
       // The collection URLs must be registered again for a new short code or environment.
       const reRegister = 'shortCode' in changed || 'c2bShortCode' in changed || 'environment' in changed;
       await tx.bankConnection.update({
@@ -186,6 +204,87 @@ export class BankingService {
       await this.audit.record(tx, { actorId: user.id, action: 'BANK_CONNECTION_UPDATED', entityType: 'bk_connection', entityId: id, companyId: c.companyId, data: { ...changed, credentialsChanged: Object.keys(input.secrets ?? {}) } });
       return { id };
     });
+  }
+
+  // ── go-live readiness ──
+
+  /**
+   * The checks a connection must pass before it pays or collects for real. Static checks only look at its settings
+   * and the server's; with live, FinTrack also signs in to Daraja (no money moves) and calls its own public address.
+   */
+  private readinessChecks(
+    c: { provider: BankProvider; shortCode: string | null; initiatorName: string | null; settings: unknown; c2bRegisteredAt: Date | null; active: boolean },
+    secrets: Record<string, string>,
+    environment: BankEnvironment,
+  ): ReadinessCheck[] {
+    const prod = environment === 'PRODUCTION';
+    if (c.provider === 'EQUITY_STUB') {
+      return [{ key: 'equity.stub', label: 'Real Equity Bank link', ok: !prod, level: 'BLOCKER', detail: 'Equity Bank is simulated: it marks payments paid without moving money. Production needs the real Equity API in its place.' }];
+    }
+    const missing = DARAJA_SECRETS.filter((k) => !secrets[k]);
+    const c2b = c2bShortCode({ connection: c });
+    const url = callbackUrlProblems(process.env.PUBLIC_API_URL, environment);
+    const override = process.env.DARAJA_BASE_URL;
+    const checks: ReadinessCheck[] = [
+      { key: 'credentials', label: 'Consumer key, consumer secret and security credential held', ok: !missing.length, level: 'BLOCKER', detail: missing.length ? `Missing: ${missing.join(', ')}` : undefined },
+      {
+        key: 'securityCredential', label: 'Security credential is the encrypted initiator password', ok: !secrets.securityCredential || securityCredentialLooksEncrypted(secrets.securityCredential), level: prod ? 'BLOCKER' : 'WARNING',
+        detail: 'It must be the initiator password encrypted with Safaricom’s production certificate and base64-encoded (344 characters for a 2048-bit certificate), not the password itself.',
+      },
+      { key: 'b2c', label: 'B2C short code and initiator name', ok: !!c.shortCode && !!c.initiatorName, level: 'BLOCKER', detail: !c.shortCode || !c.initiatorName ? `Missing: ${[!c.shortCode && 'B2C short code', !c.initiatorName && 'initiator name'].filter(Boolean).join(', ')}` : undefined },
+      { key: 'callbackUrl', label: 'Public address M-PESA posts results to', ok: !url.length, level: 'BLOCKER', detail: url.join('; ') || process.env.PUBLIC_API_URL },
+      { key: 'endpoint', label: `Talks to Safaricom ${prod ? 'production' : 'sandbox'}`, ok: !(prod && override), level: 'BLOCKER', detail: prod && override ? `DARAJA_BASE_URL sends M-PESA calls to ${override} instead of Safaricom; remove it from the server's settings` : undefined },
+      { key: 'c2b', label: 'Paybill or till for collections', ok: !!c2b, level: 'WARNING', detail: c2b ? `Short code ${c2b}` : 'No paybill short code: paybill payments will not reach FinTrack' },
+    ];
+    if (prod) checks.push({ key: 'callbackIps', label: 'Callbacks accepted only from Safaricom’s addresses', ok: !!process.env.DARAJA_CALLBACK_IPS?.trim(), level: 'WARNING', detail: process.env.DARAJA_CALLBACK_IPS?.trim() ? undefined : 'DARAJA_CALLBACK_IPS is not set; only the secret token in the address protects the callbacks' });
+    if (c2b) checks.push({ key: 'c2bRegistered', label: 'Paybill URLs registered with Daraja', ok: !!c.c2bRegisteredAt, level: 'WARNING', detail: c.c2bRegisteredAt ? undefined : 'Choose Register paybill URLs once the connection is in this environment' });
+    checks.push({ key: 'active', label: 'Connection switched on', ok: c.active, level: 'WARNING' });
+    return checks;
+  }
+
+  private assertProductionReady(c: Parameters<BankingService['readinessChecks']>[0], secrets: Record<string, string>) {
+    const blockers = this.readinessChecks(c, secrets, 'PRODUCTION').filter((x) => !x.ok && x.level === 'BLOCKER');
+    if (blockers.length) throw new DomainError('NOT_READY', `Not ready for production: ${blockers.map((b) => (b.detail ? `${b.label} (${b.detail})` : b.label)).join('; ')}`, 422);
+  }
+
+  async readiness(user: AuthUser, id: string, live = false) {
+    const c = await this.prisma.bankConnection.findUnique({ where: { id } });
+    if (!c) throw NotFound('Bank connection', id);
+    assertScope(user, live ? Permission.CASH_MANAGE : Permission.CASH_READ, c.companyId);
+    const ctx = this.context(c);
+    const checks = this.readinessChecks(c, ctx.secrets, c.environment);
+    if (live && c.provider === 'MPESA_DARAJA') {
+      const signIn = await this.daraja.checkSignIn(ctx);
+      checks.push({ key: 'signIn', label: 'Daraja accepts the consumer key and secret', ok: signIn.ok, level: 'BLOCKER', detail: signIn.ok ? undefined : signIn.reason });
+      checks.push(await this.reachable());
+      await this.prisma.tx((tx) =>
+        this.audit.record(tx, { actorId: user.id, action: 'BANK_CONNECTION_TESTED', entityType: 'bk_connection', entityId: id, companyId: c.companyId, data: { environment: c.environment, failed: checks.filter((x) => !x.ok).map((x) => x.key) } }),
+      );
+    }
+    return {
+      connectionId: id, provider: c.provider, environment: c.environment, live,
+      ready: !checks.some((x) => !x.ok && x.level === 'BLOCKER'),
+      checks, checkedAt: new Date().toISOString(),
+    };
+  }
+
+  /** Calls FinTrack's own health check through PUBLIC_API_URL, as M-PESA would reach it. */
+  private async reachable(): Promise<ReadinessCheck> {
+    const label = 'FinTrack answers at its public address';
+    const base = process.env.PUBLIC_API_URL;
+    if (!base) return { key: 'reachable', label, ok: false, level: 'BLOCKER', detail: 'PUBLIC_API_URL is not set' };
+    let url: string;
+    try {
+      url = new URL('/health/live', base).toString();
+    } catch {
+      return { key: 'reachable', label, ok: false, level: 'BLOCKER', detail: `PUBLIC_API_URL (${base}) is not a valid address` };
+    }
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+      return { key: 'reachable', label, ok: r.ok, level: 'BLOCKER', detail: r.ok ? url : `${url} answered HTTP ${r.status}` };
+    } catch (e) {
+      return { key: 'reachable', label, ok: false, level: 'BLOCKER', detail: `${url} did not answer: ${(e as Error).message}` };
+    }
   }
 
   async registerCollections(user: AuthUser, id: string) {
@@ -212,6 +311,11 @@ export class BankingService {
     const conn = bank ? await tx.bankConnection.findUnique({ where: { bankAccountId: bank.id } }) : null;
     if (!conn) throw new DomainError('NO_CONNECTION', `The account this run pays from (${mappingKey}${bank ? `, ${bank.code}` : ''}) has no bank connection`, 409);
     if (!conn.active) throw new DomainError('INACTIVE', `The ${BANK_PROVIDER_LABEL[conn.provider]} connection of ${bank!.code} is switched off`, 409);
+    if (conn.environment === 'PRODUCTION') {
+      // Settings outside the connection (server addresses) can change after it went live; check again before money moves.
+      const blockers = this.readinessChecks(conn, this.secretsOf(conn), 'PRODUCTION').filter((x) => !x.ok && x.level === 'BLOCKER');
+      if (blockers.length) throw new DomainError('NOT_READY', `The ${BANK_PROVIDER_LABEL[conn.provider]} connection of ${bank!.code} is not ready for production: ${blockers.map((x) => x.detail ?? x.label).join('; ')}`, 409);
+    }
     return conn;
   }
 

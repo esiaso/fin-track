@@ -64,6 +64,27 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 8. The legal and finance sign-offs listed in [assumptions.md](assumptions.md) are recorded.
 9. A restore from backup has been rehearsed with `deploy/scripts/restore-check.sh` (integrity check passes), and the restore time is within the target (A-OPS-06).
 10. The production images come from a tagged release (scanned, with SBOM), and the database roles are set up from `deploy/postgres/roles.sql` with the API and worker connecting as `fintrack_app`.
+11. M-PESA (Daraja), for each M-PESA account that pays or collects; see *M-PESA go-live* below.
+
+### M-PESA go-live
+
+FinTrack checks the settings it can see and refuses to move a Daraja connection to production until the required ones pass (*Cash & bank → Bank connections → Go-live checks*, or `GET /api/v1/banking/connections/:id/readiness`). A sent run is checked again before any money moves. The Equity Bank stub can never be moved to production.
+
+Before go-live, with Safaricom:
+1. The Daraja app is approved for production with the B2C (and, for collections, C2B) products, and Safaricom has issued the production consumer key and secret.
+2. The B2C initiator exists on the M-PESA org portal with the *B2C ORG API initiator* role. Its password is encrypted with Safaricom's **production** certificate and base64-encoded: that is the security credential (344 characters for a 2048-bit certificate). The sandbox certificate does not work in production. FinTrack refuses a credential that is not an encrypted value.
+3. The B2C utility account is funded, and the paybill or till that collects is known.
+
+On the server:
+4. `PUBLIC_API_URL` is the public HTTPS address Safaricom can reach. It must not contain words Safaricom blocks (mpesa, m-pesa, safaricom, exe, exec, cmd, sql, query), or a private address.
+5. `DARAJA_BASE_URL` is **not** set (it points FinTrack at the test double).
+6. `DARAJA_CALLBACK_IPS` lists Safaricom's callback addresses (recommended; a warning otherwise).
+
+In FinTrack, by a cash approver:
+7. Enter the production short codes, initiator name and credentials, and switch the connection to Production. FinTrack lists anything that stops it.
+8. Choose **Register paybill URLs** (the registration is cleared whenever the environment or a short code changes).
+9. Choose **Test sign-in and callback address**: Daraja must accept the consumer key and secret, and FinTrack must answer at its public address. No money moves; the test is in the audit trail.
+10. Pay one small salary or supplier item through the run, check the receipt on the M-PESA portal, and confirm one paybill payment appears under *M-PESA paybill*. Record both in the go-live log.
 
 ## 3. Monitoring
 

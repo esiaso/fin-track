@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-109 cases in 22 areas. Cases marked **control** check that something is refused.
+110 cases in 22 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -12,7 +12,7 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 |---|---|---|
 | Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03, FA-01, FA-02, FA-03, FA-04, TR-01, GOV-02, GOV-04, GOV-06 |
 | Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FO-02, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04, CC-06, TR-01, TR-04, GOV-02, GOV-04 |
-| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FO-01, FO-02, FO-03, FX-01, CL-01, CL-03, CL-04, FA-05, TR-02, GOV-01, GOV-03, GOV-05, GOV-06, FD-03, FD-04, FD-05, BK-01, AC-01, AC-02, AC-03, X-04 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FO-01, FO-02, FO-03, FX-01, CL-01, CL-03, CL-04, FA-05, TR-02, GOV-01, GOV-03, GOV-05, GOV-06, FD-03, FD-04, FD-05, BK-01, BK-06, AC-01, AC-02, AC-03, X-04 |
 | Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, CC-02, X-02, X-03, X-04 |
 | Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, TR-06, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01, TR-02, TR-03, TR-04, TR-05, TR-06, BK-01, BK-02, BK-03, BK-04, BK-05 |
@@ -1882,6 +1882,26 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 * Result files show one BANK-… file per arrival with its journal (DR net salaries payable, CR M-PESA with the whole shillings, CR Payroll rounding 4980 with the cents).
 * Access log shows the decryption of payee numbers with purpose "Pay run sent to M-PESA (Daraja)".
 
+### BK-06. M-PESA go-live checks
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* A Daraja connection must not pay real salaries until Safaricom’s production settings are right; FinTrack lists what is missing and refuses production until the required checks pass.
+
+**Steps**
+
+1. Open Cash & bank → Bank connections and choose MPESA-PB.
+2. Read Go-live checks, then choose Test sign-in and callback address.
+3. In Change the connection pick Production and Save.
+4. Choose EQ-OPS, pick Production and Save.
+
+**Expected**
+
+* In the sandbox the checks show Ready; the security credential shows a warning when it is not an encrypted value.
+* The test shows Daraja accepting the consumer key and secret, and FinTrack answering at its public address; the audit trail has BANK_CONNECTION_TESTED.
+* Production is refused with "Not ready for production:" and the reasons (the plain security credential, and DARAJA_BASE_URL pointing at the test double). The connection stays in the sandbox.
+* EQ-OPS is refused: the Equity Bank stub never goes to production.
+
 ## Users and access
 
 ### AC-01. Approve a new starter’s role (control)
@@ -2030,7 +2050,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Treasury and cash | TR-01 to TR-06 passed; Rules table starting values agreed: release threshold, float and voucher limits, cashier tolerance (A-TR-*); Signatories for payment and salary runs confirmed with the bank mandate | Treasury Manager / Finance Controller |
 | Reconciliation and reporting governance | GOV-01 to GOV-06 passed; Register owners, reviewers and frequencies agreed; support threshold for manual journals and document retention agreed (A-GOV-*); Compliance calendar and due dates confirmed by finance and the tax adviser (A-GOV-05) | Finance Controller |
 | Data feeds | FD-01 to FD-05 passed; Unbilled note age and time-bar warning days agreed in the rules table (A-FEED-*); Submission windows confirmed with each payer; CliniTrack, PeopleTrack and SupplyTrack confirm they send the Increment 26 fields and events | Billing Manager / Claims Manager / Finance Controller |
-| Banking links | BK-01 to BK-05 passed; Who may change a connection agreed (cash approvers); Daraja production short codes, initiator and callback addresses confirmed with Safaricom (A-BANK-*); Equity Bank API access requested; the stub replaced before go-live | Treasury Manager / Finance Controller |
+| Banking links | BK-01 to BK-06 passed; Who may change a connection agreed (cash approvers); Daraja production short codes, initiator and callback addresses confirmed with Safaricom (A-BANK-*); Equity Bank API access requested; the stub replaced before go-live | Treasury Manager / Finance Controller |
 | Tariff governance | TAR-01 to TAR-06 passed; Committee size, price tolerance and review frequencies agreed (A-TAR-*); CliniTrack confirms it sends service codes, quantities and unit prices on invoice lines and applies published prices | Tariff & Costing Manager / Finance Controller |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
 | Users and access | AC-01 to AC-03 passed; Role conflicts list and who approves access agreed (A-ACC-*); Joiner, mover and leaver procedure agreed with HR (docs/runbook.md) | Finance Controller |
