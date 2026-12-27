@@ -24,6 +24,11 @@ export type IntegrationEventEnvelope = z.infer<typeof IntegrationEventEnvelope>;
 
 const amount = z.string().regex(/^-?\d{1,16}(\.\d{1,4})?$/, 'amount must be a decimal string with <=4dp');
 
+/** What CliniTrack bills, by the key its invoice lines carry (mapping REVENUE:<key>), as shown to accountants. */
+export const REVENUE_SERVICE_TYPES: Record<string, string> = {
+  CONSULTATION: 'Consultation', LAB: 'Laboratory', PHARMACY: 'Pharmacy', IMAGING: 'Imaging', PROCEDURE: 'Procedures', CONSUMABLE: 'Consumables', BED_DAY: 'Ward and bed days', OTHER: 'Other patient services',
+};
+
 /** CliniTrack: a patient/payer invoice was finalised and is ready to be recognised in the ledger. */
 export const CliniTrackInvoiceFinalizedPayload = z.object({
   invoice_number: z.string().min(1),
@@ -255,6 +260,11 @@ export const PatientPaymentPayload = z.object({
    * transfer reference. Independent of the receipt number; M-PESA paybill payments are matched on it.
    */
   payment_reference: z.string().min(1).max(100).optional(),
+  /**
+   * The visit the payment was taken for, as `encounter_ref` on its invoices. Such a payment (a deposit included) only
+   * settles that visit's invoices, and is held for them when they have not arrived yet (A-AR-10).
+   */
+  encounter_ref: z.string().min(1).max(80).optional(),
 });
 export type PatientPaymentPayload = z.infer<typeof PatientPaymentPayload>;
 

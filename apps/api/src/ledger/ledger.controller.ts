@@ -8,7 +8,7 @@ import { JournalsService } from './journals.service';
 import { PeriodsService } from './periods.service';
 import { AccountsService } from './accounts.service';
 import { CreateJournalDto, ReverseJournalDto } from './dto/journal.dto';
-import { CashFlowClassDto, CreateAccountDto, CreatePeriodDto, PeriodTransitionDto } from './dto/ledger.dto';
+import { CashFlowClassDto, CreateAccountDto, CreatePeriodDto, PeriodTransitionDto, RevenueMappingDto } from './dto/ledger.dto';
 
 @ApiTags('ledger')
 @ApiBearerAuth()
@@ -45,6 +45,22 @@ export class LedgerController {
   @ApiOperation({ summary: 'Set the cash flow statement section of a balance sheet account (null: derive it from the account\'s use)' })
   setCashFlowClass(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CashFlowClassDto) {
     return this.accounts.setCashFlowClass(u, id, dto.cashFlowClass ?? null);
+  }
+
+  @Get('revenue-mappings')
+  @RequirePermissions(Permission.LEDGER_READ)
+  @ApiOperation({ summary: 'The revenue account each service type posts to, and the invoices waiting for one' })
+  @ApiQuery({ name: 'companyId' })
+  revenueMappings(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string) {
+    return this.accounts.revenueMappings(u, companyId);
+  }
+
+  @Post('revenue-mappings')
+  @HttpCode(200)
+  @RequirePermissions(Permission.ACCOUNT_MANAGE)
+  @ApiOperation({ summary: 'Set the revenue account a service type posts to, for invoices and credit notes booked from now on' })
+  setRevenueMapping(@CurrentUser() u: AuthUser, @Body() dto: RevenueMappingDto) {
+    return this.accounts.setRevenueMapping(u, dto);
   }
 
   @Get('periods')
