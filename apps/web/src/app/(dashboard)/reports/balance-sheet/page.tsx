@@ -46,6 +46,7 @@ export default function BalanceSheetPage() {
       <Card>
         <CardHeader
           title={d ? `${d.companyName} · at ${formatDate(d.asOf)}` : 'Balance sheet'}
+          menuTitle="Balance sheet"
           subtitle={d ? `Company-wide, in ${d.currency}, compared with ${formatDate(d.compareAsOf)}. Revenue less expenses not yet closed to retained earnings is shown as its own equity line.` : undefined}
           action={d ? <StatusBadge status={d.balanced ? 'POSTED' : 'DEAD_LETTER'} label={d.balanced ? 'Balanced' : `Out of balance by ${formatAmount(d.difference, '')}`} /> : null}
         />
