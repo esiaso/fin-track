@@ -55,6 +55,7 @@ export const NAV: NavGroup[] = [
       { title: 'New journal', href: '/journals/new', icon: FilePlus2, perm: P.JOURNAL_CREATE },
       { title: 'Trial balance', href: '/trial-balance', icon: Scale, perm: P.REPORT_READ },
       { title: 'Periods', href: '/periods', icon: CalendarClock },
+      { title: 'Revenue accounts', href: '/revenue-accounts', icon: Split },
       { title: 'Exchange rates', href: '/fx/rates', icon: Coins },
       { title: 'FX revaluation', href: '/fx/revaluation', icon: RefreshCcw },
     ],

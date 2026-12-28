@@ -426,7 +426,7 @@ export class ReceivablesService {
   openItemsFor(tx: Tx | PrismaService, companyId: string, k: DebtorKey, invoiceId?: string) {
     return tx.arItem.findMany({
       where: { companyId, party: k.party, payerId: k.party === 'PAYER' ? k.payerId! : undefined, patientRef: k.party === 'PATIENT' ? k.patientRef! : undefined, status: { in: ['POSTED', 'PARTIALLY_SETTLED'] }, invoiceId },
-      include: { invoice: { select: { invoiceNumber: true } }, line: { select: { lineNo: true, sourceLineId: true } } },
+      include: { invoice: { select: { invoiceNumber: true, encounterRef: true } }, line: { select: { lineNo: true, sourceLineId: true } } },
       orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     });
   }

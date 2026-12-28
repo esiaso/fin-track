@@ -288,6 +288,63 @@
         ]
       }
     },
+    "/api/v1/revenue-mappings": {
+      "get": {
+        "operationId": "LedgerController_revenueMappings",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The revenue account each service type posts to, and the invoices waiting for one",
+        "tags": [
+          "ledger"
+        ]
+      },
+      "post": {
+        "operationId": "LedgerController_setRevenueMapping",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevenueMappingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the revenue account a service type posts to, for invoices and credit notes booked from now on",
+        "tags": [
+          "ledger"
+        ]
+      }
+    },
     "/api/v1/periods": {
       "get": {
         "operationId": "LedgerController_listPeriods",
@@ -16535,6 +16592,30 @@
             "description": "Null returns the account to the class derived from its use"
           }
         }
+      },
+      "RevenueMappingDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "example": "IMAGING",
+            "description": "Service type as CliniTrack bills it, without the REVENUE: prefix"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An active, postable revenue account"
+          }
+        },
+        "required": [
+          "companyId",
+          "key",
+          "accountId"
+        ]
       },
       "CreatePeriodDto": {
         "type": "object",

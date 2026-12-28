@@ -100,6 +100,8 @@ function payment(msg: CliniTrackMessage, r: Record<string, unknown>, facility: F
     received_date: text(r.paymentDate) || kenyaDate(text(r.created)),
     ...(ext(r, 'cashierShift') ? { cashier_session_id: ext(r, 'cashierShift') } : {}),
     ...(reference ? { payment_reference: reference.slice(0, 100) } : {}),
+    // The visit whose bill was paid; none for a balance brought over from an old system.
+    ...(text(msg.correlation?.encounterId) ? { encounter_ref: text(msg.correlation?.encounterId) } : {}),
   };
   return {
     type: 'clinitrack.payment.received',

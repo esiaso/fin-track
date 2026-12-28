@@ -28,14 +28,23 @@ async function facility(tx: Tx, ev: InboxEvent, companyCode: string) {
   return f;
 }
 
-/** clinitrack.invoice.finalized -> receivable items by party + revenue journal (replaces the Increment 1 GL-only consumer). */
+/**
+ * clinitrack.invoice.finalized -> receivable items by party + revenue journal (replaces the Increment 1 GL-only consumer),
+ * then whatever the patient already paid for the visit is applied to it.
+ */
 @Injectable()
 export class CliniTrackInvoiceFinalizedHandler implements EventHandler {
   readonly eventType = 'clinitrack.invoice.finalized';
-  constructor(private readonly ar: ReceivablesService) {}
+  constructor(private readonly ar: ReceivablesService, private readonly receipts: ReceiptsService) {}
   async handle(tx: Tx, ev: InboxEvent): Promise<HandlerResult> {
     const p = parse(CliniTrackInvoiceFinalizedPayload, ev);
-    return this.ar.ingestInvoice(tx, ev, await facility(tx, ev, p.company_code), p);
+    const f = await facility(tx, ev, p.company_code);
+    if (p.encounter_ref) await this.receipts.lockVisit(tx, f.companyId, p.encounter_ref);
+    const result = await this.ar.ingestInvoice(tx, ev, f, p);
+    if (p.encounter_ref && p.patient_ref) {
+      await this.receipts.applyHeldForVisit(tx, f.companyId, { patientRef: p.patient_ref, encounterRef: p.encounter_ref, currency: p.currency, date: p.invoice_date });
+    }
+    return result;
   }
 }
 

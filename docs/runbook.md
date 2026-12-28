@@ -100,7 +100,7 @@ In FinTrack, by a cash approver:
 
 ## 4. Routine operations
 
-* **Dead-lettered events.** Open *Integration*, read the error, and fix the cause: usually a missing mapping, a closed period or a source-side defect. Then replay the event (`POST /api/v1/integration/inbox/{id}/replay`). Replays never double-post.
+* **Dead-lettered events.** Open *Integration*, read the error, and fix the cause: usually a missing mapping, a closed period or a source-side defect. A missing `REVENUE:` mapping is set under *General ledger → Revenue accounts*. Then replay the event (`POST /api/v1/integration/inbox/{id}/replay`). Replays never double-post.
 * **Exchange rates.** Each business day Treasury imports the CBK indicative rates file (*Exchange rates → Import daily rates*) and a Finance Controller or Chief Accountant approves it. A corrected rate is entered for the same day and approved; it replaces the old one for postings from then on. Events that dead-lettered for a missing rate are replayed after approval.
 * **Period close.** Approve the month-end closing rates, then prepare and approve the *FX revaluation* as at the last day of the month (it reverses on the first day of the next). Soft-close the period, clear the exception queues (AP matching, unapplied cash, unreconciled bank lines), check the trial balance and the sub-ledger reconciliations, then lock.
 * **Encryption key rotation (`PII_ENCRYPTION_KEY`).** Not yet automated (assumption A-OPS-02). Until it is, the key stays in KMS with access restricted to the deployment pipeline.

@@ -178,8 +178,6 @@ describe('CliniTrack SynergyOne messages', () => {
   it('rejects a whole claim with the payer’s code, and closes a cancelled one', async () => {
     const number = `INV-${randomUUID().slice(0, 6)}`;
     const lines = [{ charge: randomUUID(), type: 'IMAGING', cents: 250000 }];
-    // IMAGING has no revenue mapping in the fixtures until one is added.
-    await ctx.prisma.accountMapping.create({ data: { companyId: ctx.ref.company.id, mappingKey: 'REVENUE:IMAGING', accountId: ctx.ref.accounts['4010'] } });
     await take(invoiceMsg({ number, payer: { code: 'AAR', type: 'INSURER' }, lines }));
     const a = `CLM-${randomUUID().slice(0, 6)}`;
     await take(claimMsg({ number: a, invoice: number, status: 'SUBMITTED', lines }));
@@ -189,6 +187,96 @@ describe('CliniTrack SynergyOne messages', () => {
     expect(rejected.lines[0]).toMatchObject({ status: 'REJECTED' });
     await take(claimMsg({ number: a, invoice: number, status: 'CANCELLED', lines }));
     expect((await ctx.prisma.claim.findFirstOrThrow({ where: { claimNumber: a } })).status).toBe('CLOSED');
+  });
+
+  /** The same message for another patient and visit. */
+  function forVisit<T extends { correlation: { patientId: string; encounterId: string } }>(msg: T, patientId: string, encounterId: string): T {
+    return { ...msg, correlation: { ...msg.correlation, patientId, encounterId } };
+  }
+  const auth = (u: Parameters<TestCtx['token']>[0]) => ({ Authorization: `Bearer ${ctx.token(u)}` });
+  const owed = async (number: string) => {
+    const items = await ctx.prisma.arItem.findMany({ where: { companyId: ctx.ref.company.id, invoice: { invoiceNumber: number } } });
+    return items.reduce((a, i) => a + Number(i.amount) - Number(i.amountSettled), 0);
+  };
+  const receipt = (msg: ReturnType<typeof payment>) => ctx.prisma.remittance.findFirstOrThrow({ where: { sourceEntityId: msg.resource.id }, include: { allocations: { include: { item: { include: { invoice: true } } } } } });
+
+  it('applies money paid before the bill to the invoice when it arrives, and holds what is left', async () => {
+    const [pt, visit, number] = [`pt-${randomUUID().slice(0, 8)}`, randomUUID(), `INV-${randomUUID().slice(0, 6)}`];
+    const first = forVisit(payment({ amount: 1000, method: 'CASH' }), pt, visit);
+    const second = forVisit(payment({ amount: 800, method: 'CASH' }), pt, visit);
+    await take(first);
+    await take(second);
+    expect(await receipt(first)).toMatchObject({ status: 'UNALLOCATED', encounterRef: visit });
+
+    await take(forVisit(invoiceMsg({ number, lines: [{ charge: randomUUID(), type: 'CONSULTATION', cents: 150000 }] }), pt, visit));
+    expect(await owed(number)).toBe(0);
+    expect((await receipt(first)).status).toBe('ALLOCATED');
+    const rest = await receipt(second);
+    expect([rest.status, rest.amountAllocated.toFixed(2)]).toEqual(['PARTIALLY_ALLOCATED', '500.00']);
+  });
+
+  it('keeps a deposit for its own visit: an older bill stays owed', async () => {
+    const pt = `pt-${randomUUID().slice(0, 8)}`;
+    const [oldVisit, admission] = [randomUUID(), randomUUID()];
+    const [oldInv, newInv] = [`INV-${randomUUID().slice(0, 6)}`, `INV-${randomUUID().slice(0, 6)}`];
+    await take(forVisit(invoiceMsg({ number: oldInv, lines: [{ charge: randomUUID(), type: 'CONSULTATION', cents: 300000 }] }), pt, oldVisit));
+    const deposit = forVisit(payment({ amount: 5000, method: 'CASH' }), pt, admission);
+    await take(deposit);
+    expect(await owed(oldInv)).toBe(3000);
+    expect((await receipt(deposit)).status).toBe('UNALLOCATED');
+
+    await take(forVisit(invoiceMsg({ number: newInv, lines: [{ charge: randomUUID(), type: 'BED_DAY', cents: 600000 }] }), pt, admission));
+    expect([await owed(oldInv), await owed(newInv)]).toEqual([3000, 1000]);
+    expect((await receipt(deposit)).allocations.map((a) => a.item.invoice.invoiceNumber)).toEqual([newInv]);
+
+    // Paying off the old bill later is a payment on that visit.
+    await take(forVisit(payment({ amount: 3000, method: 'CASH' }), pt, oldVisit));
+    expect([await owed(oldInv), await owed(newInv)]).toEqual([0, 1000]);
+  });
+
+  it('matches a payment and its invoice even when they are processed at the same moment', async () => {
+    for (let i = 0; i < 5; i++) {
+      const [pt, visit, number] = [`pt-${randomUUID().slice(0, 8)}`, randomUUID(), `INV-${randomUUID().slice(0, 6)}`];
+      const pay = await post(forVisit(payment({ amount: 700, method: 'CASH' }), pt, visit)).expect(202);
+      const inv = await post(forVisit(invoiceMsg({ number, lines: [{ charge: randomUUID(), type: 'LAB_TEST', cents: 70000 }] }), pt, visit)).expect(202);
+      expect(await Promise.all([inbox.process(pay.body.id), inbox.process(inv.body.id)])).toEqual(['PROCESSED', 'PROCESSED']);
+      expect(await owed(number)).toBe(0);
+    }
+  });
+
+  it('keeps money in a pending refund out of the invoice', async () => {
+    const [pt, visit, number] = [`pt-${randomUUID().slice(0, 8)}`, randomUUID(), `INV-${randomUUID().slice(0, 6)}`];
+    const msg = forVisit(payment({ amount: 1000, method: 'CASH' }), pt, visit);
+    await take(msg);
+    const rem = await receipt(msg);
+    await http.post('/api/v1/cash/refunds').set(auth(ctx.ref.users.arOfficer)).send({ remittanceId: rem.id, amount: '400.00', reason: 'Overpaid deposit' }).expect(201);
+    await take(forVisit(invoiceMsg({ number, lines: [{ charge: randomUUID(), type: 'CONSULTATION', cents: 100000 }] }), pt, visit));
+    expect(await owed(number)).toBe(400);
+  });
+
+  it('books each kind of service to its own revenue account, which the controller can change', async () => {
+    const want: Record<string, string> = { IMAGING: '4030', PROCEDURE: '4040', CONSUMABLE: '4050', BED_DAY: '4060', OTHER: '4090' };
+    const number = `INV-${randomUUID().slice(0, 6)}`;
+    const lines = Object.keys(want).map((type, n) => ({ charge: randomUUID(), type, cents: 10000 * (n + 1) }));
+    await take(invoiceMsg({ number, lines }));
+    const inv = await ctx.prisma.arInvoice.findFirstOrThrow({ where: { invoiceNumber: number } });
+    const credits = await ctx.prisma.journalLine.findMany({ where: { journalId: inv.journalId!, credit: { gt: 0 } }, include: { account: true }, orderBy: { lineNo: 'asc' } });
+    expect(credits.map((l) => l.account.code)).toEqual(Object.values(want));
+
+    const companyId = ctx.ref.company.id;
+    const [controller, clerk] = [auth(ctx.ref.users.controller), auth(ctx.ref.users.arOfficer)];
+    const set = (who: Record<string, string>, accountId: string, key = 'IMAGING') => http.post('/api/v1/revenue-mappings').set(who).send({ companyId, key, accountId });
+    await set(clerk, ctx.ref.accounts['4010']).expect(403);
+    await set(controller, ctx.ref.accounts['1000']).expect(422);
+    await ctx.prisma.accountMapping.delete({ where: { companyId_mappingKey: { companyId, mappingKey: 'REVENUE:IMAGING' } } });
+    const held = await post(invoiceMsg({ number: `INV-${randomUUID().slice(0, 6)}`, lines: [{ charge: randomUUID(), type: 'IMAGING', cents: 5000 }] })).expect(202);
+    expect(await inbox.process(held.body.id)).toBe('FAILED');
+    const row = async () => ((await http.get(`/api/v1/revenue-mappings?companyId=${companyId}`).set(controller).expect(200)).body as { key: string }[]).find((r) => r.key === 'IMAGING');
+    expect(await row()).toMatchObject({ label: 'Imaging', account: null, waiting: 1 });
+    await set(controller, ctx.ref.accounts['4010']).expect(200);
+    expect(await inbox.process(held.body.id)).toBe('PROCESSED');
+    expect(await row()).toMatchObject({ account: { code: '4010' }, waiting: 0 });
+    await set(controller, ctx.ref.accounts['4030']).expect(200);
   });
 
   it('splits amounts to the cent and nets credits the same way every time', () => {

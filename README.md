@@ -7,6 +7,11 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**CliniTrack payments by visit, and revenue accounts.**
+
+* *Payments before the bill*: a payment CliniTrack takes for a visit (pay before service, an admission or surgical deposit) is held until that visit's invoice arrives, then applied to it automatically. It never clears a bill from another visit. `clinitrack.payment.received` has a new optional `encounter_ref`, filled from the visit CliniTrack already sends. Payments received before this change have no visit recorded and are still matched by hand.
+* *Revenue accounts*: imaging (4030), procedures (4040), consumables (4050), ward and bed days (4060) and other patient services (4090) each post to their own account. *General ledger → Revenue accounts* shows and changes the account for each service type (`account:manage`), with the number of invoices waiting for one.
+
 **Increment 27: Banking adapters (Equity Bank stub and M-PESA Daraja).**
 
 * *Bank connections*: each bank or M-PESA account can be connected to its channel: bank accounts to Equity Bank, M-PESA accounts to Safaricom's Daraja API, in the sandbox or production. Only cash approvers (`cash:approve`) create or change a connection; credentials are encrypted, never shown again, and every change is audited without their values.

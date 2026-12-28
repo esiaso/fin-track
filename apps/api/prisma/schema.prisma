@@ -1023,6 +1023,7 @@ model ArInvoice {
   @@unique([companyId, sourceEntityId, sourceVersion])
   @@index([companyId, invoiceNumber])
   @@index([companyId, patientRef])
+  @@index([companyId, encounterRef])
   @@map("ar_invoices")
 }
 
@@ -1209,6 +1210,8 @@ model Remittance {
   fxRate            Decimal          @default(1) @map("fx_rate") @db.Decimal(20, 10)
   /// CliniTrack cashier session the patient receipt was taken in (Increment 23).
   cashierSessionRef String?          @map("cashier_session_ref")
+  /// The CliniTrack visit a patient payment was taken for: it settles only that visit's invoices (A-AR-10).
+  encounterRef      String?          @map("encounter_ref")
 
   lines       RemittanceLine[]
   allocations ArAllocation[]
@@ -1216,6 +1219,7 @@ model Remittance {
   @@unique([companyId, party, reference])
   @@index([companyId, status])
   @@index([companyId, paymentReference])
+  @@index([companyId, encounterRef])
   @@map("ar_remittances")
 }
 

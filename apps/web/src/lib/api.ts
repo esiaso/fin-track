@@ -26,6 +26,8 @@ export async function api<T>(path: string, init: RequestInit & { idempotencyKey?
 
 export interface Company { id: string; code: string; name: string; baseCurrency: string; facilities: { id: string; code: string; name: string }[] }
 export interface Account { id: string; code: string; name: string; type: string; controlType: string; isPostable: boolean; active: boolean }
+/** The revenue account a CliniTrack service type posts to, and how many invoices are held up without one. */
+export interface RevenueMappingRow { key: string; label: string; account: { id: string; code: string; name: string } | null; waiting: number }
 export interface Period { id: string; code: string; startDate: string; endDate: string; status: 'OPEN' | 'SOFT_CLOSED' | 'LOCKED' }
 export interface JournalLine { id: string; lineNo: number; accountId: string; currency: string; debit: string; credit: string; description: string | null; account?: { code: string; name: string } }
 export interface Journal {
