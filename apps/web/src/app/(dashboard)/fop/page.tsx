@@ -71,7 +71,7 @@ export default function FopRegister() {
                 const rows = lines.filter((l) => l.definition.area === a.area);
                 if (!rows.length) return null;
                 return [
-                  <TR key={`area-${a.area}`}><TD colSpan={7} className="bg-gray-1 py-2 text-xs font-semibold uppercase tracking-wide dark:bg-white/[0.03]">{a.area}. {a.name}</TD></TR>,
+                  <TR key={`area-${a.area}`} data-subsection={`${a.area}. ${a.name}`}><TD colSpan={7} className="bg-gray-1 py-2 text-xs font-semibold uppercase tracking-wide dark:bg-white/[0.03]">{a.area}. {a.name}</TD></TR>,
                   ...rows.map((l) => {
                     const k = l.definition;
                     return (

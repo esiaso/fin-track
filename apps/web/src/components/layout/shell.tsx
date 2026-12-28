@@ -1,16 +1,18 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { session } from '@/lib/session';
 import { Sidebar } from './sidebar';
 import { Header } from './header';
 import { NAV } from './nav';
+import { PageMenu } from './page-menu';
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
+  const main = useRef<HTMLElement>(null);
   const [authed, setAuthed] = useState(false);
   // Every screen needs a signed-in user: no (or an expired) token goes to the sign-in page and comes back afterwards.
   useEffect(() => {
@@ -28,7 +30,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <Sidebar open={open} onClose={() => setOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header onMenu={() => setOpen(true)} title={title} />
-        <main className="mx-auto w-full max-w-screen-2xl flex-1 p-4 md:p-6 2xl:p-10">{children}</main>
+        <div className="flex flex-1 items-start">
+          <main ref={main} className="mx-auto w-full min-w-0 max-w-screen-2xl flex-1 p-4 md:p-6 2xl:p-10">{children}</main>
+          <PageMenu key={pathname} mainRef={main} />
+        </div>
       </div>
     </div>
   );

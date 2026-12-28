@@ -49,7 +49,7 @@ test.describe.serial('month-end close', () => {
     await dead.getByRole('button', { name: 'Sign off' }).click();
     await expect(dead).toContainText('Signed off');
     await expect(dead).toContainText('Duplicate of KMS-8902, correctly refused');
-    await expect(page.getByText('Sign-off history')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign-off history' })).toBeVisible();
     expect(w.apiFailures).toEqual([]);
     expect(w.consoleErrors).toEqual([]);
   });

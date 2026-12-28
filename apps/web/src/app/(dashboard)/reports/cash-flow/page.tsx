@@ -55,6 +55,7 @@ export default function CashFlowPage() {
       <Card>
         <CardHeader
           title={d ? d.companyName : 'Cash flow statement'}
+          menuTitle="Cash flow statement"
           subtitle={d ? `Indirect method, ${formatDate(d.from)} to ${formatDate(d.to)}, compared with ${formatDate(d.compareFrom)} to ${formatDate(d.compareTo)}. Base currency (${d.currency}).` : undefined}
           action={d ? <StatusBadge status={d.ties ? 'REVIEWED' : 'STALE'} label={d.ties ? 'Ties to cash' : 'Does not tie to cash'} /> : undefined}
         />
@@ -116,7 +117,7 @@ export default function CashFlowPage() {
   );
 }
 
-const Head = ({ children }: { children: React.ReactNode }) => <tr><td colSpan={3} className="px-4 pb-1 pt-4 font-semibold text-dark dark:text-white">{children}</td></tr>;
+const Head = ({ children }: { children: string }) => <tr data-subsection={children}><td colSpan={3} className="px-4 pb-1 pt-4 font-semibold text-dark dark:text-white">{children}</td></tr>;
 const Sub = ({ children }: { children: React.ReactNode }) => <tr><td colSpan={3} className="px-4 py-1 text-xs uppercase tracking-wide text-dark-5">{children}</td></tr>;
 function Line({ label, a, b, strong, testId }: { label: string; a: string; b: string; strong?: boolean; testId?: string }) {
   return (

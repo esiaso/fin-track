@@ -1,7 +1,7 @@
 'use client';
 
 import { Menu, Search, Bell, LogOut } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, Company } from '@/lib/api';
 import { session } from '@/lib/session';
@@ -13,6 +13,14 @@ import { Logo } from './logo';
 export function Header({ onMenu, title }: { onMenu: () => void; title: string }) {
   const [claims, setClaims] = useState<ReturnType<typeof session.claims>>(null);
   useEffect(() => setClaims(session.claims()), []);
+  const bar = useRef<HTMLElement>(null);
+  // The bar grows when its title wraps; whatever sits or scrolls below it goes by its real height.
+  useEffect(() => {
+    if (!bar.current) return;
+    const size = new ResizeObserver(([e]) => document.documentElement.style.setProperty('--header-height', `${Math.round(e.borderBoxSize[0].blockSize)}px`));
+    size.observe(bar.current);
+    return () => size.disconnect();
+  }, []);
   const { companyId, setCompanyId } = useCompany();
   const companies = useQuery({ queryKey: ['companies'], queryFn: () => api<Company[]>('/companies'), retry: false });
 
@@ -24,7 +32,7 @@ export function Header({ onMenu, title }: { onMenu: () => void; title: string })
   const initials = (claims?.roles?.[0]?.role ?? 'FT').split('_').map((p) => p[0]).join('').slice(0, 2);
 
   return (
-    <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-stroke bg-white px-4 py-4 dark:border-stroke-dark dark:bg-surface-dark md:px-6 2xl:px-10">
+    <header ref={bar} className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-stroke bg-white px-4 py-4 dark:border-stroke-dark dark:bg-surface-dark md:px-6 2xl:px-10">
       <div className="flex items-center gap-3">
         <button onClick={onMenu} className="rounded-lg border border-stroke p-2 text-dark dark:border-stroke-dark dark:text-white lg:hidden" aria-label="Open menu"><Menu size={20} /></button>
         <span className="lg:hidden"><Logo compact /></span>
