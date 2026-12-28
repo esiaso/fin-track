@@ -24,8 +24,8 @@ def _project(req: BudgetRequest, v: VoteHead) -> tuple[Decimal, Decimal, Decimal
     months = [float(p.amount) for p in sorted(v.months, key=lambda p: p.period)]
     if len(months) >= 2:
         closed = sum((p.amount for p in v.months), ZERO)
-        period_months = (req.end.year - req.start.year) * 12 + req.end.month - req.start.month + 1
-        remaining = max(period_months - len(months), 0)
+        year, month = map(int, max(p.period for p in v.months).split("-"))  # quiet months before the first spending are not in the list
+        remaining = max((req.end.year - year) * 12 + req.end.month - month, 0)
         average = mean(months)
         method: BudgetMethod
         if len(months) >= 6:
@@ -73,10 +73,13 @@ def forecast_budget(req: BudgetRequest) -> BudgetResponse:
     def add(v: VoteHead, rule: str, title: str, exposure: Decimal, confidence: float, evidence: list[Evidence], explanation: str, recommendation: str) -> None:
         if exposure < req.materiality:
             return
+        risk = classify(exposure, req.materiality, confidence)
+        if rule == "BUDGET_UNDERUSED" and risk in ("HIGH", "CRITICAL"):
+            risk = "MEDIUM"  # unspent money is worth a question, not an alarm
         findings.append(
             Finding(
                 rule=rule, category="BUDGET_COMPLIANCE", domain="BUDGET", title=title, period=period, key=f"{v.id}|{period}", subject=v.id,
-                facility=v.facility, department=v.department, exposure=q4(exposure), risk=classify(exposure, req.materiality, confidence), confidence=confidence,
+                facility=v.facility, department=v.department, exposure=q4(exposure), risk=risk, confidence=confidence,
                 evidence=evidence, explanation=explanation, recommendation=recommendation,
             )
         )  # fmt: skip
@@ -94,8 +97,9 @@ def forecast_budget(req: BudgetRequest) -> BudgetResponse:
         base = [money("Budget", v.appropriation), money("Spent to date", v.actual), money("Ordered or received, not yet in the ledger", v.committed)]
         if status == "OVER":
             over = -v.available
+            requested = max(v.appropriation - v.available - v.actual - v.committed, ZERO)
             add(
-                v, "BUDGET_OVERRUN", "Vote head is over its budget", over, 0.95, [*base, money("Over budget by", over)],
+                v, "BUDGET_OVERRUN", "Vote head is over its budget", over, 0.95, [*base, money("Requested, not yet ordered", requested), money("Over budget by", over)],
                 f"{{PLACE}} has used {cash(over)} more than its budget of {cash(v.appropriation)}, counting {cash(v.actual)} already spent and what is ordered or requested.",
                 "Stop new orders on this vote head, or raise a budget revision or a virement for approval.",
             )  # fmt: skip

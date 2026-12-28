@@ -21,7 +21,10 @@ const BUDGET_STATUS: Record<string, string> = { OVER: 'Over budget', LIKELY_OVER
 const BUDGET_ORDER = Object.keys(BUDGET_STATUS);
 const change = (v: string | null) => (v === null ? 'no month before to compare' : `${Number(v) > 0 ? '+' : ''}${v}% on the month before`);
 const link = 'font-medium text-primary hover:underline dark:text-primary-light';
-const used = (r: BudgetForecastRow) => (Number(r.appropriation) > 0 ? (Number(r.actual) / Number(r.appropriation)) * 100 : null);
+/** Spent, ordered or requested, as the budget page counts it. */
+const taken = (r: BudgetForecastRow) => Number(r.appropriation) - Number(r.available);
+const used = (r: BudgetForecastRow) => (Number(r.appropriation) > 0 ? (taken(r) / Number(r.appropriation)) * 100 : null);
+const others = (n: number) => `${n === 1 ? 'One balance' : `${n} balances`} in other currencies ${n === 1 ? 'is' : 'are'} not in these totals.`;
 
 export default function IntelligencePage() {
   const { companyId } = useCompany();
@@ -62,7 +65,7 @@ export default function IntelligencePage() {
               <tbody>
                 {d?.findings.top.map((f) => (
                   <TR key={f.id}>
-                    <TD className="max-w-[380px] whitespace-normal"><Link className={link} href={`/intelligence/findings/${f.id}`}>{f.title}</Link><div className="text-xs text-dark-5 dark:text-dark-6">{f.findingNo} · {FINDING_CATEGORY_LABEL[f.category]} · confidence {confidence(f.confidence)}</div></TD>
+                    <TD className="min-w-[240px] max-w-[380px] whitespace-normal"><Link className={link} href={`/intelligence/findings/${f.id}`}>{f.title}</Link><div className="text-xs text-dark-5 dark:text-dark-6">{f.findingNo} · {FINDING_CATEGORY_LABEL[f.category]} · confidence {confidence(f.confidence)}</div></TD>
                     <TD>{monthName(f.period)}</TD>
                     <TD className="whitespace-normal">{f.costCentre ?? f.department ?? f.facility ?? 'Whole company'}</TD>
                     <TD className="text-right">{formatAmount(f.exposure, f.currency)}</TD>
@@ -90,20 +93,20 @@ export default function IntelligencePage() {
               <div className="h-[230px]"><LiquidityChart weeks={weeks} minimum={d.cash.data.minimum_cash} /></div>
               <p className="mt-3 text-sm text-dark-5 dark:text-dark-6">
                 {lowest && <>Lowest expected balance <b className="text-dark dark:text-white">{formatAmount(lowest.closing_expected, d.cash.currency)}</b> in week {lowest.week}. </>}
-                {d.cash.data.trend_used ? `Booked items plus what ${d.cash.data.history_weeks} weeks of bank activity suggest is still to come.` : `Booked items only: ${d.cash.data.history_weeks} weeks of bank activity is too little to add a trend.`}
+                {d.cash.data.trend_used ? `Booked items plus what ${d.cash.data.history_weeks} weeks of bank activity suggest is still to come.` : 'Booked items only: there is too little bank activity on record to add a trend.'}
               </p>
             </CardBody>
           </Card>
         )}
         {d?.cash && (
-          <Card className="col-span-12 xl:col-span-6">
-            <CardHeader title="Cash-flow forecast" subtitle="Booked, and booked plus the usual trend" />
+          <Card className="col-span-12">
+            <CardHeader title="Cash-flow forecast" subtitle={d.cash.data.trend_used ? 'What is booked, and what to expect with the usual trend added' : 'Receipts and payments already booked, by week'} />
             <div className="scrollbar-thin mt-4 max-h-[360px] overflow-y-auto">
               <Table>
-                <THead><tr><TH>Week to</TH><TH className="text-right">Booked in</TH><TH className="text-right">Booked out</TH><TH className="text-right">Expected in</TH><TH className="text-right">Expected out</TH><TH className="text-right">Closing</TH></tr></THead>
+                <THead><tr><TH>Week to</TH><TH className="text-right">Booked in</TH><TH className="text-right">Booked out</TH>{d.cash.data.trend_used && <><TH className="text-right">Expected in</TH><TH className="text-right">Expected out</TH></>}<TH className="text-right">Closing</TH></tr></THead>
                 <tbody>
                   {weeks.map((w) => (
-                    <TR key={w.week}><TD>{formatDate(w.end)}</TD>{[w.known_in, w.known_out, w.expected_in, w.expected_out].map((v, i) => <TD key={i} className="text-right">{formatAmount(v, '')}</TD>)}<TD className={`text-right font-medium ${Number(w.closing_expected) < Number(d.cash!.data.minimum_cash) ? 'text-red dark:text-red' : ''}`}>{formatAmount(w.closing_expected, '')}</TD></TR>
+                    <TR key={w.week}><TD>{formatDate(w.end)}</TD>{[w.known_in, w.known_out, ...(d.cash!.data.trend_used ? [w.expected_in, w.expected_out] : [])].map((v, i) => <TD key={i} className="text-right">{formatAmount(v, '')}</TD>)}<TD className={`text-right font-medium ${Number(w.closing_expected) < Number(d.cash!.data.minimum_cash) ? 'text-red dark:text-red' : ''}`}>{formatAmount(w.closing_expected, '')}</TD></TR>
                   ))}
                 </tbody>
               </Table>
@@ -111,7 +114,7 @@ export default function IntelligencePage() {
           </Card>
         )}
         {d?.collections && (
-          <Card className="col-span-12 xl:col-span-6">
+          <Card className="col-span-12">
             <CardHeader title="Collection performance" subtitle={`Billed and collected by month, ${ccy}`} action={<Link className={`text-sm ${link}`} href="/ar/collections">Collections</Link>} />
             <CardBody>
               <div className="h-[260px]"><MonthlyPair rows={d.collections.map((c) => ({ period: c.period, a: c.billed, b: c.collected }))} names={['Billed', 'Collected']} /></div>
@@ -124,18 +127,16 @@ export default function IntelligencePage() {
             <CardHeader title="Budget utilisation" subtitle={`Spent to ${formatDate(d.budget.asOf)} and forecast to ${formatDate(d.budget.data.end)}, ${d.budget.currency}`} action={<Link className={`text-sm ${link}`} href="/budgets">Budget vs actual</Link>} />
             <div className="scrollbar-thin mt-4 max-h-[460px] overflow-y-auto">
               <Table>
-                <THead><tr><TH>Vote head</TH><TH className="text-right">Budget</TH><TH className="text-right">Spent</TH><TH className="min-w-[150px]">Used</TH><TH className="text-right">Forecast at year end</TH><TH className="text-right">Likely range</TH><TH>Outlook</TH></tr></THead>
+                <THead><tr><TH>Vote head</TH><TH>Outlook</TH><TH className="text-right">Budget</TH><TH className="text-right">Spent</TH><TH className="text-right">Ordered or requested</TH><TH>Used</TH><TH className="text-right">Forecast at period end</TH></tr></THead>
                 <tbody>
                   {budget.map((r) => {
                     const u = used(r);
                     return (
                       <TR key={r.id}>
-                        <TD><Link className={link} href={r.path}>{r.label}</Link></TD>
-                        <TD className="text-right">{formatAmount(r.appropriation, '')}</TD><TD className="text-right">{formatAmount(r.actual, '')}</TD>
+                        <TD className="min-w-[180px] whitespace-normal"><Link className={link} href={r.path}>{r.label}</Link></TD><TD><StatusBadge status={r.status} label={BUDGET_STATUS[r.status]} /></TD>
+                        <TD className="text-right">{formatAmount(r.appropriation, '')}</TD><TD className="text-right">{formatAmount(r.actual, '')}</TD><TD className="text-right">{formatAmount(Math.max(0, taken(r) - Number(r.actual)).toFixed(2), '')}</TD>
                         <TD>{u === null ? '—' : <div className="flex items-center gap-2"><div className="h-2 w-24 rounded bg-gray-2 dark:bg-white/10"><div className={`h-2 rounded ${u > 100 ? 'bg-red' : 'bg-suite'}`} style={{ width: `${Math.min(100, u)}%` }} /></div><span className="text-xs">{u.toFixed(0)}%</span></div>}</TD>
-                        <TD className="text-right">{r.method === 'NONE' ? '—' : formatAmount(r.forecast, '')}</TD>
-                        <TD className="text-right text-xs">{r.method === 'NONE' ? '—' : `${formatAmount(r.low, '')} to ${formatAmount(r.high, '')}`}</TD>
-                        <TD><StatusBadge status={r.status} label={BUDGET_STATUS[r.status]} /></TD>
+                        <TD className="text-right">{r.method === 'NONE' ? '—' : <>{formatAmount(r.forecast, '')}<div className="text-xs text-dark-5 dark:text-dark-6">likely {formatAmount(r.low, '')} to {formatAmount(r.high, '')}</div></>}</TD>
                       </TR>
                     );
                   })}
@@ -152,7 +153,7 @@ export default function IntelligencePage() {
               <AgeingBars buckets={d.receivables.buckets} currency={ccy} />
               {!!d.receivables.priority.length && <h3 className="mb-2 mt-6 text-sm font-semibold text-dark dark:text-white">Who to follow up first</h3>}
               <ul className="space-y-2 text-sm">{d.receivables.priority.map((r) => <li key={r.name} className="flex flex-wrap justify-between gap-x-4 text-dark dark:text-white"><span>{r.name}</span><span>{formatAmount(r.overdue, ccy)} late{Number(r.over90) > 0 ? <span className="text-dark-5 dark:text-dark-6">, {formatAmount(r.over90, '')} over 90 days</span> : null}</span></li>)}</ul>
-              {!!d.receivables.otherCurrencies && <p className="mt-4 text-xs text-dark-5 dark:text-dark-6">{d.receivables.otherCurrencies} balances in other currencies are not in these totals.</p>}
+              {!!d.receivables.otherCurrencies && <p className="mt-4 text-xs text-dark-5 dark:text-dark-6">{others(d.receivables.otherCurrencies)}</p>}
             </CardBody>
           </Card>
         )}
@@ -163,7 +164,7 @@ export default function IntelligencePage() {
               <AgeingBars buckets={d.payables.buckets} currency={ccy} />
               {!!d.payables.largest.length && <h3 className="mb-2 mt-6 text-sm font-semibold text-dark dark:text-white">Largest unpaid invoices</h3>}
               <ul className="space-y-2 text-sm">{d.payables.largest.map((r) => <li key={r.id} className="flex flex-wrap justify-between gap-x-4 text-dark dark:text-white"><span><Link className={link} href={`/ap/invoices/${r.id}`}>{r.invoice}</Link> {r.supplier}</span><span>{formatAmount(r.open, ccy)} <span className="text-dark-5 dark:text-dark-6">due {formatDate(r.due)}</span></span></li>)}</ul>
-              {!!d.payables.otherCurrencies && <p className="mt-4 text-xs text-dark-5 dark:text-dark-6">{d.payables.otherCurrencies} balances in other currencies are not in these totals.</p>}
+              {!!d.payables.otherCurrencies && <p className="mt-4 text-xs text-dark-5 dark:text-dark-6">{others(d.payables.otherCurrencies)}</p>}
             </CardBody>
           </Card>
         )}

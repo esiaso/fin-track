@@ -50,6 +50,8 @@ export function MonthlyPair({ rows, names }: { rows: { period: string; a: string
 export function LiquidityChart({ weeks, minimum }: { weeks: { week: number; end: string; closing_expected: string; closing_cautious: string | null }[]; minimum: string }) {
   const c = useChartColours();
   const cautious = weeks.some((w) => w.closing_cautious !== null);
+  // The label sits on the side of the line that has room for it.
+  const below = Math.max(...weeks.map((w) => Number(w.closing_expected))) <= Number(minimum);
   const data = weeks.map((w) => ({ week: `W${w.week}`, end: w.end, Expected: Number(w.closing_expected), ...(cautious ? { 'Cautious case': Number(w.closing_cautious) } : {}) }));
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -59,7 +61,7 @@ export function LiquidityChart({ weeks, minimum }: { weeks: { week: number; end:
         <YAxis tickFormatter={compact} {...axis(c)} />
         <Tooltip {...tip(c)} labelFormatter={(w, p) => `${w}, to ${formatDate(p?.[0]?.payload?.end)}`} />
         <Legend {...legend(c)} />
-        <ReferenceLine y={Number(minimum)} stroke={c.ink} strokeDasharray="4 4" label={{ value: Number(minimum) ? 'Lowest allowed' : 'Zero', position: 'insideBottomRight', fontSize: 11, fill: c.ink }} />
+        <ReferenceLine y={Number(minimum)} stroke={c.ink} strokeDasharray="4 4" label={{ value: Number(minimum) ? 'Lowest allowed' : 'Zero', position: below ? 'insideTopRight' : 'insideBottomRight', fontSize: 11, fill: c.ink }} />
         <Line dataKey="Expected" stroke={c.a} strokeWidth={2} dot={false} activeDot={{ r: 5 }} />
         {cautious && <Line dataKey="Cautious case" stroke={c.b} strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={{ r: 5 }} />}
       </LineChart>

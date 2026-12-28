@@ -50,6 +50,8 @@ services:
       S3_SECRET_ACCESS_KEY: fintrack-dev-only
       S3_FORCE_PATH_STYLE: "true"
       S3_CREATE_BUCKET: "true"
+      INTELLIGENCE_URL: http://intelligence:8000
+      INTELLIGENCE_SERVICE_TOKEN: ${INTELLIGENCE_SERVICE_TOKEN:-dev-only-intelligence-token}
     depends_on:
       postgres: { condition: service_healthy }
 
@@ -72,6 +74,14 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_started }
+
+  # Finance intelligence: private analysis service, no database access and no published port.
+  intelligence:
+    build: { context: ., dockerfile: apps/intelligence/Dockerfile }
+    environment:
+      INTELLIGENCE_SERVICE_TOKEN: ${INTELLIGENCE_SERVICE_TOKEN:-dev-only-intelligence-token}
+      INTELLIGENCE_LLM_ENABLED: ${INTELLIGENCE_LLM_ENABLED:-false}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
   web:
     # Locally the API is on its own port; production images use the same-origin default (/api/v1).

@@ -91,7 +91,6 @@ class Detector:
         groups: dict[tuple, list[Transaction]] = defaultdict(list)
         for t in self.by_kind["AP_INVOICE"]:
             groups[(t.party, t.amount)].append(t)
-        pairs = 0
         for same in groups.values():
             for i, later in enumerate(same):
                 if not self.recent(later):
@@ -100,7 +99,6 @@ class Detector:
                     gap = (later.date - earlier.date).days
                     if gap > 60:
                         break
-                    pairs += 1
                     a, b = later.number_key or "", earlier.number_key or ""
                     in_sequence = sequential(a, b)
                     alike = bool(a and b) and nearly_same_number(a, b) and not in_sequence
@@ -118,19 +116,17 @@ class Detector:
                         recommendation="Compare both documents with the delivery note. If they are the same bill, hold the later one and ask the supplier for a credit note through SupplyTrack.",
                     )  # fmt: skip
                     break
-        self.tested["DUPLICATE_INVOICE"] = pairs
+        self.tested["DUPLICATE_INVOICE"] = sum(1 for t in self.by_kind["AP_INVOICE"] if self.recent(t))
 
     def duplicate_payments(self) -> None:
         groups: dict[tuple, list[Transaction]] = defaultdict(list)
         for t in self.by_kind["AP_PAYMENT"]:
             groups[(t.party, t.amount)].append(t)
-        pairs = 0
         for same in groups.values():
             for earlier, later in pairwise(same):
                 gap = (later.date - earlier.date).days
                 if not self.recent(later) or later.group == earlier.group or gap > 10:
                     continue
-                pairs += 1
                 a, b = later.number_key or "", earlier.number_key or ""
                 alike = bool(a and b) and nearly_same_number(a, b) and not sequential(a, b)
                 same_ref = bool(later.same_key) and later.same_key == earlier.same_key
@@ -142,7 +138,7 @@ class Detector:
                     explanation=f"{{PARTY}} was paid {self.cash(later.amount)} twice, {gap} days apart, in two separate payment runs ({{T2}}, then {{T1}}). The second payment is at risk if both settle the same bill.",
                     recommendation="Check what each payment settled. If the second was not owed, agree a refund or a credit note with the supplier before the next payment run.",
                 )  # fmt: skip
-        self.tested["DUPLICATE_PAYMENT"] = pairs
+        self.tested["DUPLICATE_PAYMENT"] = sum(1 for t in self.by_kind["AP_PAYMENT"] if self.recent(t))
 
     def duplicate_keys(self) -> None:
         """Receipts, bank lines and journals that carry the same identifying key."""
@@ -330,7 +326,7 @@ class Detector:
             if points < 3:
                 continue
             reasons = [s for _, s in signs]
-            joined = reasons[0] if len(reasons) == 1 else ", ".join(reasons[:-1]) + " and " + reasons[-1]
+            joined = reasons[0] if len(reasons) == 1 else "; ".join(reasons[:-1]) + "; and " + reasons[-1]
             self.add(
                 rule="SUSPICIOUS_JOURNAL", category="SUSPICIOUS_ADJUSTMENT", title="Manual journal needs a second look", suspect=t,
                 exposure=t.amount, confidence=round(min(0.9, 0.45 + 0.08 * points), 2),
@@ -422,7 +418,7 @@ class Detector:
         self.supplier_new_account()
         self.expenditure_trends()
         idle = sorted(rule for rule, n in self.tested.items() if n == 0)
-        notes = [f"Not enough history yet for: {', '.join(idle)}."] if idle else []
+        notes = [f"No records to check, or too little history, for: {', '.join(rule.replace('_', ' ').lower() for rule in idle)}."] if idle else []
         self.findings.sort(key=lambda f: (-f.exposure * Decimal(str(f.confidence)), f.rule))
         return AnomalyResponse(engine_version=ENGINE_VERSION, findings=self.findings, tested=self.tested, notes=notes)
 

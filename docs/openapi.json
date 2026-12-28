@@ -12921,6 +12921,629 @@
         ]
       }
     },
+    "/api/v1/intelligence/dashboard": {
+      "get": {
+        "operationId": "IntelligenceController_view",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Performance, cash, budgets, ageing, collections and open findings; sections the caller may not read are null",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/runs": {
+      "get": {
+        "operationId": "IntelligenceController_listRuns",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recent analyses with their control totals",
+        "tags": [
+          "Finance intelligence"
+        ]
+      },
+      "post": {
+        "operationId": "IntelligenceController_requestRun",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Queue an analysis; the worker runs it",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/quality": {
+      "get": {
+        "operationId": "IntelligenceController_quality",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "How often each rule has been right, from closed findings",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/officers": {
+      "get": {
+        "operationId": "IntelligenceController_officers",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      },
+      "put": {
+        "operationId": "IntelligenceController_setOfficer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainOfficerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Choose who gets new findings of one kind",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings": {
+      "get": {
+        "operationId": "IntelligenceController_list",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "ACTIVE: everything not closed",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "OPEN",
+                "ASSIGNED",
+                "INVESTIGATING",
+                "AWAITING_REVIEW",
+                "CLOSED"
+              ]
+            }
+          },
+          {
+            "name": "risk",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH",
+                "CRITICAL"
+              ]
+            }
+          },
+          {
+            "name": "domain",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LEDGER",
+                "AP",
+                "AR",
+                "CASH",
+                "PAYROLL",
+                "DOCTORS",
+                "BUDGET"
+              ]
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DUPLICATE_TRANSACTION",
+                "UNUSUAL_SUPPLIER_PAYMENT",
+                "UNUSUAL_CASH_MOVEMENT",
+                "UNUSUAL_FREQUENCY",
+                "SUSPICIOUS_ADJUSTMENT",
+                "OUTSIDE_PATTERN",
+                "EXPENDITURE_TREND",
+                "BUDGET_COMPLIANCE",
+                "LIQUIDITY",
+                "RECEIVABLE_DELAY",
+                "COLLECTION_TREND"
+              ]
+            }
+          },
+          {
+            "name": "assignedTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "me",
+                "none"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Part of a finding number, title or transaction reference",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}": {
+      "get": {
+        "operationId": "IntelligenceController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A finding with its evidence, source transactions and history",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/candidates": {
+      "get": {
+        "operationId": "IntelligenceController_candidates",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/assign": {
+      "post": {
+        "operationId": "IntelligenceController_assign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignFindingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/start": {
+      "post": {
+        "operationId": "IntelligenceController_start",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/conclude": {
+      "post": {
+        "operationId": "IntelligenceController_conclude",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConcludeFindingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record the outcome; high and critical findings then wait for a second person",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/accept": {
+      "post": {
+        "operationId": "IntelligenceController_accept",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/return": {
+      "post": {
+        "operationId": "IntelligenceController_return",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/comments": {
+      "post": {
+        "operationId": "IntelligenceController_comment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/draft-journal": {
+      "post": {
+        "operationId": "IntelligenceController_draftJournal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftJournalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn the proposed correction into a draft journal, which still needs approval and posting by others",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "HealthController_live",
@@ -19640,6 +20263,8 @@
               "TARIFF_PRICE_TOLERANCE",
               "BILLING_UNBILLED_NOTE_DAYS",
               "CLAIM_TIME_BAR_WARN_DAYS",
+              "INTELLIGENCE_MATERIALITY",
+              "MINIMUM_CASH_BALANCE",
               "PLAN_MAX_INSTALMENTS"
             ]
           },
@@ -20234,6 +20859,111 @@
           "disposalDate",
           "reason"
         ]
+      },
+      "RequestRunDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asOf": {
+            "type": "string",
+            "example": "2026-11-30",
+            "description": "Analyse the records up to this date; today when left out"
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
+      "DomainOfficerDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "domain": {
+            "type": "string",
+            "enum": [
+              "LEDGER",
+              "AP",
+              "AR",
+              "CASH",
+              "PAYROLL",
+              "DOCTORS",
+              "BUDGET"
+            ]
+          },
+          "userId": {
+            "type": "object",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Null: new findings start unassigned"
+          }
+        },
+        "required": [
+          "companyId",
+          "domain"
+        ]
+      },
+      "AssignFindingDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId"
+        ]
+      },
+      "ConcludeFindingDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "EXPLAINED",
+              "FALSE_ALARM"
+            ]
+          },
+          "resolution": {
+            "type": "string",
+            "description": "What was checked and what was done about it"
+          }
+        },
+        "required": [
+          "outcome",
+          "resolution"
+        ]
+      },
+      "FindingNoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "DraftJournalDto": {
+        "type": "object",
+        "properties": {
+          "journalDate": {
+            "type": "string",
+            "example": "2026-12-01",
+            "description": "Date of the correcting journal; today when left out"
+          }
+        }
       },
       "ControlDto": {
         "type": "object",

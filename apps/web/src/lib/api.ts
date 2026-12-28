@@ -809,7 +809,7 @@ export interface FindingDetail extends FindingRow {
 }
 export type LedgerFigures = { revenue: string; expenditure: string; surplus: string };
 export interface CashForecastWeek { week: number; start: string; end: string; known_in: string; known_out: string; expected_in: string; expected_out: string; closing_known: string; closing_expected: string; closing_cautious: string | null }
-export interface BudgetForecastRow { id: string; label: string; path: string; appropriation: string; actual: string; forecast: string; low: string; high: string; method: string; months_used: number; status: string; confidence: number }
+export interface BudgetForecastRow { id: string; label: string; path: string; appropriation: string; actual: string; available: string; forecast: string; low: string; high: string; method: string; months_used: number; status: string; confidence: number }
 export interface AgeingTotals { buckets: Record<string, string>; total: string; otherCurrencies: number }
 export interface IntelligenceDashboard {
   currency: string; period: string; lastRun: { runNo: string; asOf: string; status: string; finishedAt: string } | null;

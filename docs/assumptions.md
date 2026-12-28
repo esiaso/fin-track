@@ -308,6 +308,19 @@ The 24 KPIs of the Financial Operations Framework. Where the framework leaves a 
 | A-TAR-09 | **Changing CliniTrack's prices from FinTrack.** With `CLINITRACK_INBOUND_URL` and its token set, an approved change waits for CliniTrack: accepted, its prices are written here from their date; refused (an unknown item, a payer with no tariff of its own), nothing changes in either system and the request shows the reason and can be sent again; unreachable, it is retried until it answers. If both systems change the same price, the later change applies. Prices committed here before CliniTrack's list first arrives are replaced by CliniTrack's from that day, and a price CliniTrack does not have ends. Prices for a payer FinTrack does not have are left out until it is added and CliniTrack resends. A contract discount in CliniTrack is not part of the price. | Implemented | Tariff & Costing Manager |
 | A-TAR-08 | **Coverage (KPI 6.1).** Active services added by the period end with any approved price (cash or payer) in force on the period end, over active services. Whether a service was active in the past is not kept, so today's active flag is used. | Implemented | Tariff & Costing Manager |
 
+## Finance intelligence (Increment 28)
+
+| ID | Assumption | Default implemented | Sign-off |
+|---|---|---|---|
+| A-FI-01 | **Smallest amount worth raising.** Findings below `INTELLIGENCE_MATERIALITY` in the rules table are not raised. The same amount sets the risk levels (5 times: medium; 20 times: high). | 10,000 in base currency | Finance Controller |
+| A-FI-02 | **Lowest cash balance.** The cash forecast warns when a week is expected to close below `MINIMUM_CASH_BALANCE` in the rules table. | 0 | Treasury Manager |
+| A-FI-03 | **Two people for high risk.** High and critical findings close only when a second person accepts the conclusion. The people who prepared or approved the records cannot investigate or review them. | Enforced | Finance Controller |
+| A-FI-04 | **Who sees findings.** People see findings only about records they may already read. The Hospital Executive role reads everything on the dashboard except payroll findings. | Implemented | Finance Controller |
+| A-FI-05 | **History needed.** Unusual amounts need 8 comparable records, spending trends 5 earlier months, the cash trend 12 weeks. With less, the rule says so and raises nothing. | Implemented | Finance Controller |
+| A-FI-06 | **Budget outlook.** Likely to go over is a forecast more than 5% above budget; underused is below 70% of budget after half the year. | Implemented | Finance Controller |
+| A-FI-07 | **Language model.** Explanations use FinTrack's standard text. Rewording by Claude is switched on only with the DPO's agreement. | Off | Data Protection Officer |
+| A-FI-08 | **Advanced models wait for history.** Payment-date prediction, seasonal and learned models start only after finance has reviewed the share of useful findings and the forecast error over enough months. | Not built | Finance Controller |
+
 ## Banking adapters (Increment 27)
 
 | ID | Assumption | Default implemented | Sign-off |

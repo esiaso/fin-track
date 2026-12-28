@@ -1199,6 +1199,11 @@ async function intelligence(ref: Awaited<ReturnType<typeof setUp>>) {
     problems.push(`[${step}] an analysis did not finish within two minutes (is the worker running?)`);
   };
   await idle();
+  // The same reclassification entered twice, five days apart, for the analysis to find.
+  for (const journalDate of ['2026-11-12', '2026-11-17']) {
+    const made = await call('maker', 'POST', '/journals', { companyId: C, journalDate, description: 'Ward income posted to other services, moved', lines: [{ accountId: ref.accounts['4090'], currency: 'KES', debit: '45000', credit: '0' }, { accountId: ref.accounts['4060'], currency: 'KES', debit: '0', credit: '45000' }] });
+    for (const [who, action] of [['maker', 'validate'], ['checker', 'approve'], ['checker', 'post']]) await call(who, 'POST', `/journals/${made.journal?.id}/${action}`, {});
+  }
   await call('checker', 'PUT', '/intelligence/officers', { companyId: C, domain: 'AP', userId: ref.users.apOfficer.id });
   await call('controller', 'POST', '/intelligence/runs', { companyId: C, asOf: '2026-11-30' });
   const run = await idle();

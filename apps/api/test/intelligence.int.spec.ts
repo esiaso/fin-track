@@ -163,6 +163,16 @@ async function booksDigest(ctx: TestCtx, companyId: string): Promise<string> {
     expect((await byRule('DUPLICATE_INVOICE')).stillDetected).toBe(true); // a look back proves nothing about today
   });
 
+  it('keeps one open finding for a condition that lasts, and takes in records that join it', async () => {
+    const overs = async () => (await all(ctx.ref.users.controller)).filter((f) => f.rule === 'BUDGET_OVERRUN');
+    const [now] = await overs();
+    await analyse('2026-12-20');
+    expect((await overs()).map((f) => [f.id, f.period])).toEqual([[now.id, '2026-12']]);
+    // the same November analysis again is a look back now: it changes nothing
+    await analyse();
+    expect((await overs()).map((f) => [f.id, f.period])).toEqual([[now.id, '2026-12']]);
+  });
+
   it('shows each person only findings about records they may read', async () => {
     const domains = async (who: Person) => [...new Set((await all(who)).map((f) => f.domain))].sort();
     expect(await domains(ctx.ref.users.controller)).toEqual(['AP', 'BUDGET', 'LEDGER', 'PAYROLL']);

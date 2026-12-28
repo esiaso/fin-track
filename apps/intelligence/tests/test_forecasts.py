@@ -8,12 +8,12 @@ from fintrack_intelligence.cashflow import choose, forecast_cash
 from fintrack_intelligence.schemas import BudgetRequest, CashFlowRequest
 
 
-def budget(months, appropriation="1200000", committed="0", available=None, as_of="2026-07-31", actual=None):
+def budget(months, appropriation="1200000", committed="0", available=None, as_of="2026-07-31", actual=None, first=1):
     spent = Decimal(actual or sum(months))
     head = {
         "id": "vh1", "appropriation": appropriation, "actual": str(spent), "committed": committed,
         "available": available or str(Decimal(appropriation) - spent - Decimal(committed)),
-        "months": [{"period": f"2026-{i:02d}", "amount": str(m)} for i, m in enumerate(months, start=1)],
+        "months": [{"period": f"2026-{i:02d}", "amount": str(m)} for i, m in enumerate(months, start=first)],
     }  # fmt: skip
     return forecast_budget(BudgetRequest.model_validate({"as_of": as_of, "currency": "KES", "start": "2026-01-01", "end": "2026-12-31", "materiality": "10000", "vote_heads": [head]}))
 
@@ -107,3 +107,8 @@ def test_falling_collections():
     months = [{"period": f"2026-{m:02d}", "billed": "100000", "collected": "90000" if m < 7 else "50000"} for m in range(1, 9)]
     [f] = cash(known=[(0, 0)], collections=months).findings
     assert f.rule == "COLLECTIONS_FALLING" and f.exposure == Decimal(80000)
+
+
+def test_a_vote_head_that_starts_late_is_forecast_to_the_end_of_the_year_only():
+    res = budget([100000] * 4, first=8, as_of="2026-11-30")
+    assert res.rows[0].forecast == Decimal(500000)  # four months spent and one to come, not eight

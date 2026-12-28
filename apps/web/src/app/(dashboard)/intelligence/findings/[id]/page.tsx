@@ -16,7 +16,7 @@ import { PageTitle } from '@/components/page-title';
 import { confidence, evidenceValue, monthName, recordOf, RISK_LABEL, SOURCE_PAGE, STATUS_LABEL, statusTone } from '@/components/intelligence/shared';
 import { formatAmount, formatDate } from '@/lib/utils';
 
-const EVENT: Record<string, string> = { RAISED: 'Raised', ASSIGNED: 'Assigned', STARTED: 'Investigation started', CONCLUDED: 'Conclusion recorded', ACCEPTED: 'Conclusion accepted', RETURNED: 'Sent back', COMMENT: 'Comment', JOURNAL_DRAFTED: 'Draft journal created' };
+const EVENT: Record<string, string> = { RAISED: 'Raised', ASSIGNED: 'Assigned', STARTED: 'Investigation started', CONCLUDED: 'Conclusion recorded', ACCEPTED: 'Conclusion accepted', RETURNED: 'Sent back', COMMENT: 'Comment', JOURNAL_DRAFTED: 'Draft journal created', REFRESHED: 'Brought up to date', NO_LONGER_DETECTED: 'No longer seen' };
 const link = 'font-medium text-primary hover:underline dark:text-primary-light';
 const muted = 'text-dark-5 dark:text-dark-6';
 

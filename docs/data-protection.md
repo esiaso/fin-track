@@ -16,6 +16,7 @@ FinTrack is the financial system of record. It holds the money side of care and 
 | Employees | Bank account or M-PESA number | PeopleTrack | Paying net salary | AES-256-GCM at rest, including inside stored raw events (since Increment 9). Shown masked. Decrypted only for the treasury user releasing a pay run, and logged. |
 | Doctors | Name, contracts, entitlements, statements | FinTrack users, CliniTrack | Doctors' fee settlement | Statement reads and doctor-fund pack exports are logged. |
 | Doctors | Bank account or M-PESA number | FinTrack users | Paying doctor fees | AES-256-GCM at rest. Revealed only to pay-execute holders, and logged. |
+| FinTrack users | Who prepared or approved the records in a finance intelligence finding, who investigated it and the outcome | FinTrack | Checking unusual transactions | The analysis engine gets no names. Findings are limited by role and facility, are worded as questions, and cannot be handled by the people involved. |
 | FinTrack users | Name, work email, roles, actions | SynergyOne sign-in | Access control and accountability | Hash-chained audit log. Append-only access log. |
 
 **Lawful basis (proposed; counsel to confirm):** performance of the contract of care and employment; legal obligations under tax, NSSF/SHIF, housing levy and company law; the hospital's legitimate interest in collecting debts. FinTrack does not rely on consent.
@@ -29,6 +30,7 @@ FinTrack is the financial system of record. It holds the money side of care and 
   * The integration inbox and trace screens show it as `[encrypted]`.
   * Rows stored before Increment 9 are sealed by the next retention run.
 * **Access control.** Role-based permissions are scoped by company and facility, with separation of duties on every financial approval. Retention policy and legal holds need a grant that covers all companies.
+* **Finance intelligence.** The analysis engine runs on the hospital's own server and gets amounts, dates and random identifiers. Patient balances are not analysed one by one, and payroll only as totals per account. An outside language model is off by default; switching it on sends amounts and finding texts without names to Anthropic, which keeps them for 30 days, and needs the DPO's agreement (A-FI-07).
 * **Access log.** Every view of a patient statement, open items or invoice list for a patient, every payroll batch detail view, every pay-run payment file, every doctor statement and doctor payee reveal, every export of a pack with doctor data and every data-request export is logged. The log records who, when, about whom, what and how many records.
   * The database sets the time.
   * Rows cannot be changed. Only rows older than a year can be deleted, and only by retention.

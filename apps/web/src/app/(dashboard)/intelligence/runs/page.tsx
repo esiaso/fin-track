@@ -75,10 +75,10 @@ export default function RunsPage() {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="How useful each check has been" subtitle="From closed findings. The share appears once ten are closed." />
+          <CardHeader title="How useful each check has been" subtitle="From closed findings: false alarms, and the share that was worth raising once ten are closed." />
           <div className="mt-4">
             <Table>
-              <THead><tr><TH>Check</TH><TH className="text-right">Raised</TH><TH className="text-right">Closed</TH><TH className="text-right">False alarms</TH><TH className="text-right">Worth raising</TH></tr></THead>
+              <THead><tr><TH>Check</TH><TH className="text-right">Raised</TH><TH className="text-right">Closed</TH><TH className="text-right">False</TH><TH className="text-right">Useful</TH></tr></THead>
               <tbody>
                 {quality.data?.map((r) => <TR key={r.rule}><TD>{words(r.rule)}</TD><TD className="text-right">{r.raised}</TD><TD className="text-right">{r.closed}</TD><TD className="text-right">{r.falseAlarms}</TD><TD className="text-right">{r.usefulShare ? `${r.usefulShare}%` : '—'}</TD></TR>)}
                 {!quality.data?.length && <EmptyRow cols={5}>{quality.isLoading ? 'Loading…' : 'No findings yet.'}</EmptyRow>}

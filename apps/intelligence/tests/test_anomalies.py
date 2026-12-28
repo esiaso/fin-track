@@ -72,7 +72,7 @@ def test_unusual_payment_amount_states_the_excess():
 def test_short_history_is_reported_not_guessed():
     res = run([txn(1, "AP_PAYMENT", back(30), 1000, party="s"), txn(2, "AP_PAYMENT", back(2), 900000, party="s", group="z")])
     assert rules(res) == [] and res.tested["UNUSUAL_PAYMENT_AMOUNT"] == 0
-    assert "UNUSUAL_PAYMENT_AMOUNT" in res.notes[0]
+    assert "unusual payment amount" in res.notes[0]
 
 
 def test_old_records_are_history_only():

@@ -840,6 +840,37 @@ export const CASES: UatCase[] = [
     steps: ['Open Cash & bank → Bank connections and choose MPESA-PB.', 'Read Go-live checks, then choose Test sign-in and callback address.', 'In Change the connection pick Production and Save.', 'Choose EQ-OPS, pick Production and Save.'],
     expected: ['In the sandbox the checks show Ready; the security credential shows a warning when it is not an encrypted value.', 'The test shows Daraja accepting the consumer key and secret, and FinTrack answering at its public address; the audit trail has BANK_CONNECTION_TESTED.', 'Production is refused with "Not ready for production:" and the reasons (the plain security credential, and DARAJA_BASE_URL pointing at the test double). The connection stays in the sandbox.', 'EQ-OPS is refused: the Equity Bank stub never goes to production.'],
   },
+  // ── Finance intelligence ──
+  {
+    id: 'FI-01', area: 'Finance intelligence', tester: 'controller', title: 'Dashboard and an analysis that agrees with the ledger',
+    why: 'Management figures come from the ledger, and nothing is analysed until what was read agrees with it.',
+    steps: ['Open Finance intelligence → Intelligence dashboard; the month is November 2026.', 'Compare revenue and expenditure with the income statement for November 2026.', 'Open Analyses & officers and choose the analysis as of 30 Nov 2026.'],
+    expected: ['All sections show: findings, revenue and expenditure, liquidity, cash flow, collections, budgets, ageing and departments.', 'The two figures are the same.', 'Budget, Cash flow and Anomalies are Done and every total agrees with the ledger. The notes say which checks have too little history.'],
+  },
+  {
+    id: 'FI-02', area: 'Finance intelligence', tester: 'maker', control: true, title: 'You cannot investigate your own work',
+    why: 'A finding must be looked into by someone who had no part in the records.',
+    steps: ['As Amina, open Finance intelligence → Findings and choose the category Duplicate transaction.', 'Open "Manual journal may be posted twice" and follow both source transactions.', 'Look for a button to take the finding.'],
+    expected: ['Two journals of 45,000 dated 12 and 17 November, both "Ward income posted to other services, moved".', 'The page says someone else must investigate, and there is no button.'],
+  },
+  {
+    id: 'FI-03', area: 'Finance intelligence', tester: 'controller', with: 'auditor', title: 'High-risk finding closed by two people',
+    why: 'One person’s word is not enough to close a high-risk finding.',
+    steps: ['Open the finding about VH-UTIL Utilities, take it and start investigating.', 'Choose Explained, write what you found, and send it for review.', 'Look for a way to accept it yourself.', 'As the Internal Auditor, open the same finding.'],
+    expected: ['The evidence shows the budget, what is spent, ordered and requested, and the overrun of 293,300.', 'The finding is Awaiting review, and you cannot accept your own conclusion.', 'The auditor reads the finding and its history and has no buttons.'],
+  },
+  {
+    id: 'FI-04', area: 'Finance intelligence', tester: 'feesAccountant', with: 'checker', title: 'A proposed correction is only a draft',
+    why: 'The agent recommends; people post.',
+    steps: ['As Lucy, open the duplicate journal finding from FI-02.', 'Under Proposed correction choose a journal date in an open period and Create draft.', 'Open the draft journal and compare the trial balance for 4060 and 4090 before and after.'],
+    expected: ['The proposal reverses the second journal: 4060 debit 45,000 and 4090 credit 45,000.', 'The journal is a Draft in Lucy’s name; balances do not change until it is validated, approved and posted by the usual people.'],
+  },
+  {
+    id: 'FI-05', area: 'Finance intelligence', tester: 'apOfficer', control: true, title: 'People see only what they may read',
+    why: 'Intelligence must not become a way around permissions.',
+    steps: ['As the AP Officer, open the Intelligence dashboard.', 'Open Findings with every status.'],
+    expected: ['Payables and budgets show; cash, receivables and collections do not.', 'No finding about cash, receivables or payroll is listed.'],
+  },
   // ── Users and access ──
   {
     id: 'AC-01', area: 'Users and access', tester: 'controller', with: 'admin', control: true, title: 'Approve a new starter’s role',
@@ -904,6 +935,7 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Reconciliation and reporting governance', checks: ['GOV-01 to GOV-06 passed', 'Register owners, reviewers and frequencies agreed; support threshold for manual journals and document retention agreed (A-GOV-*)', 'Compliance calendar and due dates confirmed by finance and the tax adviser (A-GOV-05)'], signer: 'Finance Controller' },
   { area: 'Data feeds', checks: ['FD-01 to FD-05 passed', 'Unbilled note age and time-bar warning days agreed in the rules table (A-FEED-*)', 'Submission windows confirmed with each payer', 'CliniTrack, PeopleTrack and SupplyTrack confirm they send the Increment 26 fields and events'], signer: 'Billing Manager / Claims Manager / Finance Controller' },
   { area: 'Banking links', checks: ['BK-01 to BK-06 passed', 'Who may change a connection agreed (cash approvers)', 'Daraja production short codes, initiator and callback addresses confirmed with Safaricom (A-BANK-*)', 'Equity Bank API access requested; the stub replaced before go-live'], signer: 'Treasury Manager / Finance Controller' },
+  { area: 'Finance intelligence', checks: ['FI-01 to FI-05 passed', 'Smallest finding worth raising and lowest cash balance set in the rules table (A-FI-01, A-FI-02)', 'An officer named for each area', 'Data Protection Officer’s decision on the language model recorded (A-FI-07)'], signer: 'Finance Controller' },
   { area: 'Tariff governance', checks: ['TAR-01 to TAR-06 passed', 'Committee size, price tolerance and review frequencies agreed (A-TAR-*)', 'CliniTrack confirms it sends service codes, quantities and unit prices on invoice lines and applies published prices'], signer: 'Tariff & Costing Manager / Finance Controller' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
   { area: 'Users and access', checks: ['AC-01 to AC-03 passed', 'Role conflicts list and who approves access agreed (A-ACC-*)', 'Joiner, mover and leaver procedure agreed with HR (docs/runbook.md)'], signer: 'Finance Controller' },

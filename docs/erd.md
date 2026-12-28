@@ -643,6 +643,24 @@ erDiagram
   tr_cashier_sessions |o..o{ ar_remittances : "cashier_session_ref"
 ```
 
+## Finance intelligence (Increment 28)
+
+`fi_runs` is one analysis: date looked at, status, each part's control totals, what was refused, and a SHA-256 of everything sent to the engine (one active run per company, one scheduled run a day). `fi_forecasts` holds the budget and cash forecasts exactly as accepted. `fi_findings` (unique per company and fingerprint) holds the finding, who was involved in its records, and the investigation; checks in the database keep involved people from being the officer or reviewer and require a second person to close high and critical ones. `fi_finding_transactions` are the source records (`entity_type`, `entity_id`), `fi_finding_events` the history. Forecasts, transactions, events and closed findings cannot be changed or deleted. `fi_domain_officers` names who gets new findings of each area.
+
+```mermaid
+erDiagram
+  companies ||--o{ fi_runs : analyses
+  fi_runs ||--o{ fi_forecasts : produces
+  fi_runs ||--o{ fi_findings : "first raised by"
+  fi_findings ||--o{ fi_finding_transactions : "is about"
+  fi_findings ||--o{ fi_finding_events : history
+  users |o--o{ fi_findings : "assigned to"
+  bg_vote_heads |o--o{ fi_findings : "cost centre"
+  accounts |o--o{ fi_findings : account
+  journals |o--o| fi_findings : "draft correction"
+  companies ||--o{ fi_domain_officers : "officer per area"
+```
+
 ## Banking adapters (Increment 27)
 
 `bk_connections` (one per bank account) hold the provider (EQUITY_STUB, MPESA_DARAJA), environment, short codes and initiator, the encrypted credentials and the hash of the callback token. `bk_transfers` (unique per source type and run item) are the instructions sent: amount, masked payee, reference, status (SUBMITTED, PAID, FAILED), provider reference, receipt, value date, the last problem with the provider, and when the result was applied to the run. `bk_mpesa_c2b` (unique per M-PESA code) are the paybill payments Daraja confirmed. `ar_remittances` gain `payment_reference` (the M-PESA code, card or bank reference CliniTrack sends, indexed per company), which paybill payments match on.

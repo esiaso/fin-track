@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { FiRun, Prisma } from '@prisma/client';
+import { FiFinding, FiRun, Prisma } from '@prisma/client';
 import {
   budgetForecastProblem, cashForecastProblem, d, Decimal, EngineEvidence, EngineFinding, fillTokens, findingProblem, needsReview, Permission,
 } from '@fintrack/shared';
@@ -25,6 +25,9 @@ const MAX_FINDINGS = 500;
 const MAX_REWORDED = 25;
 const STALE_MINUTES = 30;
 const PARTS: PartName[] = ['anomalies', 'budget', 'cashFlow'];
+/** Conditions that last for months. While one is open, a later month brings it up to date instead of raising it again. */
+const ROLLING = new Set(['BUDGET_OVERRUN', 'BUDGET_FORECAST_OVERRUN', 'BUDGET_UNDERUSED', 'LIQUIDITY_SHORTFALL', 'LIQUIDITY_AT_RISK', 'DELAYED_RECEIVABLE', 'COLLECTIONS_FALLING']);
+const sameCondition = (rule: string, voteHeadId: string | null | undefined, payerId: string | null | undefined) => `${rule}|${voteHeadId ?? ''}|${payerId ?? ''}`;
 /** Which part of a run looks for a rule: a part that did not finish says nothing about the findings it raised before. */
 const partOf = (f: { domain: string; rule: string }): PartName =>
   f.domain === 'BUDGET' ? 'budget' : ['LIQUIDITY_SHORTFALL', 'LIQUIDITY_AT_RISK', 'DELAYED_RECEIVABLE', 'COLLECTIONS_FALLING'].includes(f.rule) ? 'cashFlow' : 'anomalies';
@@ -65,7 +68,7 @@ export class RunsService {
 
   /** Worker: queue today's analysis for every active company that has none yet. */
   async schedule() {
-    if (!this.engine.configured) return;
+    if (!this.engine.configured || process.env.INTELLIGENCE_DAILY_RUN === 'false') return;
     const asOf = today();
     const companies = await this.prisma.company.findMany({ where: { active: true }, select: { id: true } });
     for (const c of companies) {
@@ -140,7 +143,8 @@ export class RunsService {
         // A forecast overrun may exceed the budget itself; its limit is the overrun in the row just checked.
         for (const r of res.rows) src.limits.set(r.id, Decimal.max(src.limits.get(r.id)!, d(r.forecast).minus(r.appropriation).abs()).toFixed(4));
         this.takeSubjects(p, 'budget', res.findings, new Map(), src.subjects, src.limits, accepted);
-        forecasts.push({ kind: 'BUDGET', data: { budget: src.budget, start: src.body.start, end: src.body.end, rows: res.rows.map((r) => ({ ...r, label: src.subjects.get(r.id)!.label, path: src.subjects.get(r.id)!.path, facilityId: src.subjects.get(r.id)!.facilityId ?? null })) } as unknown as Prisma.InputJsonValue });
+        const sent = new Map(src.body.vote_heads.map((v) => [v.id, v]));
+        forecasts.push({ kind: 'BUDGET', data: { budget: src.budget, start: src.body.start, end: src.body.end, rows: res.rows.map((r) => ({ ...r, available: sent.get(r.id)!.available, label: src.subjects.get(r.id)!.label, path: src.subjects.get(r.id)!.path, facilityId: src.subjects.get(r.id)!.facilityId ?? null })) } as unknown as Prisma.InputJsonValue });
       });
 
       await this.part(parts, 'cashFlow', async (p) => {
@@ -233,12 +237,16 @@ export class RunsService {
       const names = await this.names(tx, companyId, accepted);
       const officers = await this.officers(tx, companyId);
       const existing = new Map((await tx.fiFinding.findMany({ where: { companyId, fingerprint: { in: accepted.map((a) => fingerprint(a.finding)) } } })).map((f) => [f.fingerprint, f]));
+      const lasting = new Map((await tx.fiFinding.findMany({ where: { companyId, rule: { in: [...ROLLING] }, status: { not: 'CLOSED' } }, orderBy: { periodCode: 'asc' } })).map((f) => [sameCondition(f.rule, f.voteHeadId, f.payerId), f]));
+      // An analysis of an earlier date knows less than the ones after it: it may add findings, never change them.
+      const lookBack = (await tx.fiRun.count({ where: { companyId, asOf: { gt: run.asOf }, status: { in: ['SUCCEEDED', 'PARTIAL'] } } })) > 0;
+      const seen = new Set<string>();
       let raised = 0;
       let refreshed = 0;
       for (const a of accepted) {
         const f = a.finding;
         const print = fingerprint(f);
-        const before = existing.get(print);
+        const before = existing.get(print) ?? (ROLLING.has(f.rule) ? lasting.get(sameCondition(f.rule, a.subject?.voteHeadId, f.domain === 'AR' ? f.party : null)) : undefined);
         if (before?.status === 'CLOSED') continue; // a person has already settled it
         const wording = texts.get(print);
         const tokens = names.tokens(a);
@@ -246,16 +254,13 @@ export class RunsService {
           exposure: f.exposure, risk: f.risk, confidence: f.confidence, evidence: f.evidence as EngineEvidence[] as unknown as Prisma.InputJsonValue, title: f.title,
           explanation: fillTokens(wording?.text ?? f.explanation, tokens), recommendation: fillTokens(f.recommendation, tokens), lastRunId: run.id, stillDetected: true,
         };
+        const refs = f.refs.map((r) => ({ role: r.role as string, ...a.records.get(r.id)! }));
         if (before) {
-          const changed = !d(before.exposure.toString()).eq(f.exposure) || before.risk !== f.risk;
-          // The wording of an unchanged finding is kept; a conclusion being reviewed is not moved under the reviewer.
-          if (before.status === 'AWAITING_REVIEW' || !changed) await tx.fiFinding.update({ where: { id: before.id }, data: { lastRunId: run.id, stillDetected: true } });
-          else await tx.fiFinding.update({ where: { id: before.id }, data: { ...live, explanationSource: 'TEMPLATE', explanationModel: null } });
-          if (changed && before.status !== 'AWAITING_REVIEW') await tx.fiFindingEvent.create({ data: { findingId: before.id, action: 'REFRESHED', actorId: SYSTEM_ACTOR_ID, data: { runNo: run.runNo, exposureBefore: s4(d(before.exposure.toString())), exposure: f.exposure, riskBefore: before.risk, risk: f.risk } } });
+          seen.add(before.id);
           refreshed++;
+          if (!lookBack) await this.refresh(tx, run, before, f, live, refs);
           continue;
         }
-        const refs = f.refs.map((r) => ({ role: r.role as string, ...a.records.get(r.id)! }));
         if (!refs.length && f.rule === 'EXPENDITURE_TREND') refs.push(...(await this.largestEntries(tx, companyId, a.subject!)));
         const involved = [...new Set(refs.filter((r) => r.role === 'SUSPECT').flatMap((r) => r.involved))];
         const facilityId = f.facility ?? a.subject?.facilityId ?? null;
@@ -273,6 +278,7 @@ export class RunsService {
           },
         });
         raised++;
+        seen.add(created.id);
         // Identifiers and figures only: subscribers look names up through the API, with their own permissions.
         await this.outbox.add(tx, {
           aggregateType: 'fi_finding', aggregateId: created.id, eventType: 'fintrack.intelligence.finding.raised', correlationId: run.id,
@@ -281,13 +287,10 @@ export class RunsService {
       }
 
       // Findings a finished part no longer sees stay open for a person to settle, marked as such.
-      // A look back at an earlier date cannot tell whether something is still there today.
-      const newest = await tx.fiRun.count({ where: { companyId, asOf: { gt: run.asOf }, status: { in: ['SUCCEEDED', 'PARTIAL'] } } });
-      const finished = newest ? [] : PARTS.filter((n) => parts[n].status === 'OK');
-      const seen = new Set(accepted.map((a) => fingerprint(a.finding)));
-      const open = await tx.fiFinding.findMany({ where: { companyId, status: { not: 'CLOSED' }, stillDetected: true, periodCode: { gt: addDays(asOf, -90).slice(0, 7) } }, select: { id: true, fingerprint: true, domain: true, rule: true, lastRunId: true } });
+      const finished = lookBack ? [] : PARTS.filter((n) => parts[n].status === 'OK');
+      const open = await tx.fiFinding.findMany({ where: { companyId, status: { not: 'CLOSED' }, stillDetected: true, periodCode: { gt: addDays(asOf, -90).slice(0, 7) } }, select: { id: true, domain: true, rule: true } });
       for (const f of open) {
-        if (seen.has(f.fingerprint) || !finished.includes(partOf(f))) continue;
+        if (seen.has(f.id) || !finished.includes(partOf(f))) continue;
         await tx.fiFinding.update({ where: { id: f.id }, data: { stillDetected: false } });
         await tx.fiFindingEvent.create({ data: { findingId: f.id, action: 'NO_LONGER_DETECTED', actorId: SYSTEM_ACTOR_ID, data: { runNo: run.runNo } } });
       }
@@ -299,6 +302,26 @@ export class RunsService {
       await this.audit.record(tx, { actorId: run.requestedBy, action: 'INTELLIGENCE_RUN_FINISHED', entityType: 'fi_run', entityId: run.id, companyId, data: { runNo: run.runNo, status, raised, refreshed, inputHash, engineVersion } });
       await this.outbox.add(tx, { aggregateType: 'fi_run', aggregateId: run.id, eventType: 'fintrack.intelligence.run.completed', correlationId: run.id, payload: { run_id: run.id, run_no: run.runNo, company_id: companyId, as_of: asOf, status, engine_version: engineVersion, raised, refreshed } });
     }, { timeout: 100_000 });
+  }
+
+  /** Brings an open finding up to date. Records it did not have yet are added; none is ever taken away. */
+  private async refresh(tx: Tx, run: FiRun, before: FiFinding, f: EngineFinding, live: Prisma.FiFindingUncheckedUpdateInput, refs: (SourceRecord & { role: string })[]) {
+    const was = s4(d(before.exposure.toString()));
+    const changed = was !== f.exposure || before.risk !== f.risk;
+    // The wording of an unchanged finding is kept; a conclusion being reviewed is not moved under the reviewer.
+    if (before.status === 'AWAITING_REVIEW' || !changed) {
+      await tx.fiFinding.update({ where: { id: before.id }, data: { lastRunId: run.id, stillDetected: true, ...(before.status === 'AWAITING_REVIEW' ? {} : { periodCode: f.period }) } });
+      return;
+    }
+    const known = await tx.fiFindingTransaction.findMany({ where: { findingId: before.id }, select: { entityId: true, position: true } });
+    const added = refs.filter((r) => !known.some((k) => k.entityId === r.entityId));
+    const last = Math.max(0, ...known.map((k) => k.position));
+    await tx.fiFindingTransaction.createMany({ data: added.map((r, i) => ({ findingId: before.id, position: last + i + 1, role: r.role, entityType: r.entityType, entityId: r.entityId, reference: r.reference, txnDate: new Date(r.date), amount: r.amount })) });
+    const involved = [...new Set([...before.involvedUserIds, ...added.filter((r) => r.role === 'SUSPECT').flatMap((r) => r.involved)])];
+    // The officer may turn out to have worked on a record just added: the finding then needs somebody else.
+    const free = before.assignedTo && involved.includes(before.assignedTo) ? { assignedTo: null, assignedAt: null, status: 'OPEN' as const } : {};
+    await tx.fiFinding.update({ where: { id: before.id }, data: { ...live, ...free, periodCode: f.period, involvedUserIds: involved, explanationSource: 'TEMPLATE', explanationModel: null } });
+    await tx.fiFindingEvent.create({ data: { findingId: before.id, action: 'REFRESHED', actorId: SYSTEM_ACTOR_ID, note: `Exposure went from ${was} to ${f.exposure}, risk from ${before.risk.toLowerCase()} to ${f.risk.toLowerCase()}.${before.assignedTo && free.status ? ' The officer worked on a record that was added, so somebody else is needed.' : ''}`, data: { runNo: run.runNo, exposureBefore: was, exposure: f.exposure, riskBefore: before.risk, risk: f.risk } } });
   }
 
   /** The names behind the engine's opaque identifiers. */

@@ -31,9 +31,10 @@ export class DashboardService {
     const currency = company.baseCurrency;
     // Company-wide figures need company-wide permission; people limited to a facility still see their findings.
     const may = (p: Permission) => reach(user, p, companyId) === null;
-    const period = month ?? (await this.latestMonth(companyId));
+    const lastRun = await this.prisma.fiRun.findFirst({ where: { companyId, status: { in: ['SUCCEEDED', 'PARTIAL'] } }, orderBy: { createdAt: 'desc' }, select: { runNo: true, asOf: true, status: true, finishedAt: true } });
+    const period = month ?? (lastRun ? iso(lastRun.asOf).slice(0, 7) : await this.latestMonth(companyId));
     const asOf = [monthEnd(`${period}-01`), today()].sort()[0];
-    const [performance, cash, budget, receivables, payables, collections, findings, lastRun] = await Promise.all([
+    const [performance, cash, budget, receivables, payables, collections, findings] = await Promise.all([
       may(Permission.REPORT_READ) && may(Permission.LEDGER_READ) ? this.performance(companyId, period) : null,
       may(Permission.CASH_READ) ? this.forecast(companyId, 'CASH_FLOW') : null,
       may(Permission.BUDGET_READ) ? this.forecast(companyId, 'BUDGET') : null,
@@ -41,7 +42,6 @@ export class DashboardService {
       may(Permission.AP_READ) ? this.payables(user, companyId, currency) : null,
       may(Permission.AR_READ) ? this.sources.collections(this.prisma, companyId, asOf) : null,
       this.findings.summary(user, companyId),
-      this.prisma.fiRun.findFirst({ where: { companyId, status: { in: ['SUCCEEDED', 'PARTIAL'] } }, orderBy: { createdAt: 'desc' }, select: { runNo: true, asOf: true, status: true, finishedAt: true } }),
     ]);
     return {
       currency, period, lastRun: lastRun && { ...lastRun, asOf: iso(lastRun.asOf) }, performance, cash, budget, receivables, payables,
