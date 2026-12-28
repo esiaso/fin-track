@@ -25,6 +25,7 @@ import { GovernanceModule } from './governance/governance.module';
 import { TariffModule } from './tariff/tariff.module';
 import { FeedsModule } from './feeds/feeds.module';
 import { BankingModule } from './banking/banking.module';
+import { IntelligenceModule } from './intelligence/intelligence.module';
 import { DomainExceptionFilter } from './common/domain-exception.filter';
 
 @Module({})
@@ -64,6 +65,7 @@ export class AppModule {
         PrivacyModule,
         AccessModule,
         AssetsModule,
+        IntelligenceModule,
         HealthModule,
       ],
       providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],

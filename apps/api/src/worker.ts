@@ -24,6 +24,7 @@ import { ComplianceService } from './governance/compliance.service';
 import { TariffReviewsService } from './tariff/reviews.service';
 import { TariffSyncService } from './tariff/price-sync.service';
 import { BankingService } from './banking/banking.service';
+import { RunsService } from './intelligence/runs.service';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
@@ -33,7 +34,7 @@ class WorkerExtras {}
  * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page,
  * syncs doctor fee entitlements from matched collections (hourly), produces scheduled management packs (every minute)
  * evaluates payer credit status and payment plans (hourly), produces dunning letters (daily), freezes the weekly cash forecast snapshot,
- * extends the compliance calendar and emails licence renewal reminders (every 6 hours), applies the data retention policy (daily) and freezes finance operations KPI results for ended periods (at start-up, then every 6 hours), and follows bank transfers to their results (every 5 minutes).
+ * extends the compliance calendar and emails licence renewal reminders (every 6 hours), applies the data retention policy (daily) and freezes finance operations KPI results for ended periods (at start-up, then every 6 hours), follows bank transfers to their results (every 5 minutes), and runs finance intelligence analyses (daily, and when someone asks).
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
 async function main() {
@@ -177,7 +178,18 @@ async function main() {
     bankBusy = false;
   }, Number(process.env.BANK_SWEEP_INTERVAL_MS ?? 300_000));
 
+  // Finance intelligence: queue each company's daily analysis, and run whatever is queued.
+  const intelligence = app.get(RunsService);
+  let analysisBusy = false;
+  const intelligenceSweep = setInterval(async () => {
+    if (analysisBusy) return;
+    analysisBusy = true;
+    await intelligence.schedule().then(() => intelligence.processQueue()).catch((err) => log.error(err));
+    analysisBusy = false;
+  }, Number(process.env.INTELLIGENCE_SWEEP_INTERVAL_MS ?? 15_000));
+
   const stop = async () => {
+    clearInterval(intelligenceSweep);
     clearInterval(bankSweep);
     clearInterval(priceSweep);
     clearInterval(tariffSweep);
