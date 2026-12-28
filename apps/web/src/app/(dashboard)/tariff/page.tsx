@@ -34,7 +34,7 @@ export default function ChargemasterPage() {
       <Card>
         <CardHeader
           title="Services"
-          subtitle={`${priced} of ${active} active services have an approved price in force. Services come from CliniTrack; prices change only through a change request approved by the Tariff Committee.`}
+          subtitle={`${priced} of ${active} active services have an approved price in force. Services and prices follow CliniTrack's price list. To change a price from here, raise a price change; it goes to CliniTrack once the Tariff Committee approves it.`}
           action={<Link href="/tariff/changes" className="text-sm font-medium text-primary">Price changes</Link>}
         />
         <div className="mt-4 flex flex-wrap gap-3">
@@ -55,7 +55,7 @@ export default function ChargemasterPage() {
                   <TD>{s.departmentCode ?? '—'}</TD>
                   <TD className="text-right">{s.cashPrice ? formatAmount(s.cashPrice, d.currency) : '—'}</TD>
                   <TD>{s.active ? (s.priced ? `${s.priceCount} in force` : <StatusBadge status="NO_TARIFF" label="No approved price" />) : <StatusBadge status="INACTIVE" label="Inactive" />}</TD>
-                  <TD className="whitespace-nowrap">{s.next ? <>{formatAmount(s.next.unitPrice, d.currency)}<div className="text-xs text-dark-5">from {formatDate(s.next.effectiveFrom)}{s.next.payer ? ` · ${s.next.payer.code}` : ''}</div></> : '—'}</TD>
+                  <TD className="whitespace-nowrap">{s.next ? <>{s.next.unitPrice ? formatAmount(s.next.unitPrice, d.currency) : 'Ends'}<div className="text-xs text-dark-5">from {formatDate(s.next.effectiveFrom)}{s.next.payer ? ` · ${s.next.payer.code}` : ''}</div></> : '—'}</TD>
                   <TD>{SOURCE_LABEL[s.source] ?? s.source}</TD>
                 </TR>
               ))}

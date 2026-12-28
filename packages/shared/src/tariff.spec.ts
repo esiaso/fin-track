@@ -13,6 +13,12 @@ describe('tariff prices', () => {
     expect(resolvePrice(rows, { payerId: 'AAR', schemeCode: null, date: '2026-12-02' })).toMatchObject({ unitPrice: '1000', basis: 'CASH' });
     expect(resolvePrice(rows, { payerId: 'SHA', schemeCode: null, date: '2026-06-30' })).toMatchObject({ unitPrice: '1000', basis: 'CASH' });
   });
+  it('falls back when a price has ended, and takes the first of two versions with the same date', () => {
+    const ended = [...rows, { payerId: 'SHA', schemeCode: null, effectiveFrom: '2026-12-01', unitPrice: '0', ended: true }];
+    expect(resolvePrice(ended, { payerId: 'SHA', schemeCode: null, date: '2026-12-02' })).toMatchObject({ unitPrice: '1000', basis: 'CASH' });
+    expect(resolvePrice(ended, { payerId: 'SHA', schemeCode: null, date: '2026-11-30' })).toMatchObject({ unitPrice: '900', basis: 'PAYER' });
+    expect(resolvePrice([{ payerId: null, schemeCode: null, effectiveFrom: '2026-01-01', unitPrice: '1200' }, ...rows], { payerId: null, schemeCode: null, date: '2026-02-01' })!.unitPrice).toBe('1200');
+  });
   it('takes a new price only from its effective date', () => {
     expect(resolvePrice(rows, { payerId: null, schemeCode: null, date: '2026-12-31' })!.unitPrice).toBe('1000');
     expect(resolvePrice(rows, { payerId: null, schemeCode: null, date: '2027-01-01' })!.unitPrice).toBe('1100');

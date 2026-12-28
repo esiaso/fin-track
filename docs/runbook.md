@@ -86,6 +86,16 @@ In FinTrack, by a cash approver:
 9. Choose **Test sign-in and callback address**: Daraja must accept the consumer key and secret, and FinTrack must answer at its public address. No money moves; the test is in the audit trail.
 10. Pay one small salary or supplier item through the run, check the receipt on the M-PESA portal, and confirm one paybill payment appears under *M-PESA paybill*. Record both in the go-live log.
 
+### CliniTrack prices go-live
+
+CliniTrack owns the price list (A-TAR-01, A-TAR-09). In this order:
+
+1. Upgrade FinTrack, then CliniTrack. An older FinTrack acknowledges and drops the price list; if that happened, use *Resend prices to FinTrack* on CliniTrack's Integration screen after the upgrade.
+2. Check under *Tariff → Chargemaster* that CliniTrack's services and prices have arrived. The audit log lists payers that CliniTrack prices for and FinTrack does not have (`unknownPayers`): add them, then resend.
+3. In CliniTrack set `FINTRACK_INBOUND_TOKEN`; in FinTrack set `CLINITRACK_INBOUND_URL` (CliniTrack's API address followed by `/api/v1/integration/inbound/fintrack`) and `CLINITRACK_INBOUND_TOKEN` (the same token), for the API and the worker. From then on an approved price change starts only when CliniTrack accepts it.
+
+A price change that stays *Waiting for CliniTrack* shows the last problem on its page; one *Refused by CliniTrack* shows the reason and can be sent again once that is put right.
+
 ## 3. Monitoring
 
 | Signal | Where | Alert when |

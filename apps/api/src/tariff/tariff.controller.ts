@@ -7,6 +7,7 @@ import { AuthUser } from '../auth/auth.types';
 import { DomainError } from '../common/errors';
 import { CatalogueService, IMPORT_COLUMNS } from './catalogue.service';
 import { TariffChangesService } from './changes.service';
+import { TariffSyncService } from './price-sync.service';
 import { TariffReviewsService } from './reviews.service';
 import { PriceCheckService } from './price-check.service';
 import {
@@ -23,6 +24,7 @@ export class TariffController {
     private readonly changes: TariffChangesService,
     private readonly reviews: TariffReviewsService,
     private readonly checks: PriceCheckService,
+    private readonly sync: TariffSyncService,
   ) {}
 
   // ── chargemaster ──
@@ -177,6 +179,14 @@ export class TariffController {
   @RequirePermissions(Permission.TARIFF_READ)
   withdraw(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) {
     return this.changes.withdraw(u, id, dto.note);
+  }
+
+  @Post('changes/:id/resend')
+  @HttpCode(200)
+  @RequirePermissions(Permission.TARIFF_MANAGE)
+  @ApiOperation({ summary: 'Send an approved change that CliniTrack refused to it again' })
+  resend(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.sync.retry(u, id);
   }
 
   @Post('changes/:id/decide')

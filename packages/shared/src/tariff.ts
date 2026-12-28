@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { d, Decimal } from './money';
 
 /**
- * Tariff governance (Increment 25, answer to question 2): FinTrack holds the approved price list and CliniTrack applies
- * it. Prices change only through a change request approved by the Tariff Committee, take effect on their date, and are
- * published to CliniTrack; invoice lines from CliniTrack are checked against the price in force on their date.
+ * Tariff governance (Increment 25). CliniTrack owns the price list and FinTrack keeps a copy (Isaya, 28 Dec 2026).
+ * FinTrack changes a price through a change request approved by the Tariff Committee, which CliniTrack then applies
+ * from its date; invoice lines from CliniTrack are checked against the price in force on their date.
  */
 
 // ───────────── services (the chargemaster) ─────────────
@@ -33,6 +33,30 @@ export const ServiceUpsertedPayload = z.object({
 });
 export type ServiceUpsertedPayload = z.infer<typeof ServiceUpsertedPayload>;
 
+/** CliniTrack -> FinTrack: services with all their prices, from CliniTrack's price list. A price not listed has ended. */
+export const PRICES_UPDATED_EVENT = 'clinitrack.prices.updated';
+export const PricesUpdatedPayload = z.object({
+  company_code: z.string().min(1),
+  /** When CliniTrack read the prices: an older message never overwrites a newer one. */
+  as_of: z.string().datetime({ offset: true }),
+  currency: z.string().length(3),
+  items: z.array(z.object({
+    service_code: code,
+    name: z.string().min(1).max(200),
+    category: z.enum(SERVICE_CATEGORIES),
+    department_code: z.string().max(40).optional(),
+    active: z.boolean(),
+    prices: z.array(z.object({
+      payer_code: z.string().min(1).nullable(),
+      scheme_code: z.string().min(1).nullable(),
+      effective_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      /** Null: no price for this payer from this date. */
+      unit_price: money.nullable(),
+    })).max(2000),
+  })).max(500),
+});
+export type PricesUpdatedPayload = z.infer<typeof PricesUpdatedPayload>;
+
 /** FinTrack -> CliniTrack: approved prices from one change request, to apply from their effective date. */
 export const TARIFF_PUBLISHED_EVENT = 'fintrack.tariff.published';
 export interface TariffPublishedPayload {
@@ -45,19 +69,22 @@ export interface TariffPublishedPayload {
 
 // ───────────── prices ─────────────
 
-export interface PriceRow { id?: string; payerId: string | null; schemeCode: string | null; effectiveFrom: string; unitPrice: string }
+export interface PriceRow { id?: string; payerId: string | null; schemeCode: string | null; effectiveFrom: string; unitPrice: string; /** No price from this date. */ ended?: boolean }
 
 /** The price key: a payer and scheme, a payer only, or the cash price (no payer). */
 export const priceKey = (payerId: string | null, schemeCode: string | null) => `${payerId ?? 'CASH'}|${schemeCode ?? ''}`;
 
 /**
  * The approved price for one service on a date (question 6): the payer and scheme price if there is one, else the
- * payer's price, else the cash price. Within a key the latest version whose date has come applies.
+ * payer's price, else the cash price. Within a key the latest version whose date has come applies (of two with the same
+ * date, the one listed first); a version that ends the price leaves the next key to apply.
  */
 export function resolvePrice<T extends PriceRow>(rows: T[], q: { payerId: string | null; schemeCode: string | null; date: string }): (T & { basis: 'SCHEME' | 'PAYER' | 'CASH' }) | null {
-  const inForce = (payerId: string | null, schemeCode: string | null) =>
-    rows.filter((r) => r.payerId === payerId && (r.schemeCode ?? null) === schemeCode && r.effectiveFrom <= q.date)
+  const inForce = (payerId: string | null, schemeCode: string | null) => {
+    const r = rows.filter((r) => r.payerId === payerId && (r.schemeCode ?? null) === schemeCode && r.effectiveFrom <= q.date)
       .sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : a.effectiveFrom > b.effectiveFrom ? -1 : 0))[0];
+    return r?.ended ? undefined : r;
+  };
   if (q.payerId && q.schemeCode) {
     const r = inForce(q.payerId, q.schemeCode);
     if (r) return { ...r, basis: 'SCHEME' };

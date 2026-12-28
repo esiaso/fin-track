@@ -270,8 +270,12 @@ flowchart LR
   IC[(trf_item_costs: versions)] --> CR
   SR[(trf_staff_rates: proposed → approved by another)] --> CR
   CR[(trf_change_requests DRAFT → SUBMITTED) + lines + costs] -->|TariffChangesService.decide| AP[(trf_approvals: one per member)]
-  AP -->|last required approval, same transaction| PR[(trf_prices: immutable, effective-dated)]
-  AP -->|outbox| PUB[fintrack.tariff.published → CliniTrack]
+  CT -->|prices.updated: each changed item with all its prices| MIR[PricesUpdatedHandler]
+  MIR --> SVC
+  MIR --> PR[(trf_prices: immutable, effective-dated)]
+  AP -->|last required approval| SEND[TariffSyncService: prices.changed → CliniTrack]
+  SEND -->|accepted| PR
+  SEND -->|refused: reason on the request| CR
   CT -->|clinitrack.invoice.finalized with service_code, quantity, unit_price| AR[ReceivablesService.ingestInvoice]
   AR --> PC[PriceCheckService.check]
   PR --> PC
@@ -284,8 +288,9 @@ flowchart LR
 
 * Price resolution, margin, review dates and states, the price check and coverage are pure and shared (`packages/shared/src/tariff.ts`, unit-tested).
 * The price check runs inside the invoice ingestion transaction, so an invoice is never posted without its check; it only writes exceptions and never changes the invoice or the ledger.
-* Approval locks the request row (`FOR UPDATE`) so two members approving at once cannot both be "last"; prices, the outbox event and the status change commit together.
-* Database guards (`FT_TARIFF_HISTORY_IMMUTABLE`): prices, approvals and item costs are append-only; a decided staff rate cannot change; a decided request cannot change except setting its publication time once; lines and costs change only while the request is a draft; a completed review cannot change or be deleted.
+* Approval locks the request row (`FOR UPDATE`) so two members approving at once cannot both be "last"; prices, the outbox event and the status change commit together. With CliniTrack connected, the request is left `PENDING` instead and the prices commit when CliniTrack accepts them; the message id is the request's, so a resend after a timeout is applied once.
+* CliniTrack owns the price list. A `prices.updated` message adds a version only where CliniTrack's price differs from the one in force here, on that day or a later start date, so FinTrack's own accepted change coming back adds nothing. A price CliniTrack no longer lists gets a version marked `ended`. Each service keeps the time of the last message (`prices_as_of`), so messages processed out of order cannot bring an old price back.
+* Database guards (`FT_TARIFF_HISTORY_IMMUTABLE`): prices, approvals and item costs are append-only; a decided staff rate cannot change; a decided request cannot change except setting its publication time once and, until CliniTrack accepts it, CliniTrack's answer; lines and costs change only while the request is a draft; a completed review cannot change or be deleted.
 
 ### Reconciliation and reporting governance (Increment 24)
 

@@ -329,7 +329,9 @@ export class FopMetricsService {
     const end = new Date(s.period.end);
     const services = await this.prisma.trfService.findMany({ where: { companyId: s.companyId, active: true, createdAt: { lt: new Date(Date.parse(s.period.end) + 86_400_000) } }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } });
     if (!services.length) return none('The chargemaster has no active services');
-    const priced = new Set((await this.prisma.trfPrice.findMany({ where: { companyId: s.companyId, effectiveFrom: { lte: end } }, select: { serviceId: true }, distinct: ['serviceId'] })).map((p) => p.serviceId));
+    // The latest version for each payer and scheme, unless it ends the price.
+    const latest = await this.prisma.trfPrice.findMany({ where: { companyId: s.companyId, effectiveFrom: { lte: end } }, select: { serviceId: true, ended: true }, distinct: ['serviceId', 'payerId', 'schemeCode'], orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }] });
+    const priced = new Set(latest.filter((p) => !p.ended).map((p) => p.serviceId));
     const rows = services.map((x) => ({ ref: x.code, label: x.name, ok: priced.has(x.id), note: priced.has(x.id) ? 'approved price in force' : 'no approved price' }));
     const ok = rows.filter((r) => r.ok).length;
     return { status: 'COMPUTED', numerator: String(ok), denominator: String(rows.length), value: pctOf(d(ok), d(rows.length)), counts: { active: rows.length, priced: ok }, rows: order(rows) };

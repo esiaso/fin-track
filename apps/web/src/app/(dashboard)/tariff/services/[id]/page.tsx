@@ -22,19 +22,19 @@ export default function ServicePage() {
       {s ? (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 2xl:gap-7">
           <Card className="xl:col-span-2">
-            <CardHeader title="Approved prices" subtitle="Each payer and scheme has its own dated versions. A scheme price applies first, then the payer's price, then the cash price." />
+            <CardHeader title="Prices" subtitle="Each payer and scheme has its own dated versions. A scheme price applies first, then the payer's price, then the cash price." />
             <div className="mt-4 space-y-6">
               {s.prices.map((p) => (
                 <div key={`${p.payer?.code ?? 'CASH'}|${p.schemeCode ?? ''}`} data-testid={`price-${p.payer?.code ?? 'CASH'}${p.schemeCode ? `-${p.schemeCode}` : ''}`}>
                   <h3 className="mb-2 font-medium text-dark dark:text-white">{p.payer ? `${p.payer.code} ${p.payer.name}` : 'Cash price'}{p.schemeCode ? ` · scheme ${p.schemeCode}` : ''}{p.current ? ` · ${formatAmount(p.current.unitPrice, p.current.currency)} today` : ''}</h3>
                   <Table>
-                    <THead><tr><TH>From</TH><TH className="text-right">Unit price</TH><TH>Change request</TH><TH>State</TH></tr></THead>
+                    <THead><tr><TH>From</TH><TH className="text-right">Unit price</TH><TH>Set by</TH><TH>State</TH></tr></THead>
                     <tbody>
-                      {p.history.map((h) => (
-                        <TR key={`${h.effectiveFrom}-${h.requestNo}`}>
+                      {p.history.map((h, i) => (
+                        <TR key={i}>
                           <TD>{formatDate(h.effectiveFrom)}</TD>
-                          <TD className="text-right">{formatAmount(h.unitPrice, h.currency)}</TD>
-                          <TD>{h.requestNo ?? '—'}</TD>
+                          <TD className="text-right">{h.unitPrice ? formatAmount(h.unitPrice, h.currency) : 'No price'}</TD>
+                          <TD>{h.requestNo ?? (h.source === 'CLINITRACK' ? 'CliniTrack' : '—')}</TD>
                           <TD>{h.inForce ? <StatusBadge status="ACTIVE" label="In force" /> : h.future ? <StatusBadge status="UPCOMING" label="Starts later" /> : <StatusBadge status="CLOSED" label="Replaced" />}</TD>
                         </TR>
                       ))}
@@ -42,7 +42,7 @@ export default function ServicePage() {
                   </Table>
                 </div>
               ))}
-              {!s.prices.length ? <p className="text-sm text-dark-5">No approved price yet. Raise a price change request for it.</p> : null}
+              {!s.prices.length ? <p className="text-sm text-dark-5">No price yet. Set one in CliniTrack, or raise a price change.</p> : null}
             </div>
           </Card>
           <Card>

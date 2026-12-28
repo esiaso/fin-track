@@ -11,6 +11,7 @@ import { Conflict, DomainError, Forbidden, isUniqueViolation, NotFound } from '.
 import { SYSTEM_ACTOR_ID } from '../common/system-actor';
 import { nextDocNo } from '../payroll/payroll-common';
 import { CatalogueService, today } from './catalogue.service';
+import { cliniTrackTarget } from './clinitrack-connection';
 
 const iso = (x: Date) => x.toISOString().slice(0, 10);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -24,6 +25,9 @@ export interface LineInput { serviceId: string; payerId?: string | null; schemeC
  * costs per service and payer; the Tariff Committee approves it. Prices are written only when the last required
  * committee approval arrives, start on the requested date (or the approval date when that has passed) and are published
  * to CliniTrack through the outbox in the same transaction.
+ *
+ * With CliniTrack connected (clinitrack-connection.ts) CliniTrack owns the price list, so the approved prices are
+ * written only when it accepts them (TariffSyncService sends them); if it refuses, FinTrack's prices stay as they are.
  */
 @Injectable()
 export class TariffChangesService {
@@ -49,7 +53,7 @@ export class TariffChangesService {
       canApprove: hasScopedPermission(user, Permission.TARIFF_APPROVE, companyId),
       requests: rows.map((r) => ({
         id: r.id, requestNo: r.requestNo, title: r.title, status: r.status, currency: r.currency, effectiveFrom: iso(r.effectiveFrom), appliedFrom: r.appliedFrom ? iso(r.appliedFrom) : null,
-        lines: r._count.lines, approvals: r.approvals.filter((a) => a.decision === 'APPROVE').length, approvalsRequired: r.approvalsRequired,
+        clinitrackStatus: r.clinitrackStatus, lines: r._count.lines, approvals: r.approvals.filter((a) => a.decision === 'APPROVE').length, approvalsRequired: r.approvalsRequired,
         requestedBy: names.get(r.requestedBy) ?? r.requestedBy, createdAt: r.createdAt, submittedAt: r.submittedAt, decidedAt: r.decidedAt, publishedAt: r.publishedAt,
         awaitingMe: r.status === 'SUBMITTED' && r.requestedBy !== user.id && !r.approvals.some((a) => a.userId === user.id) && hasScopedPermission(user, Permission.TARIFF_APPROVE, companyId),
       })),
@@ -111,6 +115,7 @@ export class TariffChangesService {
       id: r.id, companyId: r.companyId, requestNo: r.requestNo, title: r.title, reason: r.reason, currency: r.currency, status: r.status,
       effectiveFrom: iso(r.effectiveFrom), appliedFrom: r.appliedFrom ? iso(r.appliedFrom) : null, reviewId: r.reviewId,
       requestedBy: names.get(r.requestedBy) ?? r.requestedBy, createdAt: r.createdAt, submittedAt: r.submittedAt, decidedAt: r.decidedAt, publishedAt: r.publishedAt, returnNote: r.returnNote,
+      clinitrackStatus: r.clinitrackStatus, clinitrackNote: r.clinitrackNote, canResend: r.clinitrackStatus === 'REFUSED' && canManage,
       approvalsRequired: required, approvalsSoFar: approvals,
       approvals: r.approvals.map((a) => ({ name: names.get(a.userId) ?? a.userId, decision: a.decision, note: a.note, decidedAt: a.decidedAt })),
       lines,
@@ -147,6 +152,7 @@ export class TariffChangesService {
       const p = await this.prisma.payer.findUnique({ where: { id: x.payerId } });
       if (!p || p.companyId !== r.companyId) throw NotFound('Payer', x.payerId);
     }
+    if (cliniTrackTarget()) await this.assertInCliniTrack(s, x);
     const date = iso(r.effectiveFrom);
     const costs: { kind: TariffCostKind; ref: string; description: string; quantity: string; unitCost: string }[] = [];
     for (const [i, c] of (x.costs ?? []).entries()) {
@@ -186,6 +192,17 @@ export class TariffChangesService {
       if (isUniqueViolation(e)) throw Conflict('DUPLICATE_LINE', `${s.code} already has a line for that payer and scheme in ${r.requestNo}`);
       throw e;
     }
+  }
+
+  /** What CliniTrack would refuse is said now, before the committee spends time on it. */
+  private async assertInCliniTrack(s: { id: string; code: string; companyId: string; pricesAsOf: Date | null }, x: LineInput) {
+    if (!/^\d{1,9}(\.\d{1,2})?$/.test(x.proposedPrice)) throw new DomainError('VALIDATION', 'CliniTrack takes prices with at most 2 decimals', 422);
+    if (!s.pricesAsOf) throw new DomainError('NOT_IN_CLINITRACK', `${s.code} is not on CliniTrack's price list, so its price cannot change there. Add it in CliniTrack first`, 422);
+    if (!x.payerId) return;
+    const schemeCode = x.schemeCode?.trim() || null;
+    if (await this.prisma.trfPrice.count({ where: { companyId: s.companyId, payerId: x.payerId, schemeCode, source: 'CLINITRACK' } })) return;
+    const p = await this.prisma.payer.findUniqueOrThrow({ where: { id: x.payerId }, select: { code: true } });
+    throw new DomainError('NOT_IN_CLINITRACK', schemeCode ? `CliniTrack has no separate tariff for ${p.code} scheme ${schemeCode}; leave the scheme empty to change ${p.code}'s price` : `${p.code} has no tariff of its own in CliniTrack and pays the cash prices. Create its tariff in CliniTrack first`, 422);
   }
 
   async removeLine(user: AuthUser, lineId: string) {
@@ -262,12 +279,50 @@ export class TariffChangesService {
     });
   }
 
-  /** Writes the approved prices and publishes them to CliniTrack. */
+  private async writePrices(tx: Tx, r: Prisma.TrfChangeRequestGetPayload<{ include: { lines: true } }>, appliedFrom: string) {
+    for (const l of r.lines) {
+      await tx.trfPrice.create({ data: { companyId: r.companyId, serviceId: l.serviceId, payerId: l.payerId, schemeCode: l.schemeCode, currency: r.currency, unitPrice: l.proposedPrice, effectiveFrom: new Date(appliedFrom), changeRequestId: r.id, createdAt: new Date() } });
+    }
+  }
+
+  /** CliniTrack accepted the change: its prices now count in FinTrack too. */
+  async confirmed(id: string) {
+    return this.prisma.tx(async (tx) => {
+      const { companyId } = await tx.trfChangeRequest.findUniqueOrThrow({ where: { id }, select: { companyId: true } });
+      // The same lock as CliniTrack's own price updates, one of which may be bringing this change back.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`trf-prices|${companyId}`}, 0))`;
+      const r = await tx.trfChangeRequest.findUniqueOrThrow({ where: { id }, include: { lines: true } });
+      if (r.clinitrackStatus !== 'PENDING') return;
+      const appliedFrom = effectiveOnApproval(iso(r.appliedFrom ?? r.effectiveFrom), today());
+      await this.writePrices(tx, r, appliedFrom);
+      await tx.trfChangeRequest.update({ where: { id }, data: { clinitrackStatus: 'ACCEPTED', clinitrackNote: null, publishedAt: new Date(), appliedFrom: new Date(appliedFrom) } });
+      await this.audit.record(tx, { actorId: SYSTEM_ACTOR_ID, action: 'TARIFF_PUBLISHED', entityType: 'trf_change_request', entityId: id, companyId, data: { requestNo: r.requestNo, appliedFrom, prices: r.lines.length, acceptedBy: 'CLINITRACK' } });
+    });
+  }
+
+  /** CliniTrack will not make the change: nothing changes in FinTrack either, and the tariff team sees why. */
+  async refused(id: string, reason: string) {
+    return this.prisma.tx(async (tx) => {
+      const n = await tx.trfChangeRequest.updateMany({ where: { id, clinitrackStatus: 'PENDING' }, data: { clinitrackStatus: 'REFUSED', clinitrackNote: reason } });
+      if (!n.count) return;
+      const r = await tx.trfChangeRequest.findUniqueOrThrow({ where: { id }, select: { companyId: true, requestNo: true } });
+      await this.audit.record(tx, { actorId: SYSTEM_ACTOR_ID, action: 'TARIFF_CHANGE_REFUSED', entityType: 'trf_change_request', entityId: id, companyId: r.companyId, data: { requestNo: r.requestNo, reason } });
+    });
+  }
+
+  /** CliniTrack could not be reached: the change stays waiting, with the last problem shown. */
+  async waiting(id: string, reason: string) {
+    await this.prisma.trfChangeRequest.updateMany({ where: { id, clinitrackStatus: 'PENDING' }, data: { clinitrackNote: reason } });
+  }
+
+  /** Writes the approved prices and publishes them; with CliniTrack connected, leaves them for it to accept first. */
   private async apply(tx: Tx, r: Prisma.TrfChangeRequestGetPayload<{ include: { lines: true } }>, now: Date) {
     const appliedFrom = effectiveOnApproval(iso(r.effectiveFrom), today());
-    for (const l of r.lines) {
-      await tx.trfPrice.create({ data: { companyId: r.companyId, serviceId: l.serviceId, payerId: l.payerId, schemeCode: l.schemeCode, currency: r.currency, unitPrice: l.proposedPrice, effectiveFrom: new Date(appliedFrom), changeRequestId: r.id } });
+    if (cliniTrackTarget()) {
+      await tx.trfChangeRequest.update({ where: { id: r.id }, data: { status: 'APPROVED', decidedAt: now, appliedFrom: new Date(appliedFrom), clinitrackStatus: 'PENDING' } });
+      return appliedFrom;
     }
+    await this.writePrices(tx, r, appliedFrom);
     const [company, services, payers] = await Promise.all([
       tx.company.findUniqueOrThrow({ where: { id: r.companyId }, select: { code: true } }),
       tx.trfService.findMany({ where: { id: { in: r.lines.map((l) => l.serviceId) } }, select: { id: true, code: true } }),
