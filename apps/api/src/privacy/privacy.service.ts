@@ -252,26 +252,27 @@ export class PrivacyService {
 
   // ───────────── access log ─────────────
 
-  async accessLog(user: AuthUser, q: { companyId: string; subjectType?: string; subjectRef?: string; actorId?: string; action?: string; from?: string; to?: string; take?: number }) {
+  async accessLog(user: AuthUser, q: { companyId: string; subjectType?: string; subjectRef?: string; actorId?: string; action?: string; from?: string; to?: string; take: number; skip: number }) {
     assertScope(user, Permission.PRIVACY_READ, q.companyId);
-    const rows = await this.prisma.accessLog.findMany({
-      where: {
-        companyId: q.companyId,
-        subjectType: q.subjectType || undefined,
-        subjectRef: q.subjectRef || undefined,
-        actorId: q.actorId || undefined,
-        action: q.action || undefined,
-        occurredAt: { gte: q.from ? new Date(`${q.from}T00:00:00Z`) : undefined, lt: q.to ? new Date(new Date(`${q.to}T00:00:00Z`).getTime() + DAY) : undefined },
-      },
-      orderBy: { seq: 'desc' },
-      take: Math.min(q.take ?? 200, 1000),
-    });
+    const where: Prisma.AccessLogWhereInput = {
+      companyId: q.companyId,
+      subjectType: q.subjectType || undefined,
+      subjectRef: q.subjectRef || undefined,
+      actorId: q.actorId || undefined,
+      action: q.action || undefined,
+      occurredAt: { gte: q.from ? new Date(`${q.from}T00:00:00Z`) : undefined, lt: q.to ? new Date(new Date(`${q.to}T00:00:00Z`).getTime() + DAY) : undefined },
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.accessLog.findMany({ where, orderBy: { seq: 'desc' }, take: q.take, skip: q.skip }),
+      this.prisma.accessLog.count({ where }),
+    ]);
     const users = await this.names(rows.map((r) => r.actorId));
     const since = new Date(Date.now() - 30 * DAY);
     const byActor = await this.prisma.accessLog.groupBy({ by: ['actorId', 'action'], where: { companyId: q.companyId, occurredAt: { gte: since } }, _count: { _all: true }, _sum: { recordCount: true } });
     const actorNames = await this.names(byActor.map((r) => r.actorId));
     return {
       entries: rows.map((r) => ({ ...r, seq: r.seq.toString(), actorName: users.get(r.actorId) ?? null })),
+      total,
       last30Days: byActor.map((r) => ({ actorId: r.actorId, actorName: actorNames.get(r.actorId) ?? null, action: r.action, accesses: r._count._all, records: r._sum.recordCount ?? 0 })).sort((a, b) => b.records - a.records),
     };
   }

@@ -7,6 +7,7 @@ import { AuthUser } from '../auth/auth.types';
 import { DomainError } from '../common/errors';
 import { PrivacyService } from './privacy.service';
 import { CloseRequestDto, DataRequestDto, LegalHoldDto, ReleaseHoldDto, RetentionPolicyDto } from './dto/privacy.dto';
+import { paging } from '../common/paging';
 
 @ApiTags('privacy')
 @ApiBearerAuth()
@@ -89,6 +90,8 @@ export class PrivacyController {
   @ApiQuery({ name: 'action', required: false, enum: ['VIEW', 'EXPORT', 'DECRYPT'] })
   @ApiQuery({ name: 'from', required: false })
   @ApiQuery({ name: 'to', required: false })
+  @ApiQuery({ name: 'take', required: false, description: 'Rows per page, at most 200' })
+  @ApiQuery({ name: 'skip', required: false, description: 'Rows to pass over' })
   accessLog(
     @CurrentUser() u: AuthUser,
     @Query('companyId', ParseUUIDPipe) companyId: string,
@@ -98,9 +101,11 @@ export class PrivacyController {
     @Query('action') action?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('take') take?: string,
+    @Query('skip') skip?: string,
   ) {
     for (const [k, v] of Object.entries({ from, to })) if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new DomainError('VALIDATION', `${k} must be YYYY-MM-DD`, 400);
-    return this.privacy.accessLog(u, { companyId, subjectType, subjectRef, actorId, action, from, to });
+    return this.privacy.accessLog(u, { companyId, subjectType, subjectRef, actorId, action, from, to, ...paging(take, skip) });
   }
 
   // ── data subject requests ──

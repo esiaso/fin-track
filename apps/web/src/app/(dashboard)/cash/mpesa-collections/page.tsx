@@ -9,6 +9,7 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { Stat } from '@/components/ui/stat';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatAmount } from '@/lib/utils';
@@ -24,6 +25,7 @@ export default function MpesaCollectionsPage() {
   const [unmatched, setUnmatched] = useState(false);
   const q = useQuery({ queryKey: ['c2b', companyId, from, to, unmatched], enabled: !!companyId, queryFn: () => api<C2bList>(`/banking/collections?companyId=${companyId}&from=${from}&to=${to}${unmatched ? '&unmatched=true' : ''}`) });
   const s = q.data?.summary;
+  const paged = usePagedRows(q.data?.items, `${from} ${to} ${unmatched}`);
   return (
     <>
       <PageTitle title="M-PESA paybill" crumbs={[{ label: 'Cash & bank', href: '/cash' }, { label: 'M-PESA paybill' }]} />
@@ -45,7 +47,7 @@ export default function MpesaCollectionsPage() {
           <Table>
             <THead><tr><TH>M-PESA code</TH><TH>Paid</TH><TH>Payer</TH><TH>Account no.</TH><TH className="text-right">Amount</TH><TH>Receipt</TH></tr></THead>
             <tbody>
-              {q.data?.items.map((i) => (
+              {paged.rows.map((i) => (
                 <TR key={i.id} data-testid={`c2b-${i.transId}`}>
                   <TD className="font-medium text-dark dark:text-white">{i.transId}<div className="text-xs font-normal text-dark-5">{i.shortCode}</div></TD>
                   <TD className="text-xs">{new Date(i.paidAt).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' })}</TD>
@@ -58,6 +60,7 @@ export default function MpesaCollectionsPage() {
               {!q.data?.items.length && <EmptyRow cols={6}>{q.isLoading ? 'Loading…' : 'No paybill payments for these dates.'}</EmptyRow>}
             </tbody>
           </Table>
+          <Pager {...paged.pager} noun={['payment', 'payments']} />
         </div>
       </Card>
     </>

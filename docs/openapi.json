@@ -139,6 +139,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "take",
+            "required": false,
+            "in": "query",
+            "description": "Rows per page, at most 200",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "required": false,
+            "in": "query",
+            "description": "Rows to pass over",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -546,6 +564,15 @@
             "name": "to",
             "required": false,
             "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Part of the journal number, description or source reference",
             "schema": {
               "type": "string"
             }
@@ -1312,6 +1339,32 @@
         "operationId": "IntegrationController_list",
         "parameters": [
           {
+            "name": "sourceSystem",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "take",
+            "required": false,
+            "in": "query",
+            "description": "Rows per page, at most 200",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "required": false,
+            "in": "query",
+            "description": "Rows to pass over",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -1324,14 +1377,6 @@
                 "FAILED",
                 "DEAD_LETTER"
               ],
-              "type": "string"
-            }
-          },
-          {
-            "name": "sourceSystem",
-            "required": false,
-            "in": "query",
-            "schema": {
               "type": "string"
             }
           }
@@ -3547,6 +3592,24 @@
             "in": "query",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "take",
+            "required": false,
+            "in": "query",
+            "description": "Rows per page, at most 200",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "required": false,
+            "in": "query",
+            "description": "Rows to pass over",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -11570,6 +11633,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "take",
+            "required": false,
+            "in": "query",
+            "description": "Rows per page, at most 200",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "required": false,
+            "in": "query",
+            "description": "Rows to pass over",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -13693,6 +13774,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "take",
+            "required": false,
+            "in": "query",
+            "description": "Rows per page, at most 200",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "required": false,
+            "in": "query",
+            "description": "Rows to pass over",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -14947,6 +15046,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "take",
+            "required": false,
+            "in": "query",
+            "description": "Rows per page, at most 200",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "required": false,
+            "in": "query",
+            "description": "Rows to pass over",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -15134,6 +15251,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "take",
+            "required": false,
+            "in": "query",
+            "description": "Rows per page, at most 200",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "required": false,
+            "in": "query",
+            "description": "Rows to pass over",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -15215,6 +15350,24 @@
             "name": "payerId",
             "required": false,
             "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "take",
+            "required": false,
+            "in": "query",
+            "description": "Rows per page, at most 200",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "skip",
+            "required": false,
+            "in": "query",
+            "description": "Rows to pass over",
             "schema": {
               "type": "string"
             }

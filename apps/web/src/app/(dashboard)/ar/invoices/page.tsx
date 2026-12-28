@@ -1,37 +1,37 @@
 'use client';
 
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { Suspense } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, ArInvoiceRow, Payer } from '@/lib/api';
 import { useCompany } from '@/lib/company';
 import { Card } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, useListParams } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatAmount, formatDate } from '@/lib/utils';
 
 function ArInvoices() {
   const { companyId } = useCompany();
-  const params = useSearchParams();
-  const [payerId, setPayerId] = useState(params.get('payerId') ?? '');
-  const [search, setSearch] = useState('');
+  const list = useListParams();
+  const payerId = list.get('payerId');
+  const search = list.get('search');
   const payers = useQuery({ queryKey: ['ar-payers', companyId], enabled: !!companyId, queryFn: () => api<Payer[]>(`/ar/payers?companyId=${companyId}`) });
-  const qs = `companyId=${companyId}${payerId ? `&payerId=${payerId}` : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}`;
-  const q = useQuery({ queryKey: ['ar-invoices', qs], enabled: !!companyId, queryFn: () => api<{ items: ArInvoiceRow[]; total: number }>(`/ar/invoices?${qs}`) });
+  const qs = `companyId=${companyId}${payerId ? `&payerId=${payerId}` : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}&${list.query}`;
+  const q = useQuery({ queryKey: ['ar-invoices', qs], enabled: !!companyId, queryFn: () => api<{ items: ArInvoiceRow[]; total: number }>(`/ar/invoices?${qs}`), placeholderData: keepPreviousData });
   return (
     <>
       <PageTitle title="Debtor invoices" crumbs={[{ label: 'Receivables & claims', href: '/ar' }, { label: 'Invoices' }]} />
       {q.error ? <div className="mb-4"><ErrorNotice error={q.error} /></div> : null}
       <Card>
         <div className="flex flex-col gap-3 border-b border-stroke px-6 py-4 sm:flex-row sm:items-center dark:border-stroke-dark">
-          <select className="input sm:w-64" value={payerId} onChange={(e) => setPayerId(e.target.value)} aria-label="Payer">
+          <select className="input sm:w-64" value={payerId} onChange={(e) => list.set({ payerId: e.target.value })} aria-label="Payer">
             <option value="">All debtors</option>
             {payers.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <input className="input sm:w-64" placeholder="Search invoice number" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="input sm:w-64" placeholder="Search invoice number" {...list.searchBox} />
           <span className="text-sm text-dark-5 sm:ml-auto">{q.data?.total ?? 0} invoices</span>
         </div>
         <Table>
@@ -52,6 +52,7 @@ function ArInvoices() {
             {!q.isLoading && !q.data?.items.length && <EmptyRow cols={8}>No debtor invoices yet. They arrive from CliniTrack.</EmptyRow>}
           </tbody>
         </Table>
+        <Pager {...list.pager} total={q.data?.total ?? 0} noun={['invoice', 'invoices']} />
       </Card>
     </>
   );

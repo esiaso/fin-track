@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { session } from '@/lib/session';
 import { Sidebar } from './sidebar';
 import { Header } from './header';
@@ -31,7 +31,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header onMenu={() => setOpen(true)} title={title} />
         <div className="flex flex-1 items-start">
-          <main ref={main} className="mx-auto w-full min-w-0 max-w-screen-2xl flex-1 p-4 md:p-6 2xl:p-10">{children}</main>
+          <main ref={main} className="mx-auto w-full min-w-0 max-w-screen-2xl flex-1 p-4 md:p-6 2xl:p-10"><Suspense>{children}</Suspense></main>
           <PageMenu key={pathname} mainRef={main} />
         </div>
       </div>

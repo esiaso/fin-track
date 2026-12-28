@@ -371,7 +371,7 @@ export class ReceivablesService {
 
   // ═════════════ queries ═════════════
 
-  async listInvoices(user: AuthUser, q: { companyId: string; payerId?: string; patientRef?: string; status?: string; search?: string; take?: number }) {
+  async listInvoices(user: AuthUser, q: { companyId: string; payerId?: string; patientRef?: string; status?: string; search?: string; take: number; skip: number }) {
     assertScope(user, Permission.AR_READ, q.companyId);
     const where: Prisma.ArInvoiceWhereInput = {
       companyId: q.companyId,
@@ -381,7 +381,7 @@ export class ReceivablesService {
       invoiceNumber: q.search ? { contains: q.search, mode: 'insensitive' } : undefined,
     };
     const [rows, total] = await Promise.all([
-      this.prisma.arInvoice.findMany({ where, include: { payer: { select: { code: true, name: true } }, items: true, claims: { select: { claimNumber: true, status: true } } }, orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }], take: Math.min(q.take ?? 100, 500) }),
+      this.prisma.arInvoice.findMany({ where, include: { payer: { select: { code: true, name: true } }, items: true, claims: { select: { claimNumber: true, status: true } } }, orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], take: q.take, skip: q.skip }),
       this.prisma.arInvoice.count({ where }),
     ]);
     if (q.patientRef) await logAccess(this.prisma, user, { companyId: q.companyId, action: 'VIEW', subjectType: 'PATIENT', subjectRef: q.patientRef, resource: 'ar.invoices', recordCount: rows.length });

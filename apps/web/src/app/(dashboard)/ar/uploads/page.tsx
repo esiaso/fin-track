@@ -11,6 +11,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { cn, formatAmount, formatDate } from '@/lib/utils';
@@ -57,6 +58,7 @@ export default function PayerUploadsPage() {
   };
   const current = KINDS.find((k) => k.kind === kind)!;
 
+  const paged = usePagedRows(list.data);
   return (
     <>
       <PageTitle title="Payer file uploads" crumbs={[{ label: 'Receivables & claims', href: '/ar' }, { label: 'Payer file uploads' }]} />
@@ -103,7 +105,7 @@ export default function PayerUploadsPage() {
           <Table>
             <THead><tr><TH>Upload</TH><TH>Type</TH><TH>Payer</TH><TH>File</TH><TH className="text-right">Rows</TH><TH className="text-right">Errors</TH><TH className="text-right">Warnings</TH><TH className="text-right">Paid</TH><TH>Status</TH><TH>Uploaded</TH></tr></THead>
             <tbody>
-              {(list.data ?? []).map((r) => (
+              {paged.rows.map((r) => (
                 <TR key={r.id}>
                   <TD className="font-medium text-dark dark:text-white"><Link className="hover:text-primary" href={`/ar/uploads/${r.id}`}>{r.importNo}</Link></TD>
                   <TD>{KIND_LABEL[r.kind]}</TD>
@@ -120,6 +122,7 @@ export default function PayerUploadsPage() {
               {!list.isLoading && !list.data?.length && <EmptyRow cols={10}>No files uploaded yet.</EmptyRow>}
             </tbody>
           </Table>
+          <Pager {...paged.pager} noun={['file', 'files']} />
         </div>
       </Card>
     </>

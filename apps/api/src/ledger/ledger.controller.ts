@@ -9,6 +9,7 @@ import { PeriodsService } from './periods.service';
 import { AccountsService } from './accounts.service';
 import { CreateJournalDto, ReverseJournalDto } from './dto/journal.dto';
 import { CashFlowClassDto, CreateAccountDto, CreatePeriodDto, PeriodTransitionDto, RevenueMappingDto } from './dto/ledger.dto';
+import { paging } from '../common/paging';
 
 @ApiTags('ledger')
 @ApiBearerAuth()
@@ -103,6 +104,7 @@ export class LedgerController {
   @ApiQuery({ name: 'status', required: false })
   @ApiQuery({ name: 'from', required: false })
   @ApiQuery({ name: 'to', required: false })
+  @ApiQuery({ name: 'search', required: false, description: 'Part of the journal number, description or source reference' })
   @ApiQuery({ name: 'take', required: false })
   @ApiQuery({ name: 'skip', required: false })
   listJournals(
@@ -111,10 +113,11 @@ export class LedgerController {
     @Query('status') status?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('search') search?: string,
     @Query('take') take?: string,
     @Query('skip') skip?: string,
   ) {
-    return this.journals.list(u, { companyId, status, from, to, take: take ? Number(take) : undefined, skip: skip ? Number(skip) : undefined });
+    return this.journals.list(u, { companyId, status, from, to, search: search?.trim(), ...paging(take, skip) });
   }
 
   @Get('journals/:id')

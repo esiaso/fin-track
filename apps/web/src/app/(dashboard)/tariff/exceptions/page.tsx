@@ -8,6 +8,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { EXCEPTION_STATUS_LABEL, PRICE_CHECK_LABEL } from '@/components/tariff/labels';
@@ -21,6 +22,7 @@ export default function TariffExceptionsPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const d = q.data;
   const x = d?.exceptions.find((e) => e.id === selected) ?? null;
+  const paged = usePagedRows(d?.exceptions, status);
   return (
     <>
       <PageTitle title="Billed price exceptions" crumbs={[{ label: 'Tariff', href: '/tariff' }, { label: 'Exceptions' }]} />
@@ -34,7 +36,7 @@ export default function TariffExceptionsPage() {
             <Table>
               <THead><tr><TH>Invoice</TH><TH>Service</TH><TH>Payer</TH><TH className="text-right">Billed</TH><TH className="text-right">Tariff</TH><TH className="text-right">Line difference</TH><TH>Result</TH></tr></THead>
               <tbody>
-                {d?.exceptions.map((e) => (
+                {paged.rows.map((e) => (
                   <TR key={e.id} data-testid={`exception-${e.invoiceNumber}-${e.serviceCode}`} className={`cursor-pointer ${selected === e.id ? 'bg-gray-2 dark:bg-white/5' : ''}`} onClick={() => setSelected(e.id)}>
                     <TD className="font-medium text-dark dark:text-white">{e.invoiceNumber}<div className="text-xs font-normal text-dark-5">{formatDate(e.invoiceDate)}{e.facility ? ` · ${e.facility}` : ''}</div></TD>
                     <TD>{e.serviceCode}<div className="text-xs text-dark-5">{e.serviceName ?? 'not in the chargemaster'}</div></TD>
@@ -48,6 +50,7 @@ export default function TariffExceptionsPage() {
                 {!d?.exceptions.length && <EmptyRow cols={7}>{q.isLoading ? 'Loading…' : 'Nothing to show.'}</EmptyRow>}
               </tbody>
             </Table>
+            <Pager {...paged.pager} noun={['exception', 'exceptions']} />
           </div>
         </Card>
         <div>{x ? <Settle key={x.id} e={x} canManage={!!d?.canManage} onDone={() => qc.invalidateQueries({ queryKey: ['tariff-exceptions'] })} /> : <Card><CardBody className="text-sm text-dark-5">Choose a line to settle it.</CardBody></Card>}</div>

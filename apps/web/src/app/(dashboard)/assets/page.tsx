@@ -9,6 +9,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { ExportButtons } from '@/components/export-buttons';
@@ -63,6 +64,7 @@ export default function AssetRegisterPage() {
   const reject = (path: string) => { const reason = window.prompt('Reason'); if (reason) act.mutate({ path, body: { reason } }); };
   const waitingDisposals = (disposals.data ?? []).filter((x) => x.status === 'DRAFT');
 
+  const paged = usePagedRows(assets.data, status);
   return (
     <>
       <PageTitle title="Asset register" crumbs={[{ label: 'Fixed assets' }, { label: 'Asset register' }]} action={<ExportButtons section="ASSET_REGISTER" params={{ asOf: today() }} />} />
@@ -83,7 +85,7 @@ export default function AssetRegisterPage() {
           <Table>
             <THead><tr><TH>Asset</TH><TH>Description</TH><TH>Category</TH><TH>Facility</TH><TH>In service</TH><TH className="text-right">Cost</TH><TH className="text-right">Depreciated</TH><TH className="text-right">Net book value</TH><TH>Status</TH><TH /></tr></THead>
             <tbody>
-              {(assets.data ?? []).map((a) => (
+              {paged.rows.map((a) => (
                 <TR key={a.id}>
                   <TD className="font-medium text-dark dark:text-white"><Link className="hover:text-primary" href={`/assets/${a.id}`}>{a.assetNo}</Link></TD>
                   <TD className="max-w-[260px] whitespace-normal">{a.description}{a.tagNo ? <div className="text-xs">Tag {a.tagNo}</div> : null}</TD>
@@ -107,6 +109,7 @@ export default function AssetRegisterPage() {
               {!assets.isLoading && !assets.data?.length && <EmptyRow cols={10}>No assets yet. Capitalise one below.</EmptyRow>}
             </tbody>
           </Table>
+          <Pager {...paged.pager} noun={['asset', 'assets']} />
         </div>
       </Card>
 

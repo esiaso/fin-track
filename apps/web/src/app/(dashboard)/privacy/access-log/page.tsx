@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AccessLogResult, api, SUBJECT_LABEL } from '@/lib/api';
 import { useCompany } from '@/lib/company';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePage } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 
@@ -24,18 +25,20 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-KE', { dateStyle:
 export default function AccessLogPage() {
   const { companyId } = useCompany();
   const [f, setF] = useState({ subjectType: '', subjectRef: '', action: '', from: '', to: '' });
+  const list = usePage();
+  const filter = (patch: Partial<typeof f>) => { setF({ ...f, ...patch }); list.reset(); };
   const qs = new URLSearchParams(Object.entries({ companyId: companyId ?? '', ...f }).filter(([, v]) => v)).toString();
-  const q = useQuery({ queryKey: ['access-log', qs], enabled: !!companyId, queryFn: () => api<AccessLogResult>(`/privacy/access-log?${qs}`) });
+  const q = useQuery({ queryKey: ['access-log', qs, list.query], enabled: !!companyId, queryFn: () => api<AccessLogResult>(`/privacy/access-log?${qs}&${list.query}`), placeholderData: keepPreviousData });
 
   return (
     <>
       <PageTitle title="Access log" crumbs={[{ label: 'Data protection' }, { label: 'Access log' }]} action={
         <div className="flex flex-wrap items-center gap-2">
-          <select className="input w-auto" value={f.subjectType} onChange={(e) => setF({ ...f, subjectType: e.target.value })} aria-label="About"><option value="">Everyone</option><option value="PATIENT">Patients</option><option value="EMPLOYEE">Employees</option><option value="DOCTOR">Doctors</option></select>
-          <input className="input w-40" placeholder="Reference" value={f.subjectRef} onChange={(e) => setF({ ...f, subjectRef: e.target.value.trim() })} aria-label="Reference" />
-          <select className="input w-auto" value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })} aria-label="Action"><option value="">Any action</option><option value="VIEW">Viewed</option><option value="EXPORT">Exported</option><option value="DECRYPT">Decrypted</option></select>
-          <input type="date" className="input w-auto" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} aria-label="From" />
-          <input type="date" className="input w-auto" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} aria-label="To" />
+          <select className="input w-auto" value={f.subjectType} onChange={(e) => filter({ subjectType: e.target.value })} aria-label="About"><option value="">Everyone</option><option value="PATIENT">Patients</option><option value="EMPLOYEE">Employees</option><option value="DOCTOR">Doctors</option></select>
+          <input className="input w-40" placeholder="Reference" value={f.subjectRef} onChange={(e) => filter({ subjectRef: e.target.value.trim() })} aria-label="Reference" />
+          <select className="input w-auto" value={f.action} onChange={(e) => filter({ action: e.target.value })} aria-label="Action"><option value="">Any action</option><option value="VIEW">Viewed</option><option value="EXPORT">Exported</option><option value="DECRYPT">Decrypted</option></select>
+          <input type="date" className="input w-auto" value={f.from} onChange={(e) => filter({ from: e.target.value })} aria-label="From" />
+          <input type="date" className="input w-auto" value={f.to} onChange={(e) => filter({ to: e.target.value })} aria-label="To" />
         </div>
       } />
       {q.error ? <div className="mb-4"><ErrorNotice error={q.error} /></div> : null}
@@ -59,6 +62,7 @@ export default function AccessLogPage() {
                 {!q.isLoading && !q.data?.entries.length && <EmptyRow cols={6}>Nothing logged for this filter.</EmptyRow>}
               </tbody>
             </Table>
+            <Pager {...list.pager} total={q.data?.total ?? 0} noun={['entry', 'entries']} />
           </div>
         </Card>
         <Card className="col-span-12 2xl:col-span-4">

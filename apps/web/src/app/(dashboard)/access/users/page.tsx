@@ -10,6 +10,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatDate } from '@/lib/utils';
@@ -64,6 +65,7 @@ export default function UsersAndAccess() {
     URL.revokeObjectURL(a.href);
   };
 
+  const paged = usePagedRows(users.data, `${status} ${search}`);
   return (
     <>
       <PageTitle title="Users & access" crumbs={[{ label: 'Control' }, { label: 'Users & access' }]} action={<Button variant="outline" size="sm" disabled={!users.data?.length} onClick={exportCsv}><Download size={16} />Access review (CSV)</Button>} />
@@ -84,7 +86,7 @@ export default function UsersAndAccess() {
             <Table>
               <THead><tr><TH>Person</TH><TH>Roles</TH><TH>Last sign-in</TH><TH>Status</TH></tr></THead>
               <tbody>
-                {(users.data ?? []).map((u) => (
+                {paged.rows.map((u) => (
                   <TR key={u.id} className={`cursor-pointer ${sel === u.id ? 'bg-primary/[0.06] dark:bg-white/5' : 'hover:bg-gray-1 dark:hover:bg-white/[0.02]'}`} onClick={() => setSelected(u.id)}>
                     <TD className="font-medium text-dark dark:text-white">{u.displayName}<div className="text-xs font-normal">{u.email}</div></TD>
                     <TD className="max-w-[260px] whitespace-normal">{u.roles.map((g) => <span key={g.id} className="mb-1 mr-1 inline-flex rounded-full bg-gray-2 px-2.5 py-0.5 text-xs dark:bg-white/5">{label.get(g.role) ?? g.role}{g.companyId !== companyId || g.facilityId ? <span className="ml-1 text-dark-6">({scope(g)})</span> : null}</span>)}{u.pendingRequests ? <span className="text-xs text-primary">{u.pendingRequests} awaiting approval</span> : null}</TD>
@@ -95,6 +97,7 @@ export default function UsersAndAccess() {
                 {!users.isLoading && !users.data?.length && <EmptyRow cols={4}>No one matches.</EmptyRow>}
               </tbody>
             </Table>
+            <Pager {...paged.pager} noun={['person', 'people']} />
           </div>
         </Card>
 

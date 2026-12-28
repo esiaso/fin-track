@@ -10,6 +10,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatAmount, formatDate } from '@/lib/utils';
@@ -40,6 +41,7 @@ function Letters() {
   const waitingPrint = letters.filter((l) => l.channel === 'PRINT' && l.status === 'QUEUED').length;
   const err = list.error ?? detail.error ?? run.error ?? send.error ?? printErr;
 
+  const paged = usePagedRows(letters, status);
   return (
     <>
       <PageTitle title="Letters" crumbs={[{ label: 'Credit control' }, { label: 'Letters' }]} />
@@ -54,7 +56,7 @@ function Letters() {
               <Table>
                 <THead><tr><TH>Letter</TH><TH>Payer</TH><TH>Step</TH><TH className="text-right">Overdue</TH><TH>Channel</TH><TH>Status</TH><TH>Date</TH></tr></THead>
                 <tbody>
-                  {letters.map((l) => (
+                  {paged.rows.map((l) => (
                     <TR key={l.id} className={open === l.id ? 'bg-gray-1 dark:bg-white/5' : ''}>
                       <TD><button className="text-primary" onClick={() => setOpen(l.id)}>{l.letterNo}</button></TD>
                       <TD><Link className="text-primary" href={`/credit/accounts/${l.payerId}`}>{l.payer?.code}</Link></TD>
@@ -68,6 +70,7 @@ function Letters() {
                   {!list.isLoading && !letters.length && <EmptyRow cols={7}>No letters. Run the ladder to produce today&apos;s letters.</EmptyRow>}
                 </tbody>
               </Table>
+              <Pager {...paged.pager} noun={['letter', 'letters']} />
             </div>
           </Card>
           {detail.data && (

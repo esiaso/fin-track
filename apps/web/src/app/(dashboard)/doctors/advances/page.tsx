@@ -9,6 +9,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatAmount, formatDate } from '@/lib/utils';
@@ -28,6 +29,7 @@ export default function DoctorAdvances() {
   const exposed = (pos.data?.doctors ?? []).filter((d) => Number(d.exposure) > 0 || Number(d.advanceLimit) > 0 || d.overpaid);
   const err = list.error ?? pos.error ?? act.error;
 
+  const paged = usePagedRows(list.data);
   return (
     <>
       <PageTitle title="Advances & exposure" crumbs={[{ label: "Doctors' fees", href: '/doctors' }, { label: 'Advances & exposure' }]} />
@@ -72,7 +74,7 @@ export default function DoctorAdvances() {
           <Table>
             <THead><tr><TH>Doctor</TH><TH>Kind</TH><TH className="text-right">Gross</TH><TH className="text-right">WHT</TH><TH className="text-right">Recovered</TH><TH>Status</TH><TH>Reason</TH><TH /></tr></THead>
             <tbody>
-              {(list.data ?? []).map((a) => (
+              {paged.rows.map((a) => (
                 <TR key={a.id}>
                   <TD><Link className="font-medium text-dark hover:text-primary dark:text-white" href={`/doctors/${a.doctorId}`}>{a.doctor.name}</Link><div className="text-xs">{formatDate(a.paidAt ?? a.createdAt)}</div></TD>
                   <TD><StatusBadge status={a.kind} label={a.kind === 'ADVANCE' ? 'Advance' : `Guarantee ${a.periodCode}`} /></TD>
@@ -92,6 +94,7 @@ export default function DoctorAdvances() {
               {!list.isLoading && !list.data?.length && <EmptyRow cols={8}>No advances yet.</EmptyRow>}
             </tbody>
           </Table>
+          <Pager {...paged.pager} noun={['advance', 'advances']} />
         </div>
       </Card>
     </>
