@@ -106,6 +106,7 @@ A price change that stays *Waiting for CliniTrack* shows the last problem on its
 | Inbox processing | `fintrack_inbox_events_total`; *Integration* screen | Any dead-lettered event; inbox backlog older than 15 minutes |
 | Audit chain | `GET /api/v1/audit/verify` (daily) | `valid` is false |
 | Exchange rates | *Exchange rates*; dead-lettered events with `FX_RATE_MISSING` | No approved rate for a currency in use for more than 2 business days |
+| Finance intelligence | *Analyses & officers*; worker log | The daily analysis failed or is partly done two days running, or a result was refused |
 | Data protection | *Data protection* screens | A retention run failed, or a data request is overdue |
 
 ## 4. Routine operations
@@ -122,6 +123,7 @@ A price change that stays *Waiting for CliniTrack* shows the last problem on its
 * **Sign-in fails for everyone.** Check `GET /api/v1/auth/config` (`enabled: false` means the provider cannot be reached or reports a different issuer), then the API log for `SSO_UNAVAILABLE`.
 * **Backups.** Check each morning that last night's dump and the off-site copy succeeded (`/var/log/fintrack-backup.log`; alert on a failure, or on `/srv/fintrack/wal` not changing for 15 minutes). Every quarter, run the restore rehearsal (`deploy/scripts/restore-check.sh`) on the latest dump and record the time taken.
 * **Releases.** Follow the release checklist in [deployment.md](deployment.md). A vulnerability that blocks a release is fixed by updating the dependency or base image; accepting it instead needs IT security's written agreement and an entry in `.trivyignore` with a review date.
+* **Finance intelligence.** An analysis that says a part *does not agree* with the ledger has stopped that part on purpose: compare the two totals shown, find the journal or sub-ledger record behind the difference, then choose *Analyse now*. If every analysis fails, check that the `intelligence` container is healthy and has the same `INTELLIGENCE_SERVICE_TOKEN` as the API and worker. FinTrack works normally without it.
 * **Reports.** Scheduled packs run from the worker. A failed run shows on *Reports → Schedules* and can be re-run with *Run now*.
 
 ## 5. Incidents
@@ -139,10 +141,11 @@ The browser suite (`apps/web/e2e`, Playwright) runs against the UAT company ([ua
 * Every page as an auditor, an AP officer, a data protection officer and an accountant: no server errors, crashes or outside requests. "Not permitted" is expected on pages outside a role.
 * A manual journal from draft to posted. The maker cannot approve their own journal; a second person approves and posts.
 * A supplier payment run: the AP officer prepares it and cannot approve it; the chief accountant approves; treasury releases it and records the payment.
+* A finance intelligence finding opened to its source journals; the person who entered them cannot investigate it, and another officer closes it.
 * An unmatched corporate remittance applied to invoice lines: applying more than was received is refused, and the rest stays unapplied.
 * Signed-out visitors are sent to sign-in, and pages carry the security headers.
 
-CI runs the suite on every pull request, on a freshly migrated database with the UAT company built. To run it locally, use a fresh database with the API, worker and web app running against it (`next start`, so the production CSP applies):
+CI runs the suite on every pull request, on a freshly migrated database with the UAT company built. To run it locally, use a fresh database with the API, worker, intelligence engine and web app running against it (`INTELLIGENCE_DAILY_RUN=false` on the worker; `next start`, so the production CSP applies):
 
 ```bash
 pnpm --filter @fintrack/api uat:build

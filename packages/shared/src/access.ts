@@ -38,6 +38,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   SUPPLY_CHAIN_ANALYST: 'Supply chain analyst',
   STORES_INVENTORY_CONTROLLER: 'Stores & inventory controller',
   KPI_OWNER: 'KPI owner (role held in another app)',
+  HOSPITAL_EXECUTIVE: 'Hospital executive (read only)',
   INTEGRATION_CLIENT: 'Integration client',
 };
 

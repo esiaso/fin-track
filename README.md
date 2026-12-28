@@ -7,6 +7,15 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 
 ## Delivered so far
 
+**Increment 28: Finance intelligence, first phase.**
+
+* *Finance intelligence agent*: reads the ledger and sub-ledgers in a read-only transaction, ties what it read to the ledger, then looks for duplicates, unusual payments and cash movements, adjustments to check and spending trends, and forecasts budgets and thirteen weeks of cash. A new private Python service (`apps/intelligence`, FastAPI) does the statistics; it has no database access and gets amounts and random identifiers, never names.
+* *Findings*: each has a reference, category, period, department or cost centre, account, source transactions, exposure, risk, evidence, explanation, confidence, recommended action, officer and status. An officer investigates and concludes; high and critical findings need a second person. Nobody handles a finding about their own work.
+* *It only recommends*: it cannot post, pay, change a budget or reconciliation, or write off. A proposed correction can become a draft journal, which goes through the usual approval.
+* *Dashboard*: performance, revenue and expenditure, liquidity and cash-flow forecast, budget utilisation, ageing, collections, departments and open findings, each limited to what the reader may see. Findings lead to their source records.
+* *Explanations*: standard text by default. Claude can reword them once switched on; every figure is checked against the evidence.
+* *New role* Hospital Executive (read only, no payroll). *New rules*: smallest finding worth raising, and lowest cash balance. UAT cases FI-01 to FI-05. Details, limits and later phases are in [docs/finance-intelligence.md](docs/finance-intelligence.md).
+
 **CliniTrack payments by visit, and revenue accounts.**
 
 * *Payments before the bill*: a payment CliniTrack takes for a visit (pay before service, an admission or surgical deposit) is held until that visit's invoice arrives, then applied to it automatically. It never clears a bill from another visit. `clinitrack.payment.received` has a new optional `encounter_ref`, filled from the visit CliniTrack already sends. Payments received before this change have no visit recorded and are still matched by hand.
@@ -204,7 +213,7 @@ FinTrack defines these contracts in `packages/shared` (decision 5); each app own
 
 ## Docs
 
-* [Architecture](docs/architecture.md) · [ERD](docs/erd.md) · [Deployment](docs/deployment.md)
+* [Architecture](docs/architecture.md) · [Finance intelligence](docs/finance-intelligence.md) · [ERD](docs/erd.md) · [Deployment](docs/deployment.md)
 * **[Assumptions requiring finance sign-off](docs/assumptions.md)**
 * **[UAT pack](docs/uat/README.md)** · [Operations runbook](docs/runbook.md) · [Data protection (DPIA inputs)](docs/data-protection.md) · [Acceptance criteria traceability](docs/acceptance.md)
 

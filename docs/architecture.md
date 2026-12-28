@@ -15,6 +15,7 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 ```
 apps/api        NestJS 11 + Prisma 6 (PostgreSQL 16), BullMQ (Redis 7), Swagger at /api/docs
 apps/web        Next.js 15 App Router, Tailwind, shadcn-style UI, TanStack Query, RHF + Zod, Recharts
+apps/intelligence Python 3.13 + FastAPI: anomaly rules and forecasts; stateless, no database access
 packages/shared Decimal-safe money, status machines, event envelope schemas (Zod), RBAC matrix
 docs/           Architecture, ERD, assumptions for finance sign-off, deployment, OpenAPI export
 ```
@@ -31,6 +32,7 @@ flowchart LR
   API -- job: inboxId --> R[(Redis / BullMQ)]
   R --> W[fintrack-worker]
   W -- process in tx --> PG
+  W -- figures, opaque ids --> E[fintrack-intelligence]
   W -- outbox relay --> R2[(fintrack-outbound queue)]
   R2 --> CT & ST & PT
 ```
@@ -213,6 +215,10 @@ flowchart LR
 * Parsing is pure and shared (`packages/shared/src/payer-files.ts`, unit-tested): column aliases, status wording, value checks, template rows and the claim-level spread. `PayerImportsService` (`src/ar/payer-imports.service.ts`) previews on upload by running the real remittance matcher without locks (`ReceiptsService.planMatch`), and on apply re-plans under an advisory lock per payer and does everything in one transaction through `ClaimsService.decide` / `changeStatus` and `ReceiptsService.createRemittanceInTx`, the same code CliniTrack events and typed remittances use.
 * A file with any row in error cannot be applied; warnings are skipped or left unapplied. A partial unique index keeps one live copy of a file per company and kind.
 
+
+### Finance intelligence (Increment 28)
+
+The worker runs each analysis (`apps/api/src/intelligence`): it reads in a `READ ONLY` transaction, compares control totals with the ledger, calls the Python engine on the private network, checks the answer with the pure functions in `packages/shared/src/intelligence.ts`, and stores findings and forecasts. The engine is a separate service because its work is statistical and written in Python; it gets no names and no database access, so a fault in it cannot reach the books. FinTrack works without it: with no `INTELLIGENCE_URL` the dashboard still shows ledger figures. The full description is in [finance-intelligence.md](finance-intelligence.md).
 
 ### Banking adapters (Increment 27)
 

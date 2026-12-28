@@ -4760,3 +4760,187 @@ model MpesaC2bPayment {
   @@index([companyId, paidAt])
   @@map("bk_mpesa_c2b")
 }
+
+// ───────────── Increment 28: finance intelligence ─────────────
+
+enum FiRunTrigger {
+  SCHEDULED
+  MANUAL
+}
+
+enum FiRunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  /// At least one part finished and at least one did not; the parts say why.
+  PARTIAL
+  FAILED
+}
+
+enum FiForecastKind {
+  CASH_FLOW
+  BUDGET
+}
+
+enum FindingStatus {
+  OPEN
+  ASSIGNED
+  INVESTIGATING
+  AWAITING_REVIEW
+  CLOSED
+}
+
+/// One analysis of a company's records as of a date, with the control totals that tied its input to the ledger.
+model FiRun {
+  id            String       @id @default(uuid()) @db.Uuid
+  companyId     String       @map("company_id") @db.Uuid
+  runNo         String       @map("run_no")
+  trigger       FiRunTrigger
+  asOf          DateTime     @map("as_of") @db.Date
+  status        FiRunStatus  @default(QUEUED)
+  engineVersion String?      @map("engine_version")
+  /// Per part (anomalies, budget, cash flow): status, control totals, records read, notes and refused findings.
+  parts         Json         @default("{}")
+  /// SHA-256 of everything sent to the engine.
+  inputHash     String?      @map("input_hash")
+  raised        Int          @default(0)
+  refreshed     Int          @default(0)
+  error         String?
+  requestedBy   String       @map("requested_by") @db.Uuid
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  startedAt     DateTime?    @map("started_at") @db.Timestamptz(6)
+  finishedAt    DateTime?    @map("finished_at") @db.Timestamptz(6)
+
+  forecasts FiForecast[]
+
+  @@unique([companyId, runNo])
+  @@index([companyId, createdAt])
+  @@map("fi_runs")
+}
+
+/// A forecast exactly as the engine returned it, after FinTrack checked it. Never changed afterwards.
+model FiForecast {
+  id        String         @id @default(uuid()) @db.Uuid
+  companyId String         @map("company_id") @db.Uuid
+  runId     String         @map("run_id") @db.Uuid
+  kind      FiForecastKind
+  asOf      DateTime       @map("as_of") @db.Date
+  currency  String         @db.Char(3)
+  data      Json
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  run FiRun @relation(fields: [runId], references: [id])
+
+  @@unique([runId, kind])
+  @@index([companyId, kind, createdAt])
+  @@map("fi_forecasts")
+}
+
+/// Something worth checking. It never changes the books: people investigate it and act through the usual approvals.
+model FiFinding {
+  id                String        @id @default(uuid()) @db.Uuid
+  companyId         String        @map("company_id") @db.Uuid
+  findingNo         String        @map("finding_no")
+  /// SHA-256 of the rule and what it is about: a later run refreshes the finding instead of raising it again.
+  fingerprint       String
+  rule              String
+  category          String
+  /// Which records it is about (LEDGER, AP, AR, CASH, PAYROLL, DOCTORS, BUDGET): decides who may see it.
+  domain            String
+  title             String
+  periodCode        String        @map("period_code")
+  facilityId        String?       @map("facility_id") @db.Uuid
+  departmentId      String?       @map("department_id") @db.Uuid
+  voteHeadId        String?       @map("vote_head_id") @db.Uuid
+  accountId         String?       @map("account_id") @db.Uuid
+  supplierId        String?       @map("supplier_id") @db.Uuid
+  payerId           String?       @map("payer_id") @db.Uuid
+  /// Page with the figures behind a finding that is about a series or a balance rather than single records.
+  sourcePath        String?       @map("source_path")
+  currency          String        @db.Char(3)
+  exposure          Decimal       @db.Decimal(20, 4)
+  risk              String
+  confidence        Decimal       @db.Decimal(4, 3)
+  evidence          Json
+  explanation       String
+  /// TEMPLATE: the rule's own text. LLM: reworded by a language model and checked against the evidence.
+  explanationSource String        @default("TEMPLATE") @map("explanation_source")
+  explanationModel  String?       @map("explanation_model")
+  recommendation    String
+  /// Lines of a correcting journal an accountant may turn into a draft; null when none can be proposed.
+  proposal          Json?
+  draftJournalId    String?       @unique @map("draft_journal_id") @db.Uuid
+  /// People who prepared or approved the records: they may not investigate or review the finding.
+  involvedUserIds   String[]      @map("involved_user_ids") @db.Uuid
+  status            FindingStatus @default(OPEN)
+  assignedTo        String?       @map("assigned_to") @db.Uuid
+  assignedAt        DateTime?     @map("assigned_at") @db.Timestamptz(6)
+  outcome           String?
+  resolution        String?
+  concludedBy       String?       @map("concluded_by") @db.Uuid
+  concludedAt       DateTime?     @map("concluded_at") @db.Timestamptz(6)
+  reviewedBy        String?       @map("reviewed_by") @db.Uuid
+  closedAt          DateTime?     @map("closed_at") @db.Timestamptz(6)
+  stillDetected     Boolean       @default(true) @map("still_detected")
+  firstRunId        String        @map("first_run_id") @db.Uuid
+  lastRunId         String        @map("last_run_id") @db.Uuid
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  transactions FiFindingTransaction[]
+  events       FiFindingEvent[]
+
+  @@unique([companyId, findingNo])
+  @@unique([companyId, fingerprint])
+  @@index([companyId, status, risk])
+  @@index([companyId, domain])
+  @@map("fi_findings")
+}
+
+/// A source record behind a finding, with its amount in base currency when the finding was raised.
+model FiFindingTransaction {
+  id         String   @id @default(uuid()) @db.Uuid
+  findingId  String   @map("finding_id") @db.Uuid
+  position   Int
+  /// SUSPECT: the finding is about it. COMPARISON: what it was compared with. RELATED: a large entry behind a trend.
+  role       String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id") @db.Uuid
+  reference  String
+  txnDate    DateTime @map("txn_date") @db.Date
+  amount     Decimal  @db.Decimal(20, 4)
+
+  finding FiFinding @relation(fields: [findingId], references: [id])
+
+  @@unique([findingId, position])
+  @@index([entityType, entityId])
+  @@map("fi_finding_transactions")
+}
+
+/// Append-only history of a finding.
+model FiFindingEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  findingId String   @map("finding_id") @db.Uuid
+  action    String
+  actorId   String   @map("actor_id") @db.Uuid
+  note      String?
+  data      Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  finding FiFinding @relation(fields: [findingId], references: [id])
+
+  @@index([findingId, createdAt])
+  @@map("fi_finding_events")
+}
+
+/// Who gets new findings of each kind, unless they were involved in the records.
+model FiDomainOfficer {
+  companyId String   @map("company_id") @db.Uuid
+  domain    String
+  userId    String   @map("user_id") @db.Uuid
+  updatedBy String   @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@id([companyId, domain])
+  @@map("fi_domain_officers")
+}

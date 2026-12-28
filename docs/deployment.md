@@ -22,8 +22,11 @@ compose file is for local and demo use; production uses the images and `deploy/c
 createdb fintrack_test          # or TEST_DATABASE_URL=...
 pnpm --filter @fintrack/shared test
 pnpm --filter @fintrack/api test   # unit + integration against real PostgreSQL
+(cd apps/intelligence && python -m pytest -q)   # engine; see apps/intelligence/README.md
 pnpm --filter @fintrack/web exec playwright test   # browser end-to-end; API, worker and web must be running
 ```
+
+The API's intelligence tests start the real engine with `python3` (or `INTELLIGENCE_PYTHON`, for example `apps/intelligence/.venv/bin/python`). Without its packages they are skipped, except in CI, where that is an error.
 
 ## Production topology
 
@@ -46,6 +49,7 @@ pnpm --filter @fintrack/web exec playwright test   # browser end-to-end; API, wo
 * Supporting documents (Increment 24): `STORAGE_DRIVER=s3` with `S3_BUCKET`, `S3_ENDPOINT` (MinIO or another S3-compatible store; leave unset for AWS), `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (secrets), `S3_FORCE_PATH_STYLE` (default true when an endpoint is set) and `S3_CREATE_BUCKET=true` to create the bucket at start-up. The API refuses to start in production with the local driver unless `STORAGE_ALLOW_LOCAL=true`; in development the local driver writes to `STORAGE_LOCAL_DIR` (default `apps/api/var/documents`). Turn on bucket versioning or object locking where the store offers it: FinTrack never deletes a document and checks each file's SHA-256 on download.
 * `COMPLIANCE_SWEEP_INTERVAL_MS` (6 h; also at worker start): creates compliance due items a year ahead and emails licence renewal reminders once per licence and stage.
 * `TARIFF_SWEEP_INTERVAL_MS` (24 h; also at worker start): lays out each department's tariff reviews to the end of next year.
+* Finance intelligence (Increment 28): `INTELLIGENCE_URL` (the engine's private address; empty turns analyses off) and `INTELLIGENCE_SERVICE_TOKEN` (a secret of at least 16 characters, the same on the API, worker and engine). `INTELLIGENCE_DAILY_RUN=false` stops the daily analysis; `INTELLIGENCE_SWEEP_INTERVAL_MS` (15 s) is how often the worker looks for one to run. The engine alone reads `INTELLIGENCE_LLM_ENABLED`, `ANTHROPIC_API_KEY` and `INTELLIGENCE_LLM_MODEL`; with the language model on, allow it outbound https to `api.anthropic.com`. **Upgrading an existing server:** add `INTELLIGENCE_SERVICE_TOKEN` to `.env` first, or Compose refuses to start.
 * Banking adapters (Increment 27): `PUBLIC_API_URL` (the API's public https base, e.g. `https://fintrack.example/api/v1`; Daraja posts results there), `DARAJA_CALLBACK_IPS` (optional, comma-separated Safaricom callback addresses), `BANK_SWEEP_INTERVAL_MS` (5 min; asks the bank about payments still out and applies finished ones), `DARAJA_TIMEOUT_MS` (15 s). `DARAJA_BASE_URL` is for the test double only; never set it in production. Daraja and Equity credentials are entered on the Bank connections screen and stored encrypted with `PII_ENCRYPTION_KEY`. Allow outbound https to `api.safaricom.co.ke` (and `sandbox.safaricom.co.ke` for UAT), and inbound from Safaricom to `/api/v1/banking/daraja/*`.
 * Data feeds (Increment 26) need no new settings. Before go-live, agree with each app when it starts sending the new events and fields (`clinitrack.billing.daily_summary` after each business day closes, `supplytrack.stock_out.monthly` after each month ends), set each payer's claim submission window, and approve the unbilled note age and time-bar warning days in the rules table.
 * Email for credit control letters: `MAIL_TRANSPORT` (`mailtrap`, or `none` to print only; `memory` is for tests), `MAILTRAP_API_TOKEN` (a secret), `MAILTRAP_API_URL` (default `https://send.api.mailtrap.io/api/send`), `MAIL_FROM` and `MAIL_FROM_NAME`. Without a token, letters can only be printed.
@@ -64,6 +68,7 @@ FinTrack runs on **one Linux server with Docker Compose** (A-OPS-05), from [`dep
 | `web` | Next.js web app (read-only, non-root). |
 | `api` | NestJS API (read-only, non-root), connecting as `fintrack_app`. |
 | `worker` | Inbox, outbox, schedules and retention (same image as the API). |
+| `intelligence` | Finance intelligence engine (Python, read-only, non-root, no database access, no published port). |
 | `migrate` | Release step: `prisma migrate deploy` as `fintrack_migrator`. Nothing new starts unless it succeeds. |
 | `grants` | Re-applies [`deploy/postgres/roles.sql`](../deploy/postgres/roles.sql) after migrating. |
 | `postgres` | PostgreSQL 16; every write-ahead log segment is archived to `/srv/fintrack/wal` (at least every 5 minutes). |
@@ -77,10 +82,10 @@ Nothing but Caddy publishes a port; PostgreSQL and Redis are reachable only insi
 
 ## Images
 
-Two images, built from this repository by the [release workflow](../.github/workflows/release.yml) for every version
-tag (`v1.4.0`) and published to `ghcr.io/<owner>/fintrack-api` and `fintrack-web` with an SBOM and build provenance.
+Three images, built from this repository by the [release workflow](../.github/workflows/release.yml) for every version
+tag (`v1.4.0`) and published to `ghcr.io/<owner>/fintrack-api`, `fintrack-web` and `fintrack-intelligence` with an SBOM and build provenance.
 A release is refused while an image has a critical or high vulnerability with a fix available (accepted exceptions
-go in `.trivyignore` with a reason). Every pull request builds both images and starts the production stack from
+go in `.trivyignore` with a reason). Every pull request builds all three images and starts the production stack from
 them (CI job `images`).
 
 | Image | Runs | Command |
@@ -91,8 +96,9 @@ them (CI job `images`).
 | | Database integrity check | `node dist/ops/verify-database.js` |
 | | First system administrator (new install) | `node dist/cli/create-admin.js --email <email> --name "<name>"` |
 | `fintrack-web` | Web app | `node apps/web/server.js` |
+| `fintrack-intelligence` | Analysis engine | `uvicorn fintrack_intelligence.main:app` |
 
-Both run as user 1000 with a read-only root filesystem. The web image calls the API on its own address
+All run as user 1000 with a read-only root filesystem. The web image calls the API on its own address
 (`/api/v1`), so the same image serves every environment.
 
 ## Setting up the server

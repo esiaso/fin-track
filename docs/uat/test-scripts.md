@@ -2,7 +2,7 @@
 
 Step-by-step tests for the finance team, run against the UAT company. How to set up the environment and sign in is in [README.md](README.md). Record results in the workbook ([FinTrack-UAT-workbook.xlsx](FinTrack-UAT-workbook.xlsx)), which has the same cases.
 
-110 cases in 22 areas. Cases marked **control** check that something is refused.
+115 cases in 23 areas. Cases marked **control** check that something is refused.
 
 Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api uat:docs`. Edit the cases there, not here.
 
@@ -10,17 +10,17 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 | Sign in as | Role | Tests |
 |---|---|---|
-| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03, FA-01, FA-02, FA-03, FA-04, TR-01, GOV-02, GOV-04, GOV-06 |
-| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FO-02, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04, CC-06, TR-01, TR-04, GOV-02, GOV-04 |
-| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FO-01, FO-02, FO-03, FX-01, CL-01, CL-03, CL-04, FA-05, TR-02, GOV-01, GOV-03, GOV-05, GOV-06, FD-03, FD-04, FD-05, BK-01, BK-06, AC-01, AC-02, AC-03, X-04 |
-| Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, CC-02, X-02, X-03, X-04 |
-| Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, TR-06, X-01 |
+| Amina Accountant | Accountant | GL-01, GL-02, PR-06, BG-03, CB-03, FX-04, FX-05, CL-02, CL-03, FA-01, FA-02, FA-03, FA-04, TR-01, GOV-02, GOV-04, GOV-06, FI-02 |
+| Brian Chief Accountant | Chief Accountant | GL-01, GL-03, GL-04, AP-03, AP-07, AP-08, AP-09, AR-05, PR-01, PR-05, DR-02, DR-03, BG-02, BG-03, CB-02, CB-03, CB-04, FO-02, FX-03, FX-04, CL-02, FA-01, FA-02, FA-03, FA-04, CC-06, TR-01, TR-04, GOV-02, GOV-04, FI-04 |
+| Carol Finance Controller | Finance Controller | GL-05, GL-06, BG-01, BG-04, CB-05, KP-02, RP-01, RP-02, FO-01, FO-02, FO-03, FX-01, CL-01, CL-03, CL-04, FA-05, TR-02, GOV-01, GOV-03, GOV-05, GOV-06, FD-03, FD-04, FD-05, BK-01, BK-06, FI-01, FI-03, AC-01, AC-02, AC-03, X-04 |
+| Dan Internal Auditor | Internal Auditor | AP-05, AR-07, PR-02, DR-04, CC-02, FI-03, X-02, X-03, X-04 |
+| Faith AP Officer | AP Officer | AP-01, AP-02, AP-03, AP-06, AP-07, AP-08, AP-09, TR-06, FI-05, X-01 |
 | George Treasury Officer | Treasury Officer | AP-04, PR-03, PR-05, CB-01, TR-02, TR-03, TR-04, TR-05, TR-06, BK-01, BK-02, BK-03, BK-04, BK-05 |
 | Hassan AR Officer | AR Officer | AR-01, AR-02, AR-03, AR-08, AR-10, CB-04, FX-02, CC-03, FD-01, FD-02 |
 | Irene Claims Officer | Claims Officer | AR-04, AR-09, FD-03 |
 | James Debt Manager | Debt Manager | AR-05, AR-08, AR-10, KP-01, CC-01, CC-04, CC-05 |
 | Kevin Payroll Accountant | Payroll Accountant | PR-04, GOV-05 |
-| Lucy Doctor Fees Accountant | Accountant (doctors’ fees) | DR-01, DR-02, DR-03 |
+| Lucy Doctor Fees Accountant | Accountant (doctors’ fees) | DR-01, DR-02, DR-03, FI-04 |
 | Mary Claims Manager | Claims Manager | AR-09, KP-02 |
 | Nelson Debt Officer | Debt Officer | KP-01 |
 | Olive Debt Officer | Debt Officer | AR-06 |
@@ -1902,6 +1902,95 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 * Production is refused with "Not ready for production:" and the reasons (the plain security credential, and DARAJA_BASE_URL pointing at the test double). The connection stays in the sandbox.
 * EQ-OPS is refused: the Equity Bank stub never goes to production.
 
+## Finance intelligence
+
+### FI-01. Dashboard and an analysis that agrees with the ledger
+
+**Tester:** Carol Finance Controller (Finance Controller)
+
+*Why:* Management figures come from the ledger, and nothing is analysed until what was read agrees with it.
+
+**Steps**
+
+1. Open Finance intelligence → Intelligence dashboard; the month is November 2026.
+2. Compare revenue and expenditure with the income statement for November 2026.
+3. Open Analyses & officers and choose the analysis as of 30 Nov 2026.
+
+**Expected**
+
+* All sections show: findings, revenue and expenditure, liquidity, cash flow, collections, budgets, ageing and departments.
+* The two figures are the same.
+* Budget, Cash flow and Anomalies are Done and every total agrees with the ledger. The notes say which checks have too little history.
+
+### FI-02. You cannot investigate your own work (control)
+
+**Tester:** Amina Accountant (Accountant)
+
+*Why:* A finding must be looked into by someone who had no part in the records.
+
+**Steps**
+
+1. As Amina, open Finance intelligence → Findings and choose the category Duplicate transaction.
+2. Open "Manual journal may be posted twice" and follow both source transactions.
+3. Look for a button to take the finding.
+
+**Expected**
+
+* Two journals of 45,000 dated 12 and 17 November, both "Ward income posted to other services, moved".
+* The page says someone else must investigate, and there is no button.
+
+### FI-03. High-risk finding closed by two people
+
+**Tester:** Carol Finance Controller (Finance Controller), with Dan Internal Auditor (Internal Auditor)
+
+*Why:* One person’s word is not enough to close a high-risk finding.
+
+**Steps**
+
+1. Open the finding about VH-UTIL Utilities, take it and start investigating.
+2. Choose Explained, write what you found, and send it for review.
+3. Look for a way to accept it yourself.
+4. As the Internal Auditor, open the same finding.
+
+**Expected**
+
+* The evidence shows the budget, what is spent, ordered and requested, and the overrun of 293,300.
+* The finding is Awaiting review, and you cannot accept your own conclusion.
+* The auditor reads the finding and its history and has no buttons.
+
+### FI-04. A proposed correction is only a draft
+
+**Tester:** Lucy Doctor Fees Accountant (Accountant (doctors’ fees)), with Brian Chief Accountant (Chief Accountant)
+
+*Why:* The agent recommends; people post.
+
+**Steps**
+
+1. As Lucy, open the duplicate journal finding from FI-02.
+2. Under Proposed correction choose a journal date in an open period and Create draft.
+3. Open the draft journal and compare the trial balance for 4060 and 4090 before and after.
+
+**Expected**
+
+* The proposal reverses the second journal: 4060 debit 45,000 and 4090 credit 45,000.
+* The journal is a Draft in Lucy’s name; balances do not change until it is validated, approved and posted by the usual people.
+
+### FI-05. People see only what they may read (control)
+
+**Tester:** Faith AP Officer (AP Officer)
+
+*Why:* Intelligence must not become a way around permissions.
+
+**Steps**
+
+1. As the AP Officer, open the Intelligence dashboard.
+2. Open Findings with every status.
+
+**Expected**
+
+* Payables and budgets show; cash, receivables and collections do not.
+* No finding about cash, receivables or payroll is listed.
+
 ## Users and access
 
 ### AC-01. Approve a new starter’s role (control)
@@ -2051,6 +2140,7 @@ Each area is signed off by its owner once its cases pass. The full checklist wit
 | Reconciliation and reporting governance | GOV-01 to GOV-06 passed; Register owners, reviewers and frequencies agreed; support threshold for manual journals and document retention agreed (A-GOV-*); Compliance calendar and due dates confirmed by finance and the tax adviser (A-GOV-05) | Finance Controller |
 | Data feeds | FD-01 to FD-05 passed; Unbilled note age and time-bar warning days agreed in the rules table (A-FEED-*); Submission windows confirmed with each payer; CliniTrack, PeopleTrack and SupplyTrack confirm they send the Increment 26 fields and events | Billing Manager / Claims Manager / Finance Controller |
 | Banking links | BK-01 to BK-06 passed; Who may change a connection agreed (cash approvers); Daraja production short codes, initiator and callback addresses confirmed with Safaricom (A-BANK-*); Equity Bank API access requested; the stub replaced before go-live | Treasury Manager / Finance Controller |
+| Finance intelligence | FI-01 to FI-05 passed; Smallest finding worth raising and lowest cash balance set in the rules table (A-FI-01, A-FI-02); An officer named for each area; Data Protection Officer’s decision on the language model recorded (A-FI-07) | Finance Controller |
 | Tariff governance | TAR-01 to TAR-06 passed; Committee size, price tolerance and review frequencies agreed (A-TAR-*); CliniTrack confirms it sends service codes, quantities and unit prices on invoice lines and applies published prices | Tariff & Costing Manager / Finance Controller |
 | Data protection | DP-01 to DP-03 passed; Retention periods and request deadlines confirmed by counsel (A-DP-*) | Data Protection Officer |
 | Users and access | AC-01 to AC-03 passed; Role conflicts list and who approves access agreed (A-ACC-*); Joiner, mover and leaver procedure agreed with HR (docs/runbook.md) | Finance Controller |

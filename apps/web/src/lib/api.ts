@@ -1,5 +1,6 @@
 'use client';
 
+import type { FindingDomain, FindingOutcome, FindingRisk, FindingStatus } from '@fintrack/shared';
 import { session } from './session';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
@@ -790,3 +791,37 @@ export interface BankTransferRow {
 export interface SendResult { sent: number; accepted: number; rejected: number; unknown: number; applied: number; provider: string; polls: boolean }
 export interface C2bRow { id: string; transId: string; paidAt: string; amount: string; shortCode: string; billRef: string | null; msisdn: string | null; payerName: string | null; type: string | null; receipt: { id: string; amount: string; facility: string | null } | null; state: 'MATCHED' | 'NO_RECEIPT' | 'AMOUNT_DIFFERS' }
 export interface C2bList { from: string; to: string; summary: { payments: number; total: string; matched: number; unmatched: number; unmatchedValue: string }; items: C2bRow[] }
+
+// ── Increment 28: finance intelligence ──
+export interface FindingEvidence { label: string; kind: 'MONEY' | 'PERCENT' | 'COUNT' | 'DAYS' | 'TIMES' | 'TEXT'; value: string }
+export interface FindingRow {
+  id: string; findingNo: string; rule: string; category: string; domain: FindingDomain; title: string; period: string; currency: string; exposure: string; risk: FindingRisk; confidence: number;
+  evidence: FindingEvidence[]; explanation: string; explanationSource: 'TEMPLATE' | 'LLM'; explanationModel: string | null; recommendation: string;
+  facility: string | null; department: string | null; costCentre: string | null; account: string | null; party: string | null; sourcePath: string | null; status: FindingStatus; stillDetected: boolean;
+  assignedTo: { id: string; name: string } | null; outcome: FindingOutcome | null; resolution: string | null; concludedBy: string | null; reviewedBy: string | null; closedAt: string | null; createdAt: string;
+}
+export interface FindingList { total: number; page: number; pageSize: number; rows: FindingRow[] }
+export interface FindingDetail extends FindingRow {
+  transactions: { id: string; role: 'SUSPECT' | 'COMPARISON'; entityType: string; entityId: string; reference: string; date: string; amount: string }[]; transactionCount: number;
+  events: { id: string; action: string; note: string | null; at: string; by: string }[];
+  proposal: { description: string; lines: { account: string; currency: string; debit: string; credit: string }[] } | null; draftJournal: { id: string; status: string; journalNo: string | null } | null;
+  actions: { take: boolean; assign: boolean; start: boolean; conclude: boolean; review: boolean; comment: boolean; draftJournal: boolean; involved: boolean };
+}
+export type LedgerFigures = { revenue: string; expenditure: string; surplus: string };
+export interface CashForecastWeek { week: number; start: string; end: string; known_in: string; known_out: string; expected_in: string; expected_out: string; closing_known: string; closing_expected: string; closing_cautious: string | null }
+export interface BudgetForecastRow { id: string; label: string; path: string; appropriation: string; actual: string; available: string; forecast: string; low: string; high: string; method: string; months_used: number; status: string; confidence: number }
+export interface AgeingTotals { buckets: Record<string, string>; total: string; otherCurrencies: number }
+export interface IntelligenceDashboard {
+  currency: string; period: string; lastRun: { runNo: string; asOf: string; status: string; finishedAt: string } | null;
+  performance: (LedgerFigures & { margin: string | null; revenueChange: string | null; expenditureChange: string | null; months: (LedgerFigures & { period: string })[]; departments: (LedgerFigures & { facility: string | null; department: string | null })[] }) | null;
+  cash: { asOf: string; currency: string; data: { opening: string; minimum_cash: string; history_weeks: number; trend_used: boolean; error_in: number | null; error_out: number | null; weeks: CashForecastWeek[] } } | null;
+  budget: { asOf: string; currency: string; data: { start: string; end: string; rows: BudgetForecastRow[] } } | null;
+  receivables: (AgeingTotals & { priority: { name: string; overdue: string; over90: string; total: string }[] }) | null;
+  payables: (AgeingTotals & { largest: { id: string; invoice: string; supplier: string; due: string; open: string }[] }) | null;
+  collections: { period: string; billed: string; collected: string; rate: string | null }[] | null;
+  findings: { byRisk: { risk: FindingRisk; n: number; exposure: string }[]; top: FindingRow[] };
+}
+export interface IntelligencePart { status: 'OK' | 'FAILED' | 'SKIPPED'; reason?: string; controls: { name: string; ledger: string | null; used: string | null; ties: boolean }[]; counts: Record<string, number>; notes: string[]; refused: { rule: string; problem: string }[] }
+export interface IntelligenceRun { id: string; runNo: string; trigger: string; asOf: string; status: string; engineVersion: string | null; parts: Partial<Record<'anomalies' | 'budget' | 'cashFlow', IntelligencePart>>; raised: number; refreshed: number; error: string | null; createdAt: string; finishedAt: string | null; requestedByName: string | null }
+export interface IntelligenceRuns { configured: boolean; runs: IntelligenceRun[] }
+export interface IntelligenceOfficers { canManage: boolean; rows: { domain: FindingDomain; officer: { id: string; name: string } | null; candidates: { id: string; name: string }[] }[] }

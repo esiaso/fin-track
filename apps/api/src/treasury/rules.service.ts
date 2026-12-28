@@ -9,13 +9,13 @@ import { Conflict, DomainError, NotFound } from '../common/errors';
 const today = () => new Date().toISOString().slice(0, 10);
 const iso = (x: Date) => x.toISOString().slice(0, 10);
 /**
- * Credit rules are proposed and approved by credit people; journal and document rules by accountants and the finance
+ * Credit rules are proposed and approved by credit people; journal, document and intelligence rules by accountants and the finance
  * controller (period:manage); tariff rules by the tariff team and the Tariff Committee; the rest by treasury.
  */
 const perms = (key: string) =>
   key.startsWith('PLAN_') || key.startsWith('BILLING_') || key.startsWith('CLAIM_') ? { manage: Permission.AR_MANAGE, approve: Permission.AR_APPROVE }
   : key.startsWith('TARIFF_') ? { manage: Permission.TARIFF_MANAGE, approve: Permission.TARIFF_APPROVE }
-  : key.startsWith('JOURNAL_') || key.startsWith('DOCUMENT_') ? { manage: Permission.JOURNAL_CREATE, approve: Permission.PERIOD_MANAGE }
+  : key.startsWith('JOURNAL_') || key.startsWith('DOCUMENT_') || key.startsWith('INTELLIGENCE_') ? { manage: Permission.JOURNAL_CREATE, approve: Permission.PERIOD_MANAGE }
   : { manage: Permission.CASH_MANAGE, approve: Permission.CASH_APPROVE };
 
 /**

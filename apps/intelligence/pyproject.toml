@@ -1,0 +1,20 @@
+[project]
+name = "fintrack-intelligence"
+version = "1.0.0"
+description = "FinTrack finance intelligence engine: anomaly detection, budget and cash-flow forecasting, explanations"
+requires-python = ">=3.12"
+dependencies = ["fastapi>=0.115", "uvicorn>=0.30", "pydantic>=2.9", "anthropic>=2.25"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 200
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = ["S101", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
