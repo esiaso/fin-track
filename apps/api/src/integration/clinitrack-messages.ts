@@ -1,4 +1,4 @@
-import { ClaimAdjudicatedPayload, ClaimStatusChangedPayload, ClaimSubmittedPayload, CliniTrackInvoiceFinalizedPayload, IntegrationEventEnvelope, PatientPaymentPayload } from '@fintrack/shared';
+import { ClaimAdjudicatedPayload, ClaimStatusChangedPayload, ClaimSubmittedPayload, CliniTrackInvoiceFinalizedPayload, IntegrationEventEnvelope, PatientPaymentPayload, PRICES_UPDATED_EVENT, PricesUpdatedPayload, ServiceCategory } from '@fintrack/shared';
 import { z } from 'zod';
 
 /**
@@ -36,7 +36,7 @@ type Translated = { type: string; entityType: string; entityId: string; version:
  * The FinTrack integration event for a CliniTrack message, or null for a message FinTrack does not take. Throws
  * UntranslatableMessage when the message is one FinTrack takes but cannot read.
  *
- * Taken: payments, invoices, and claim submissions and outcomes. Not taken: charges (revenue is booked from the
+ * Taken: payments, invoices, claim submissions and outcomes, and the price list. Not taken: charges (revenue is booked from the
  * invoice), claim payments (FinTrack allocates remittances itself), CliniTrack's claim write-offs and write-off
  * requests (FinTrack approves write-offs), and the rejected claim's own RESUBMITTED step (its replacement is taken).
  */
@@ -46,6 +46,7 @@ export function fromCliniTrack(msg: CliniTrackMessage, facility: Facility): Inte
     msg.type === 'payment.received' ? payment(msg, r, facility)
     : msg.type === 'invoice.issued' ? invoice(msg, r, facility)
     : msg.type === 'claim.submitted' || msg.type === 'claim.outcome' ? claim(r, facility)
+    : msg.type === 'prices.updated' ? prices(msg, r, facility)
     : null;
   if (!t) return null;
   const env = IntegrationEventEnvelope.safeParse({
@@ -302,4 +303,37 @@ function claim(r: Record<string, unknown>, facility: Facility): Translated | nul
     })),
   };
   return { ...base, entityType: 'claim-adjudication', type: 'clinitrack.claim.adjudicated', version: submission, payload: checked(ClaimAdjudicatedPayload, what, payload) };
+}
+
+/** CliniTrack service types to FinTrack chargemaster categories. */
+const CATEGORY: Record<string, ServiceCategory> = { CONSULTATION: 'CONSULTATION', LAB_TEST: 'LABORATORY', IMAGING: 'IMAGING', DRUG: 'PHARMACY', PROCEDURE: 'PROCEDURE', BED_DAY: 'BED' };
+
+/**
+ * `prices.updated` (a `Bundle` of `ChargeItemDefinition`s) -> clinitrack.prices.updated. An item whose code FinTrack
+ * cannot hold is left out rather than holding up the facility's payments and invoices, which wait behind this message.
+ */
+function prices(msg: CliniTrackMessage, r: Record<string, unknown>, facility: Facility): Translated {
+  if (r.resourceType !== 'Bundle') throw new UntranslatableMessage(`prices.updated must carry a Bundle, not ${text(r.resourceType) || 'nothing'}`);
+  type Definition = { status?: unknown; title?: unknown; code?: { coding?: Array<{ code?: unknown }> }; propertyGroup?: Array<{ priceComponent?: Array<{ amount?: Money }> }> };
+  const entries = Array.isArray(r.entry) ? (r.entry as Array<{ resource?: Definition }>) : [];
+  const items = entries.flatMap(({ resource: d }) => {
+    const code = text(d?.code?.coding?.[0]?.code);
+    if (!d || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(code)) return [];
+    const department = extOf(d, 'department');
+    return [{
+      service_code: code,
+      name: (text(d.title) || code).slice(0, 200),
+      category: CATEGORY[extOf(d, 'serviceType') ?? ''] ?? 'OTHER',
+      ...(department ? { department_code: department.slice(0, 40) } : {}),
+      active: d.status !== 'retired',
+      prices: (d.propertyGroup ?? []).map((g) => ({
+        payer_code: extOf(g, 'payer') ?? null,
+        scheme_code: extOf(g, 'scheme') ?? null,
+        effective_from: extOf(g, 'effectiveFrom') ?? '',
+        unit_price: g.priceComponent?.length ? kes(cents(g.priceComponent[0].amount, `${code} price`)) : null,
+      })),
+    }];
+  });
+  const payload = { company_code: facility.companyCode, as_of: text(msg.sentAt), currency: 'KES', items };
+  return { type: PRICES_UPDATED_EVENT, entityType: 'price-list', entityId: msg.messageId, version: 1, occurredAt: text(msg.sentAt), payload: checked(PricesUpdatedPayload, 'Price list', payload) };
 }

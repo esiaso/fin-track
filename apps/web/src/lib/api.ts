@@ -706,19 +706,21 @@ export async function fileToBase64(f: File): Promise<string> {
 
 export interface TariffServiceRow {
   id: string; code: string; name: string; category: string; departmentCode: string | null; active: boolean; source: string;
-  cashPrice: string | null; priceCount: number; priced: boolean; next: { effectiveFrom: string; unitPrice: string; payer: PayerRef | null } | null;
+  cashPrice: string | null; priceCount: number; priced: boolean; next: { effectiveFrom: string; unitPrice: string | null; payer: PayerRef | null } | null;
 }
 export interface TariffServiceList { canManage: boolean; currency: string; services: TariffServiceRow[] }
 export interface TariffServiceDetail {
   id: string; code: string; name: string; category: string; departmentCode: string | null; active: boolean; source: string;
   components: { serviceCode: string; quantity: string }[];
-  prices: { payer: PayerRef | null; schemeCode: string | null; current: { unitPrice: string; currency: string; effectiveFrom: string } | null; history: { unitPrice: string; currency: string; effectiveFrom: string; requestNo: string | null; inForce: boolean; future: boolean }[] }[];
+  prices: { payer: PayerRef | null; schemeCode: string | null; current: { unitPrice: string; currency: string; effectiveFrom: string } | null; history: { unitPrice: string | null; currency: string; effectiveFrom: string; source: 'FINTRACK' | 'CLINITRACK'; requestNo: string | null; inForce: boolean; future: boolean }[] }[];
 }
 export interface ItemCostList { canManage: boolean; items: { itemCode: string; name: string; unit: string; unitCost: string; effectiveFrom: string; source: string; versions: number }[] }
 export interface StaffRateRow { id: string; cadre: string; name: string; hourlyRate: string; effectiveFrom: string; status: 'PROPOSED' | 'APPROVED' | 'REJECTED'; inForce: boolean; proposedBy: string; proposedAt: string; decidedBy: string | null; decidedAt: string | null; canDecide: boolean }
 export interface StaffRateList { canManage: boolean; canApprove: boolean; rates: StaffRateRow[] }
 export type TariffChangeStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+export type CliniTrackAnswer = 'PENDING' | 'ACCEPTED' | 'REFUSED' | null;
 export interface TariffChangeRow {
+  clinitrackStatus: CliniTrackAnswer;
   id: string; requestNo: string; title: string; status: TariffChangeStatus; currency: string; effectiveFrom: string; appliedFrom: string | null; lines: number; approvals: number; approvalsRequired: number | null;
   requestedBy: string; createdAt: string; submittedAt: string | null; decidedAt: string | null; publishedAt: string | null; awaitingMe: boolean;
 }
@@ -729,6 +731,7 @@ export interface TariffChangeLine {
   currentPrice: string | null; proposedPrice: string; change: string | null; changePct: string | null; note: string | null; costs: TariffCostRow[]; directCost: string; margin: string; marginPct: string | null;
 }
 export interface TariffChangeDetail {
+  clinitrackStatus: CliniTrackAnswer; clinitrackNote: string | null; canResend: boolean;
   id: string; companyId: string; requestNo: string; title: string; reason: string; currency: string; status: TariffChangeStatus; effectiveFrom: string; appliedFrom: string | null; reviewId: string | null;
   requestedBy: string; createdAt: string; submittedAt: string | null; decidedAt: string | null; publishedAt: string | null; returnNote: string | null;
   approvalsRequired: number; approvalsSoFar: number; approvals: { name: string; decision: 'APPROVE' | 'REJECT'; note: string | null; decidedAt: string }[];

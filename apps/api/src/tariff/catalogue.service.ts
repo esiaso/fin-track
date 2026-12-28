@@ -13,11 +13,18 @@ export const today = () => new Date().toISOString().slice(0, 10);
 const CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 
 export interface ServiceInput { code: string; name: string; category: string; departmentCode?: string | null; active?: boolean; components?: { serviceCode: string; quantity: string }[] }
-export interface PriceView { id: string; payerId: string | null; schemeCode: string | null; currency: string; effectiveFrom: string; unitPrice: string; changeRequestId: string }
+/** The version in force on a date, from one payer and scheme's versions; null when there is none or the price has ended. */
+function currentOf(rows: PriceView[], date: string): PriceView | null {
+  const r = rows.filter((p) => p.effectiveFrom <= date).sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+  return r && !r.ended ? r : null;
+}
+
+export interface PriceView { id: string; payerId: string | null; schemeCode: string | null; currency: string; effectiveFrom: string; unitPrice: string; ended: boolean; source: string; changeRequestId: string | null }
 
 /**
  * The chargemaster, approved prices, item costs and staff cost rates (Increment 25). Services come from CliniTrack
- * (clinitrack.service.upserted) or a go-live import; prices only from approved change requests (TariffChangesService).
+ * or a go-live import; prices from CliniTrack's price list (price-sync.service.ts) and approved change requests
+ * (TariffChangesService).
  */
 @Injectable()
 export class CatalogueService {
@@ -43,11 +50,11 @@ export class CatalogueService {
         const own = prices.get(s.id) ?? [];
         const cash = resolvePrice(own.filter((p) => p.currency === base), { payerId: null, schemeCode: null, date: now });
         const upcoming = own.filter((p) => p.effectiveFrom > now).sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))[0] ?? null;
-        const keys = new Set(own.filter((p) => p.effectiveFrom <= now).map((p) => priceKey(p.payerId, p.schemeCode)));
+        const inForce = [...new Set(own.map((p) => priceKey(p.payerId, p.schemeCode)))].filter((k) => currentOf(own.filter((p) => priceKey(p.payerId, p.schemeCode) === k), now));
         return {
           id: s.id, code: s.code, name: s.name, category: s.category, departmentCode: s.departmentCode, active: s.active, source: s.source,
-          cashPrice: cash?.unitPrice ?? null, priceCount: keys.size, priced: keys.size > 0,
-          next: upcoming ? { effectiveFrom: upcoming.effectiveFrom, unitPrice: upcoming.unitPrice, payer: upcoming.payerId ? payers.get(upcoming.payerId) ?? null : null } : null,
+          cashPrice: cash?.unitPrice ?? null, priceCount: inForce.length, priced: inForce.length > 0,
+          next: upcoming ? { effectiveFrom: upcoming.effectiveFrom, unitPrice: upcoming.ended ? null : upcoming.unitPrice, payer: upcoming.payerId ? payers.get(upcoming.payerId) ?? null : null } : null,
         };
       }),
     };
@@ -59,7 +66,7 @@ export class CatalogueService {
     assertScope(user, Permission.TARIFF_READ, s.companyId);
     const prices = (await this.priceViews(this.prisma, s.companyId, [s.id])).get(s.id) ?? [];
     const payers = await this.payerCodes(s.companyId);
-    const requests = new Map((await this.prisma.trfChangeRequest.findMany({ where: { id: { in: [...new Set(prices.map((p) => p.changeRequestId))] } }, select: { id: true, requestNo: true } })).map((r) => [r.id, r.requestNo]));
+    const requests = new Map((await this.prisma.trfChangeRequest.findMany({ where: { id: { in: [...new Set(prices.map((p) => p.changeRequestId).filter((x): x is string => !!x))] } }, select: { id: true, requestNo: true } })).map((r) => [r.id, r.requestNo]));
     const now = today();
     const keys = [...new Set(prices.map((p) => priceKey(p.payerId, p.schemeCode)))];
     return {
@@ -67,11 +74,12 @@ export class CatalogueService {
       components: s.components.map((c) => ({ serviceCode: c.serviceCode, quantity: c.quantity.toString() })),
       prices: keys.map((k) => {
         const rows = prices.filter((p) => priceKey(p.payerId, p.schemeCode) === k).sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
-        const current = rows.find((r) => r.effectiveFrom <= now) ?? null;
+        const inForce = rows.find((r) => r.effectiveFrom <= now) ?? null;
+        const current = inForce?.ended ? null : inForce;
         return {
           payer: rows[0].payerId ? payers.get(rows[0].payerId) ?? null : null, schemeCode: rows[0].schemeCode,
           current: current ? { unitPrice: current.unitPrice, currency: current.currency, effectiveFrom: current.effectiveFrom } : null,
-          history: rows.map((r) => ({ unitPrice: r.unitPrice, currency: r.currency, effectiveFrom: r.effectiveFrom, requestNo: requests.get(r.changeRequestId) ?? null, inForce: r === current, future: r.effectiveFrom > now })),
+          history: rows.map((r) => ({ unitPrice: r.ended ? null : r.unitPrice, currency: r.currency, effectiveFrom: r.effectiveFrom, source: r.source, requestNo: r.changeRequestId ? requests.get(r.changeRequestId) ?? null : null, inForce: r === inForce, future: r.effectiveFrom > now })),
         };
       }),
     };
@@ -165,13 +173,13 @@ export class CatalogueService {
 
   // ───────────── prices ─────────────
 
-  /** Approved price versions by service. */
+  /** Price versions by service, by start date; of versions with the same start date the newest comes first and applies. */
   async priceViews(db: Tx | PrismaService, companyId: string, serviceIds?: string[]) {
-    const rows = await db.trfPrice.findMany({ where: { companyId, ...(serviceIds ? { serviceId: { in: serviceIds } } : {}) }, orderBy: { effectiveFrom: 'asc' } });
+    const rows = await db.trfPrice.findMany({ where: { companyId, ...(serviceIds ? { serviceId: { in: serviceIds } } : {}) }, orderBy: [{ effectiveFrom: 'asc' }, { createdAt: 'desc' }] });
     const out = new Map<string, PriceView[]>();
     for (const r of rows) {
       const list = out.get(r.serviceId) ?? [];
-      list.push({ id: r.id, payerId: r.payerId, schemeCode: r.schemeCode, currency: r.currency, effectiveFrom: iso(r.effectiveFrom), unitPrice: r.unitPrice.toFixed(2), changeRequestId: r.changeRequestId });
+      list.push({ id: r.id, payerId: r.payerId, schemeCode: r.schemeCode, currency: r.currency, effectiveFrom: iso(r.effectiveFrom), unitPrice: r.unitPrice.toFixed(2), ended: r.ended, source: r.source, changeRequestId: r.changeRequestId });
       out.set(r.serviceId, list);
     }
     return out;

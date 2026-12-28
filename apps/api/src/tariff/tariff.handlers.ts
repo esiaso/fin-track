@@ -6,8 +6,9 @@ import { SYSTEM_ACTOR_ID } from '../common/system-actor';
 import { DomainError } from '../common/errors';
 import { EventHandler, HandlerResult, NonRetryableError } from '../integration/handlers/handler';
 import { CatalogueService } from './catalogue.service';
+import { PricesUpdatedHandler } from './price-sync.service';
 
-/** clinitrack.service.upserted -> the chargemaster entry (CliniTrack owns the service; FinTrack owns its price). */
+/** clinitrack.service.upserted -> the chargemaster entry, without prices (those come in clinitrack.prices.updated). */
 @Injectable()
 export class ServiceUpsertedHandler implements EventHandler {
   readonly eventType = SERVICE_UPSERTED_EVENT;
@@ -32,4 +33,4 @@ export class ServiceUpsertedHandler implements EventHandler {
   }
 }
 
-export const TARIFF_HANDLERS = [ServiceUpsertedHandler];
+export const TARIFF_HANDLERS = [ServiceUpsertedHandler, PricesUpdatedHandler];

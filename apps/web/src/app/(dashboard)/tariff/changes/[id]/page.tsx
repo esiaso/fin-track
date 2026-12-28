@@ -26,9 +26,10 @@ export default function TariffChangePage() {
   const submit = useMutation({ mutationFn: () => post(`/tariff/changes/${id}/submit`), onSuccess: done });
   const withdraw = useMutation({ mutationFn: () => post(`/tariff/changes/${id}/withdraw`, {}), onSuccess: done });
   const remove = useMutation({ mutationFn: (lineId: string) => api(`/tariff/changes/lines/${lineId}`, { method: 'DELETE' }), onSuccess: done });
+  const resend = useMutation({ mutationFn: () => post(`/tariff/changes/${id}/resend`), onSuccess: done });
   const [note, setNote] = useState('');
   const decide = useMutation({ mutationFn: (decision: 'APPROVE' | 'REJECT') => post(`/tariff/changes/${id}/decide`, { decision, note: note || undefined }), onSuccess: () => { setNote(''); done(); } });
-  const err = q.error ?? submit.error ?? withdraw.error ?? remove.error ?? decide.error;
+  const err = q.error ?? submit.error ?? withdraw.error ?? remove.error ?? decide.error ?? resend.error;
   const cur = r?.currency ?? 'KES';
   return (
     <>
@@ -67,7 +68,14 @@ export default function TariffChangePage() {
                 <CardBody className="space-y-2 text-sm">
                   <p>{r.reason}</p>
                   <p className="text-dark-5">Requested by {r.requestedBy} on {formatDate(r.createdAt)}{r.submittedAt ? `; sent to the committee ${formatDate(r.submittedAt)}` : ''}.</p>
-                  {r.publishedAt ? <p className="text-green" data-testid="published">Published to CliniTrack {formatDate(r.publishedAt)}; prices start {formatDate(r.appliedFrom)}.</p> : null}
+                  {r.publishedAt ? <p className="text-green" data-testid="published">{r.clinitrackStatus === 'ACCEPTED' ? 'Accepted by CliniTrack' : 'Published to CliniTrack'} {formatDate(r.publishedAt)}; prices start {formatDate(r.appliedFrom)}.</p> : null}
+                  {r.clinitrackStatus === 'PENDING' ? <p data-testid="clinitrack">Approved. The prices start once CliniTrack accepts them; it is sent every few seconds.{r.clinitrackNote ? ` Last try: ${r.clinitrackNote}` : ''}</p> : null}
+                  {r.clinitrackStatus === 'REFUSED' ? (
+                    <div className="space-y-2" data-testid="clinitrack">
+                      <p className="text-red">CliniTrack refused this change, so no price has changed. {r.clinitrackNote}</p>
+                      {r.canResend ? <Button size="sm" variant="outline" disabled={resend.isPending} onClick={() => resend.mutate()}>Send to CliniTrack again</Button> : null}
+                    </div>
+                  ) : null}
                   {r.returnNote ? <p>Note: {r.returnNote}</p> : null}
                   <div className="flex flex-wrap gap-2 pt-2">
                     {r.canSubmit ? <Button size="sm" disabled={submit.isPending} onClick={() => submit.mutate()}>Send to the Tariff Committee</Button> : null}

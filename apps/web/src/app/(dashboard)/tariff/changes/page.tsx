@@ -12,7 +12,7 @@ import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
-import { CHANGE_STATUS_LABEL } from '@/components/tariff/labels';
+import { CHANGE_STATUS_LABEL, CLINITRACK_ANSWER_LABEL } from '@/components/tariff/labels';
 import { formatDate } from '@/lib/utils';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -52,7 +52,7 @@ export default function TariffChangesPage() {
                   <TD>{r.lines}</TD>
                   <TD>{r.approvalsRequired ? `${r.approvals} of ${r.approvalsRequired}` : '—'}{r.awaitingMe ? <div className="text-xs font-medium text-primary">Your decision</div> : null}</TD>
                   <TD>{r.requestedBy}<div className="text-xs text-dark-5">{formatDate(r.createdAt)}</div></TD>
-                  <TD><StatusBadge status={r.status} label={CHANGE_STATUS_LABEL[r.status]} /></TD>
+                  <TD><StatusBadge status={r.status} label={CHANGE_STATUS_LABEL[r.status]} />{r.clinitrackStatus && CLINITRACK_ANSWER_LABEL[r.clinitrackStatus] ? <div className={`mt-1 text-xs ${r.clinitrackStatus === 'REFUSED' ? 'text-red' : 'text-dark-5'}`}>{CLINITRACK_ANSWER_LABEL[r.clinitrackStatus]}</div> : null}</TD>
                 </TR>
               ))}
               {!d?.requests.length && <EmptyRow cols={6}>{q.isLoading ? 'Loading…' : 'No price change requests.'}</EmptyRow>}

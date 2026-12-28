@@ -4323,6 +4323,8 @@ model TrfService {
   departmentCode String?      @map("department_code")
   active         Boolean      @default(true)
   source         TariffSource
+  /// When CliniTrack last described this service and its prices.
+  pricesAsOf     DateTime?    @map("prices_as_of") @db.Timestamptz(6)
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -4356,7 +4358,12 @@ model TrfPrice {
   currency        String
   unitPrice       Decimal  @map("unit_price") @db.Decimal(20, 4)
   effectiveFrom   DateTime @map("effective_from") @db.Date
-  changeRequestId String   @map("change_request_id") @db.Uuid
+  /// The approved change request; none for a price CliniTrack set.
+  changeRequestId String?  @map("change_request_id") @db.Uuid
+  /// FINTRACK (a change request) or CLINITRACK (copied from its price list).
+  source          String   @default("FINTRACK")
+  /// No price for this payer from this date.
+  ended           Boolean  @default(false)
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   service TrfService @relation(fields: [serviceId], references: [id])
@@ -4393,6 +4400,9 @@ model TrfChangeRequest {
   decidedAt         DateTime?          @map("decided_at") @db.Timestamptz(6)
   publishedAt       DateTime?          @map("published_at") @db.Timestamptz(6)
   returnNote        String?            @map("return_note")
+  /// PENDING, ACCEPTED or REFUSED by CliniTrack; null when no CliniTrack was connected.
+  clinitrackStatus  String?            @map("clinitrack_status")
+  clinitrackNote    String?            @map("clinitrack_note")
 
   lines     TrfChangeLine[]
   approvals TrfApproval[]

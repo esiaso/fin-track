@@ -9203,6 +9203,35 @@
         ]
       }
     },
+    "/api/v1/tariff/changes/{id}/resend": {
+      "post": {
+        "operationId": "TariffController_resend",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send an approved change that CliniTrack refused to it again",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
     "/api/v1/tariff/changes/{id}/decide": {
       "post": {
         "operationId": "TariffController_decide",

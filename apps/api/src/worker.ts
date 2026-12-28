@@ -22,6 +22,7 @@ import { PlansService } from './credit/plans.service';
 import { SnapshotsService } from './treasury/snapshots.service';
 import { ComplianceService } from './governance/compliance.service';
 import { TariffReviewsService } from './tariff/reviews.service';
+import { TariffSyncService } from './tariff/price-sync.service';
 import { BankingService } from './banking/banking.service';
 
 @Module({ providers: [BullOutboundPublisher] })
@@ -155,6 +156,16 @@ async function main() {
     tariffReviews.sweep().catch((err) => log.error(err));
   }, Number(process.env.TARIFF_SWEEP_INTERVAL_MS ?? 86_400_000));
 
+  // Price changes the Tariff Committee approved go to CliniTrack, which owns the price list, until it answers.
+  const tariffSync = app.get(TariffSyncService);
+  let pricesBusy = false;
+  const priceSweep = setInterval(async () => {
+    if (pricesBusy) return;
+    pricesBusy = true;
+    await tariffSync.sweep().catch((err) => log.error(err));
+    pricesBusy = false;
+  }, Number(process.env.PRICE_SEND_INTERVAL_MS ?? 30_000));
+
   // Banking: ask the bank about transfers still out and apply finished ones to their runs (also retries any whose
   // posting failed, e.g. in a closed period). M-PESA results arrive by callback; this only applies them if needed.
   const banking = app.get(BankingService);
@@ -168,6 +179,7 @@ async function main() {
 
   const stop = async () => {
     clearInterval(bankSweep);
+    clearInterval(priceSweep);
     clearInterval(tariffSweep);
     clearInterval(complianceSweep);
     clearInterval(snapshotSweep);
