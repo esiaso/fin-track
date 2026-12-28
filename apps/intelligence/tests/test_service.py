@@ -2,7 +2,7 @@ import json
 from types import SimpleNamespace
 
 import anthropic
-import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
@@ -82,7 +82,7 @@ def test_only_a_checked_rewording_is_used():
     bad = explain(REQ, fake(GOOD.replace("5 days", "9 days")))
     assert bad.source == "TEMPLATE" and bad.explanation == FINDING["explanation"] and "figure" in bad.reason
     assert explain(REQ, fake(None)).source == "TEMPLATE"
-    down = anthropic.APIConnectionError(request=httpx.Request("POST", "https://api.anthropic.com"))
+    down = anthropic.APIConnectionError(request=httpx2.Request("POST", "https://api.anthropic.com"))
     assert explain(REQ, fake(down)).source == "TEMPLATE"
 
 
