@@ -254,6 +254,8 @@ async function booksDigest(ctx: TestCtx, companyId: string): Promise<string> {
     expect(v.findings.top.length).toBeGreaterThan(2);
     const small = (await get(ctx.ref.users.payrollAccountant, `/dashboard?companyId=${h.C}`)).body;
     expect([small.cash, small.budget, small.receivables, small.payables]).toEqual([null, null, null, null]);
+    const seen = (await get(ctx.ref.users.ksmAccountant, `/runs?companyId=${h.C}`)).body.runs[0].parts;
+    expect(seen.cashFlow.controls.every((c: Json) => c.ties && c.ledger === null)).toBe(true);
     const ksm = (await get(ctx.ref.users.ksmAccountant, `/dashboard?companyId=${h.C}`)).body;
     expect([ksm.performance, ksm.cash, ksm.budget]).toEqual([null, null, null]);
   });

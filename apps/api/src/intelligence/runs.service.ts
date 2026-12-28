@@ -14,10 +14,10 @@ import { SYSTEM_ACTOR_ID } from '../common/system-actor';
 import { RulesService } from '../treasury/rules.service';
 import { EngineClient } from './engine.client';
 import { Control, SourceRecord, SourcesService, Subject } from './sources.service';
-import { addDays, canSee, iso, monthEnd, nextDocNo, s4, today } from './intelligence-common';
+import { addDays, canSee, iso, monthEnd, nextDocNo, s4, reach, today } from './intelligence-common';
 
-type PartName = 'anomalies' | 'budget' | 'cashFlow';
-interface Part { status: 'OK' | 'SKIPPED' | 'FAILED'; reason?: string; controls: Control[]; counts: Record<string, number>; tested?: Record<string, number>; notes: string[]; refused: { rule: string; problem: string }[] }
+export type PartName = 'anomalies' | 'budget' | 'cashFlow';
+export interface Part { status: 'OK' | 'SKIPPED' | 'FAILED'; reason?: string; controls: Control[]; counts: Record<string, number>; tested?: Record<string, number>; notes: string[]; refused: { rule: string; problem: string }[] }
 interface Accepted { part: PartName; finding: EngineFinding; records: Map<string, SourceRecord>; subject?: Subject; usualAccount?: string }
 export interface ProposalLine { accountId: string; currency: string; debit: string; credit: string; facilityId: string | null; departmentId: string | null; description: string }
 
@@ -377,7 +377,13 @@ export class RunsService {
     assertScope(user, Permission.INTELLIGENCE_READ, companyId);
     const rows = await this.prisma.fiRun.findMany({ where: { companyId }, orderBy: { createdAt: 'desc' }, take: 60 });
     const names = new Map((await this.prisma.user.findMany({ where: { id: { in: rows.map((r) => r.requestedBy) } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]));
-    return { configured: this.engine.configured, runs: rows.map(({ asOf, ...r }) => ({ ...r, asOf: iso(asOf), requestedByName: r.trigger === 'SCHEDULED' ? 'Daily analysis' : names.get(r.requestedBy) ?? null })) };
+    // Control totals are company-wide balances: only people who may read those balances see the amounts.
+    const readable: Record<PartName, boolean> = {
+      anomalies: reach(user, Permission.LEDGER_READ, companyId) === null, budget: reach(user, Permission.BUDGET_READ, companyId) === null, cashFlow: reach(user, Permission.CASH_READ, companyId) === null,
+    };
+    const shown = (parts: Prisma.JsonValue) =>
+      Object.fromEntries(Object.entries(parts as unknown as Record<PartName, Part>).map(([name, p]) => [name, readable[name as PartName] ? p : { ...p, reason: p.reason && 'This part did not finish', controls: p.controls.map((c) => ({ ...c, ledger: null, used: null })) }]));
+    return { configured: this.engine.configured, runs: rows.map(({ asOf, parts, ...r }) => ({ ...r, parts: shown(parts), asOf: iso(asOf), requestedByName: r.trigger === 'SCHEDULED' ? 'Daily analysis' : names.get(r.requestedBy) ?? null })) };
   }
 }
 

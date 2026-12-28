@@ -1180,6 +1180,32 @@ async function banking() {
 
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
 
+// ─────────────────────────────────────────── finance intelligence ───────────────────────────────────────────
+
+async function intelligence(ref: Awaited<ReturnType<typeof setUp>>) {
+  section('Finance intelligence');
+  if (!(await call('controller', 'GET', `/intelligence/runs?companyId=${C}`)).configured) {
+    log('No analysis service is set up (INTELLIGENCE_URL), so there are no findings.');
+    return;
+  }
+  const latest = async () => (await call('controller', 'GET', `/intelligence/runs?companyId=${C}`)).runs[0];
+  /** The worker also analyses every company once a day by itself, so one may already be waiting or running. */
+  const idle = async () => {
+    for (let i = 0; i < 240; i++) {
+      const run = await latest();
+      if (!run || !['QUEUED', 'RUNNING'].includes(run.status)) return run;
+      await sleep(500);
+    }
+    problems.push(`[${step}] an analysis did not finish within two minutes (is the worker running?)`);
+  };
+  await idle();
+  await call('checker', 'PUT', '/intelligence/officers', { companyId: C, domain: 'AP', userId: ref.users.apOfficer.id });
+  await call('controller', 'POST', '/intelligence/runs', { companyId: C, asOf: '2026-11-30' });
+  const run = await idle();
+  if (run?.status !== 'SUCCEEDED') problems.push(`[${step}] analysis ${run?.runNo} ended as ${run?.status}: ${run?.error ?? JSON.stringify(run?.parts).slice(0, 300)}`);
+  else log(`Analysis ${run.runNo}: ${run.raised} findings.`);
+}
+
 async function main() {
   if (process.env.NODE_ENV === 'production') throw new Error('The UAT company is for UAT and development environments, never production.');
   const health = await fetch(API.replace(/\/api\/v1$/, '') + '/health/ready').catch(() => null);
@@ -1208,6 +1234,7 @@ async function main() {
   await tariff();
   await feeds();
   await banking();
+  await intelligence(ref);
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {
     console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);

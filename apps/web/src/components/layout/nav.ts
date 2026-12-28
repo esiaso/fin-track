@@ -4,7 +4,7 @@ import {
   UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList, HardDrive, TrendingDown, Scale3d, Tags,
   FileUp, Gauge, Flag, CreditCard, Mail, PenLine, CalendarRange, Sliders,
   Vault, Crosshair, ListOrdered, Handshake, WalletCards, Store,
-  ScrollText, BookCheck, Waves, CalendarDays, FileBadge, ListTodo, Tag, PlugZap, Smartphone,
+  ScrollText, BookCheck, Waves, CalendarDays, FileBadge, ListTodo, Tag, PlugZap, Smartphone, BrainCircuit, SearchCheck, History,
 } from 'lucide-react';
 
 import { Permission, permissionsFor } from '@fintrack/shared';
@@ -238,6 +238,17 @@ export const NAV: NavGroup[] = [
       { title: 'Officer portfolios', href: '/kpis/portfolios', icon: Briefcase },
       { title: 'Finance operations KPIs', href: '/fop', icon: Gauge, perm: P.FOP_READ },
       { title: 'KPI owners & targets', href: '/fop/targets', icon: Flag, perm: P.FOP_READ },
+    ],
+  },
+  {
+    id: 'intelligence',
+    label: 'Finance intelligence',
+    icon: BrainCircuit,
+    perm: P.INTELLIGENCE_READ,
+    items: [
+      { title: 'Intelligence dashboard', href: '/intelligence', icon: BrainCircuit },
+      { title: 'Findings', href: '/intelligence/findings', icon: SearchCheck },
+      { title: 'Analyses & officers', href: '/intelligence/runs', icon: History },
     ],
   },
   {
