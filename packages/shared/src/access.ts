@@ -30,6 +30,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   TARIFF_COSTING_MANAGER: 'Tariff & costing manager',
   FINANCIAL_ANALYST: 'Financial analyst',
   TARIFF_COMPLIANCE_OFFICER: 'Tariff compliance officer',
+  TARIFF_COMMITTEE_MEMBER: 'Tariff committee member',
   PAYROLL_MANAGER: 'Payroll manager',
   SENIOR_PAYROLL_OFFICER: 'Senior payroll officer',
   HR_FINANCE_LEAD: 'HR & finance lead',
@@ -37,6 +38,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   SUPPLY_CHAIN_ANALYST: 'Supply chain analyst',
   STORES_INVENTORY_CONTROLLER: 'Stores & inventory controller',
   KPI_OWNER: 'KPI owner (role held in another app)',
+  HOSPITAL_EXECUTIVE: 'Hospital executive (read only)',
   INTEGRATION_CLIENT: 'Integration client',
 };
 
@@ -58,6 +60,9 @@ export const SOD_CONFLICTS: { roles: [Role, Role]; reason: string }[] = [
   { roles: ['TREASURY_ACCOUNTANT', 'TREASURY_OFFICER'], reason: 'drafts bank entries and also releases payments' },
   { roles: ['SENIOR_GENERAL_ACCOUNTANT', 'CHIEF_ACCOUNTANT'], reason: 'drafts and approves the same journals' },
   { roles: ['PAYROLL_MANAGER', 'TREASURY_OFFICER'], reason: 'prepares pay runs and releases them to the bank' },
+  // Increment 25
+  { roles: ['TARIFF_COSTING_MANAGER', 'TARIFF_COMMITTEE_MEMBER'], reason: 'proposes price changes and approves them' },
+  { roles: ['FINANCIAL_ANALYST', 'TARIFF_COMMITTEE_MEMBER'], reason: 'proposes price changes and approves them' },
   { roles: ['SENIOR_PAYROLL_OFFICER', 'TREASURY_OFFICER'], reason: 'prepares pay runs and releases them to the bank' },
   { roles: ['PROCUREMENT_MANAGER', 'AP_OFFICER'], reason: 'orders from suppliers and records their invoices' },
 ];

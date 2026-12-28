@@ -200,6 +200,10 @@ describe('Payroll liabilities (PeopleTrack -> batch -> pay run -> statutory remi
     expect((await deliver(payee)).status).toBe('PROCESSED');
     const m = await releasedRun({ method: 'MPESA', batchIds: [batch.id] });
     expect(m.instructions.map((i) => i.account).sort()).toEqual(['254700111222', '254712345678']);
+    // M-PESA moves whole shillings: each instruction is the net pay rounded down; the cents go to payroll rounding.
+    expect(m.instructions.every((i) => d(i.amount).isInteger())).toBe(true);
+    const cents = m.run.items.reduce((a, i) => a.plus(d(i.amount.toString()).minus(d(i.amount.toString()).floor())), d(0));
+    const roundingBefore = await balance('PAYROLL_ROUNDING');
     const paidRes = m.run.items.map((i) => ({ itemId: i.id, status: 'PAID' as const }));
     const done = await results(m.run.id, 'MPESA-B2C-77', paidRes).expect(200);
     expect(done.body.status).toBe('COMPLETED');
@@ -207,12 +211,16 @@ describe('Payroll liabilities (PeopleTrack -> batch -> pay run -> statutory remi
     await results(m.run.id, 'MPESA-B2C-77', paidRes).expect(200);
     expect((await balance('PAYROLL_NET')).minus(netBefore).toFixed(2)).toBe('-96427.50');
     expect((await ctx.prisma.journal.count({ where: { sourceEntityType: 'pr_pay_run', sourceEntityId: m.run.id } }))).toBe(1);
+    expect(cents.gt(0)).toBe(true);
+    expect((await balance('PAYROLL_ROUNDING')).minus(roundingBefore).abs().toFixed(2)).toBe(cents.toFixed(2));
     expect((await lines(batch.id)).map((l) => l.status)).toEqual(['PAID', 'PAID']);
 
     // The M-PESA payout for one employee is reversed later (returned): net pay re-opened.
     const returned = m.run.items.find((i) => i.lineId === mpesaLine.id)!;
     await results(m.run.id, 'MPESA-REVERSAL-1', [{ itemId: returned.id, status: 'FAILED', reason: 'Wrong recipient, reversed' }]).expect(200);
     expect((await ctx.prisma.payrollLine.findUniqueOrThrow({ where: { id: mpesaLine.id } })).status).toBe('UNPAID');
+    const returnedCents = d(returned.amount.toString()).minus(d(returned.amount.toString()).floor());
+    expect((await balance('PAYROLL_ROUNDING')).minus(roundingBefore).abs().toFixed(2)).toBe(cents.minus(returnedCents).toFixed(2));
     expect((await balance('PAYROLL_NET')).minus(netBefore).toFixed(2)).toBe(`-${d('96427.50').minus(mpesaLine.netPay.toString()).toFixed(2)}`);
     await reconZero();
   });

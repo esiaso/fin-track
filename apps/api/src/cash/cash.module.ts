@@ -14,6 +14,6 @@ import { CashForecastService } from './cash-forecast.service';
   imports: [LedgerModule],
   controllers: [CashController],
   providers: [BankAccountsService, StatementsService, MatchingService, BankEntriesService, ReconciliationsService, CashReportsService, RefundsService, CashForecastService],
-  exports: [CashReportsService, CashForecastService],
+  exports: [CashReportsService, CashForecastService, StatementsService],
 })
 export class CashModule {}

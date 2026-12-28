@@ -21,6 +21,10 @@ import { LettersService } from './credit/letters.service';
 import { PlansService } from './credit/plans.service';
 import { SnapshotsService } from './treasury/snapshots.service';
 import { ComplianceService } from './governance/compliance.service';
+import { TariffReviewsService } from './tariff/reviews.service';
+import { TariffSyncService } from './tariff/price-sync.service';
+import { BankingService } from './banking/banking.service';
+import { RunsService } from './intelligence/runs.service';
 
 @Module({ providers: [BullOutboundPublisher] })
 class WorkerExtras {}
@@ -30,7 +34,7 @@ class WorkerExtras {}
  * re-evaluates promises to pay (hourly), so broken promises surface even if nobody opens the collections page,
  * syncs doctor fee entitlements from matched collections (hourly), produces scheduled management packs (every minute)
  * evaluates payer credit status and payment plans (hourly), produces dunning letters (daily), freezes the weekly cash forecast snapshot,
- * extends the compliance calendar and emails licence renewal reminders (every 6 hours), applies the data retention policy (daily) and freezes finance operations KPI results for ended periods (at start-up, then every 6 hours).
+ * extends the compliance calendar and emails licence renewal reminders (every 6 hours), applies the data retention policy (daily) and freezes finance operations KPI results for ended periods (at start-up, then every 6 hours), follows bank transfers to their results (every 5 minutes), and runs finance intelligence analyses (daily, and when someone asks).
  * Run N replicas safely: claims use FOR UPDATE SKIP LOCKED and per-entity advisory locks.
  */
 async function main() {
@@ -146,7 +150,49 @@ async function main() {
     compliance.sweep().catch((err) => log.error(err));
   }, Number(process.env.COMPLIANCE_SWEEP_INTERVAL_MS ?? 21_600_000));
 
+  // Tariff reviews: lay out each department's review dates to the end of next year.
+  const tariffReviews = app.get(TariffReviewsService);
+  tariffReviews.sweep().catch((err) => log.error(err));
+  const tariffSweep = setInterval(() => {
+    tariffReviews.sweep().catch((err) => log.error(err));
+  }, Number(process.env.TARIFF_SWEEP_INTERVAL_MS ?? 86_400_000));
+
+  // Price changes the Tariff Committee approved go to CliniTrack, which owns the price list, until it answers.
+  const tariffSync = app.get(TariffSyncService);
+  let pricesBusy = false;
+  const priceSweep = setInterval(async () => {
+    if (pricesBusy) return;
+    pricesBusy = true;
+    await tariffSync.sweep().catch((err) => log.error(err));
+    pricesBusy = false;
+  }, Number(process.env.PRICE_SEND_INTERVAL_MS ?? 30_000));
+
+  // Banking: ask the bank about transfers still out and apply finished ones to their runs (also retries any whose
+  // posting failed, e.g. in a closed period). M-PESA results arrive by callback; this only applies them if needed.
+  const banking = app.get(BankingService);
+  let bankBusy = false;
+  const bankSweep = setInterval(async () => {
+    if (bankBusy) return;
+    bankBusy = true;
+    await banking.sweep().catch((err) => log.error(err));
+    bankBusy = false;
+  }, Number(process.env.BANK_SWEEP_INTERVAL_MS ?? 300_000));
+
+  // Finance intelligence: queue each company's daily analysis, and run whatever is queued.
+  const intelligence = app.get(RunsService);
+  let analysisBusy = false;
+  const intelligenceSweep = setInterval(async () => {
+    if (analysisBusy) return;
+    analysisBusy = true;
+    await intelligence.schedule().then(() => intelligence.processQueue()).catch((err) => log.error(err));
+    analysisBusy = false;
+  }, Number(process.env.INTELLIGENCE_SWEEP_INTERVAL_MS ?? 15_000));
+
   const stop = async () => {
+    clearInterval(intelligenceSweep);
+    clearInterval(bankSweep);
+    clearInterval(priceSweep);
+    clearInterval(tariffSweep);
     clearInterval(complianceSweep);
     clearInterval(snapshotSweep);
     clearInterval(creditSweep);

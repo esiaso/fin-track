@@ -124,6 +124,11 @@ async function setUp() {
     groupDpo: { id: dpo.id, roles: [{ role: 'DATA_PROTECTION_OFFICER', companyId: null, facilityId: null }] },
     creditManager: await fopPerson('credit.control@demo.fintrack.local', 'Rose Credit Control Manager', 'CREDIT_CONTROL_MANAGER'),
     kpiOwner: await fopPerson('billing.lead@demo.fintrack.local', 'Tom Billing Lead', 'KPI_OWNER'),
+    // Tariff governance (Increment 25): the Tariff & Costing Manager, the compliance officer and two committee members.
+    tariffManager: await fopPerson('tariff@demo.fintrack.local', 'Tina Tariff & Costing Manager', 'TARIFF_COSTING_MANAGER'),
+    tariffOfficer: await fopPerson('tariff.compliance@demo.fintrack.local', 'Victor Tariff Compliance Officer', 'TARIFF_COMPLIANCE_OFFICER'),
+    committee1: await fopPerson('dr.grace@demo.fintrack.local', 'Dr Grace Tariff Committee', 'TARIFF_COMMITTEE_MEMBER'),
+    committee2: await fopPerson('peter.otieno@demo.fintrack.local', 'Peter Tariff Committee', 'TARIFF_COMMITTEE_MEMBER'),
   };
   for (const [k, u] of Object.entries(users)) tokens[k] = jwt.sign({ sub: u.id, roles: u.roles });
   const people = await prisma.user.findMany({ where: { id: { in: Object.values(users).map((u) => u.id) } }, select: { id: true, email: true, displayName: true } });
@@ -297,7 +302,7 @@ function slip(basic: number, extra: Extra, bump = 0) {
   return lines;
 }
 interface Emp { ref: string; dept: string; method?: string; account?: string; lines: { component: string; amount: string }[] }
-async function sendBatch(b: { ref: string; version?: number; period: string; payDate: string; type?: string; adjusts?: string; facility?: string; employees: Emp[] }) {
+async function sendBatch(b: { ref: string; version?: number; period: string; payDate: string; type?: string; adjusts?: string; facility?: string; employees: Emp[]; extra?: Json }) {
   let g = d(0), l = d(0), er = d(0), net = d(0);
   const emps = b.employees.map((e) => {
     let eg = d(0), el = d(0);
@@ -311,7 +316,7 @@ async function sendBatch(b: { ref: string; version?: number; period: string; pay
     return { employee_ref: e.ref, department_code: e.dept, net_pay: r2(eg.minus(el)), ...(e.method ? { payee: { payment_method: e.method, payee_account: e.account } } : {}), lines: e.lines };
   });
   await send('PEOPLETRACK', 'peopletrack.payroll.approved', 'payroll_batch', b.ref, {
-    batch_ref: b.ref, batch_type: b.type ?? 'REGULAR', ...(b.adjusts ? { adjusts_batch_ref: b.adjusts } : {}), period: b.period, pay_date: b.payDate, currency: 'KES', approved_by_ref: 'PT-HR-DIRECTOR', components: COMPONENTS, employees: emps,
+    batch_ref: b.ref, batch_type: b.type ?? 'REGULAR', ...(b.adjusts ? { adjusts_batch_ref: b.adjusts } : {}), period: b.period, pay_date: b.payDate, ...(b.extra ?? {}), currency: 'KES', approved_by_ref: 'PT-HR-DIRECTOR', components: COMPONENTS, employees: emps,
     control: { employee_count: emps.length, gross_total: r2(g), deductions_total: r2(l), employer_total: r2(er), net_total: r2(net), content_hash: createHash('sha256').update(payrollCanonical(emps as never)).digest('hex') },
   }, { facility: b.facility, version: b.version });
 }
@@ -321,7 +326,7 @@ async function payroll() {
   section('Payroll: October paid, remitted and locked; November in progress');
   const batchFor = async (ref: string) => ((await call('controller', 'GET', `/payroll/batches?companyId=${C}`)) ?? []).find((x: Json) => x.batchRef === ref && !['SUPERSEDED', 'REVERSED'].includes(x.status));
   const octRef = n('PT-NBO-2026-10');
-  await sendBatch({ ref: octRef, period: '2026-10', payDate: '2026-10-28', employees: staff() });
+  await sendBatch({ ref: octRef, period: '2026-10', payDate: '2026-10-28', employees: staff(), extra: { salary_date: '2026-10-28', correction_value: '2500.00' } }); // HR corrected 2,500 before approving
   const oct = await batchFor(octRef);
   if (!oct) return void problems.push(`[${step}] October batch not found`);
   await call('checker', 'POST', `/payroll/batches/${oct.id}/approve`, {});
@@ -341,7 +346,7 @@ async function payroll() {
 
   const novRef = n('PT-NBO-2026-11');
   await sendBatch({ ref: novRef, period: '2026-11', payDate: '2026-11-27', employees: staff() });
-  await sendBatch({ ref: novRef, version: 2, period: '2026-11', payDate: '2026-11-27', employees: staff(1500) }); // late overtime correction
+  await sendBatch({ ref: novRef, version: 2, period: '2026-11', payDate: '2026-11-27', employees: staff(1500), extra: { salary_date: '2026-11-27' } }); // late overtime correction
   const nov = await batchFor(novRef);
   if (!nov) return void problems.push(`[${step}] November batch not found`);
   await call('checker', 'POST', `/payroll/batches/${nov.id}/approve`, {});
@@ -354,7 +359,7 @@ async function payroll() {
   await call('payrollAccountant', 'POST', '/payroll/remittances', { companyId: C, creditorId: creds.KRA_PAYE, reference: n('KRA-PRN-2026120800117'), payDate: '2026-12-08' }); // awaits approval
 
   const adjRef = n('PT-NBO-2026-11-ADJ1');
-  await sendBatch({ ref: adjRef, period: '2026-11', payDate: '2026-11-27', type: 'ADJUSTMENT', adjusts: octRef, employees: [{ ref: n('EMP-1006'), dept: 'LAB', lines: [{ component: 'PAYE', amount: '-1800.00' }] }] });
+  await sendBatch({ ref: adjRef, period: '2026-11', payDate: '2026-11-27', type: 'ADJUSTMENT', adjusts: octRef, employees: [{ ref: n('EMP-1006'), dept: 'LAB', lines: [{ component: 'PAYE', amount: '-1800.00' }] }], extra: { correction_value: '1800.00' } });
   const adj = await batchFor(adjRef);
   if (adj) await call('checker', 'POST', `/payroll/batches/${adj.id}/approve`, {});
   await sendBatch({ ref: n('PT-KSM-2026-11'), period: '2026-11', payDate: '2026-11-27', facility: fac.ksm, employees: [
@@ -943,7 +948,268 @@ async function governance(ref: { facilities: { nbo: { id: string } }; users: Rec
   log(`cash flow November: operating ${cf?.current?.operating?.total ?? '?'}, net change ${cf?.current?.netChange ?? '?'}, ${cf?.ties ? 'ties to cash' : 'does not tie'}`);
 }
 
+// ─────────────────────────────────────────── tariff governance ───────────────────────────────────────────
+
+async function tariff() {
+  section('Tariff: chargemaster, costs, price changes with the Tariff Committee, reviews and the billed price check');
+  const T = '/tariff';
+  const today = new Date().toISOString().slice(0, 10);
+  const plus = (days: number) => new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10);
+  const csv = (rows: string[][]) => Buffer.from(rows.map((r) => r.join(',')).join('\n')).toString('base64');
+  // Services from CliniTrack, then the rest of the chargemaster from the go-live import.
+  const svc = (code: string, name: string, category: string, dept: string, components?: { service_code: string; quantity: string }[]) =>
+    send('CLINITRACK', 'clinitrack.service.upserted', 'service', n(code), { service_code: code, name, category, department_code: dept, active: true, ...(components ? { components } : {}) });
+  await svc('CONS-GP', 'General practitioner consultation', 'CONSULTATION', 'OPD');
+  await svc('CONS-SPEC', 'Specialist consultation', 'CONSULTATION', 'OPD');
+  await svc('LAB-FBC', 'Full blood count', 'LABORATORY', 'LAB');
+  await svc('LAB-MAL', 'Malaria rapid test', 'LABORATORY', 'LAB');
+  await svc('PH-PARA', 'Paracetamol 500 mg (10)', 'PHARMACY', 'PHARM');
+  await svc('MAT-NVD', 'Normal delivery package', 'PACKAGE', 'OPD', [{ service_code: 'CONS-SPEC', quantity: '2' }, { service_code: 'LAB-FBC', quantity: '1' }, { service_code: 'BED-GEN', quantity: '2' }]);
+  await call('tariffManager', 'POST', `${T}/imports`, { companyId: C, kind: 'SERVICES', fileName: 'chargemaster-go-live.csv', content: csv([
+    ['code', 'name', 'category', 'department_code', 'components'],
+    ['BED-GEN', 'General ward bed day', 'BED', 'OPD', ''],
+    ['XR-CHEST', 'Chest X-ray', 'IMAGING', 'OPD', ''],
+    ['PROC-SUTURE', 'Wound suturing', 'PROCEDURE', 'OPD', ''],
+    ['THR-CS', 'Caesarean section package', 'PACKAGE', 'OPD', 'CONS-SPEC:3;LAB-FBC:2;BED-GEN:4'],
+  ]) });
+  await call('tariffManager', 'POST', `${T}/imports`, { companyId: C, kind: 'ITEM_COSTS', fileName: 'item-costs.csv', content: csv([
+    ['item_code', 'name', 'unit', 'unit_cost', 'effective_from'],
+    ['REAGENT-FBC', 'FBC reagent kit', 'test', '210.00', plus(-30)],
+    ['MAL-RDT', 'Malaria RDT cassette', 'test', '95.00', plus(-30)],
+    ['GLOVE', 'Examination gloves', 'pair', '20.00', plus(-30)],
+    ['PARA-500', 'Paracetamol 500 mg', 'tablet', '1.50', plus(-30)],
+    ['SUTURE-KIT', 'Suture kit', 'kit', '650.00', plus(-30)],
+  ]) });
+  // Staff cost rates: proposed by Tina, approved by a committee member; the radiographer rate still waits.
+  const rates: [string, string, string][] = [['GP', 'Medical officer', '1800.00'], ['NURSE', 'Registered nurse', '480.00'], ['LAB_TECH', 'Laboratory technologist', '600.00'], ['RADIOGRAPHER', 'Radiographer', '900.00']];
+  for (const [cadre, name, hourlyRate] of rates) {
+    const r = await call('tariffManager', 'POST', `${T}/staff-rates`, { companyId: C, cadre, name, hourlyRate, effectiveFrom: today });
+    if (r?.id && cadre !== 'RADIOGRAPHER') await call('committee1', 'POST', `${T}/staff-rates/${r.id}/approve`);
+  }
+  const services = ((await call('tariffManager', 'GET', `${T}/services?companyId=${C}`))?.services ?? []) as Json[];
+  const S_ = (code: string) => services.find((x) => x.code === code)?.id;
+  const payers = Object.fromEntries((((await call('arOfficer', 'GET', `/ar/payers?companyId=${C}`)) ?? []) as Json[]).map((p: Json) => [p.code, p.id]));
+  const line = (id: string, b: Json) => call('tariffManager', 'POST', `${T}/changes/${id}/lines`, b);
+
+  // TCR-000001: the opening tariff, approved by both committee members and published to CliniTrack today.
+  const open = await call('tariffManager', 'POST', `${T}/changes`, { companyId: C, title: 'Opening tariff', reason: 'Go-live price list agreed by the Tariff Committee', effectiveFrom: today });
+  if (open?.id) {
+    await line(open.id, { serviceId: S_('CONS-GP'), proposedPrice: '1500', costs: [{ kind: 'STAFF', ref: 'GP', quantity: '15' }, { kind: 'STAFF', ref: 'NURSE', quantity: '5' }, { kind: 'ITEM', ref: 'GLOVE', quantity: '1' }] });
+    await line(open.id, { serviceId: S_('CONS-GP'), payerId: payers.SHA, proposedPrice: '1200' });
+    await line(open.id, { serviceId: S_('CONS-GP'), payerId: payers.SHA, schemeCode: 'SHA-INPATIENT', proposedPrice: '1100' });
+    await line(open.id, { serviceId: S_('CONS-SPEC'), proposedPrice: '3500', costs: [{ kind: 'STAFF', ref: 'GP', quantity: '30' }] });
+    await line(open.id, { serviceId: S_('LAB-FBC'), proposedPrice: '800', costs: [{ kind: 'ITEM', ref: 'REAGENT-FBC', quantity: '1' }, { kind: 'STAFF', ref: 'LAB_TECH', quantity: '15' }, { kind: 'ITEM', ref: 'GLOVE', quantity: '2' }] });
+    await line(open.id, { serviceId: S_('LAB-MAL'), proposedPrice: '450', costs: [{ kind: 'ITEM', ref: 'MAL-RDT', quantity: '1' }, { kind: 'STAFF', ref: 'LAB_TECH', quantity: '10' }] });
+    await line(open.id, { serviceId: S_('PH-PARA'), proposedPrice: '50', costs: [{ kind: 'ITEM', ref: 'PARA-500', quantity: '10' }] });
+    await line(open.id, { serviceId: S_('BED-GEN'), proposedPrice: '4000', costs: [{ kind: 'STAFF', ref: 'NURSE', quantity: '240' }, { kind: 'OTHER', ref: 'LINEN', description: 'Linen and cleaning', quantity: '1', unitCost: '600' }] });
+    await line(open.id, { serviceId: S_('MAT-NVD'), proposedPrice: '45000' });
+    await line(open.id, { serviceId: S_('MAT-NVD'), payerId: payers.SHA, proposedPrice: '30000' });
+    await call('tariffManager', 'POST', `${T}/changes/${open.id}/submit`);
+    await call('committee1', 'POST', `${T}/changes/${open.id}/decide`, { decision: 'APPROVE' });
+    await call('committee2', 'POST', `${T}/changes/${open.id}/decide`, { decision: 'APPROVE', note: 'Margins reviewed' });
+  }
+  // Departmental reviews: Outpatient done on time, Laboratory late and leading to TCR-000002, Pharmacy overdue.
+  await call('tariffManager', 'POST', `${T}/reviews/schedules`, { companyId: C, departmentCode: 'OPD', name: 'Outpatient', frequency: 'ANNUAL', firstDue: plus(-10), ownerUserId: undefined });
+  await call('tariffManager', 'POST', `${T}/reviews/schedules`, { companyId: C, departmentCode: 'LAB', name: 'Laboratory', frequency: 'QUARTERLY', firstDue: plus(-20) });
+  await call('tariffManager', 'POST', `${T}/reviews/schedules`, { companyId: C, departmentCode: 'PHARM', name: 'Pharmacy', frequency: 'HALF_YEARLY', firstDue: plus(-3) });
+  const rv = await call('tariffManager', 'GET', `${T}/reviews?companyId=${C}&year=${plus(-20).slice(0, 4)}`);
+  const first = (dept: string) => rv?.schedules?.find((x: Json) => x.departmentCode === dept)?.reviews?.[0];
+  const opd = first('OPD');
+  if (opd) await call('tariffManager', 'POST', `${T}/reviews/${opd.id}/complete`, { outcome: 'NO_CHANGE', completedOn: plus(-12), notes: 'Prices in line with the market survey' });
+  // TCR-000002: laboratory prices from next month, approved by one committee member so far.
+  const lab = first('LAB');
+  const next = await call('tariffManager', 'POST', `${T}/changes`, { companyId: C, title: 'Laboratory prices', reason: 'Reagent costs rose in the new supply contract', effectiveFrom: plus(30), reviewId: lab?.id });
+  if (next?.id) {
+    await line(next.id, { serviceId: S_('LAB-FBC'), proposedPrice: '900', costs: [{ kind: 'ITEM', ref: 'REAGENT-FBC', quantity: '1', unitCost: '260' }, { kind: 'STAFF', ref: 'LAB_TECH', quantity: '15' }, { kind: 'ITEM', ref: 'GLOVE', quantity: '2' }] });
+    await call('tariffManager', 'POST', `${T}/changes/${next.id}/submit`);
+    await call('committee1', 'POST', `${T}/changes/${next.id}/decide`, { decision: 'APPROVE' });
+  }
+  if (lab) await call('tariffManager', 'POST', `${T}/reviews/${lab.id}/complete`, { outcome: 'CHANGE_REQUESTED', notes: 'Reagent prices up 24%' });
+  // TCR-000003: an X-ray price still in draft.
+  const xr = await call('tariffManager', 'POST', `${T}/changes`, { companyId: C, title: 'Imaging prices', reason: 'X-ray has no approved price yet', effectiveFrom: plus(7) });
+  if (xr?.id) await line(xr.id, { serviceId: S_('XR-CHEST'), proposedPrice: '2500', costs: [{ kind: 'STAFF', ref: 'GP', quantity: '5' }] });
+
+  // Invoices from CliniTrack with service codes, quantities and unit prices: one on tariff, two off it, one unknown service.
+  const billed = (num: string, payer: string | undefined, type: string, lines: [string, string, string, string][], scheme?: string) =>
+    send('CLINITRACK', 'clinitrack.invoice.finalized', 'invoice', num, {
+      invoice_number: num, currency: 'KES', invoice_date: today, debtor_type: type, debtor_ref: type === 'PATIENT' ? 'SELF' : 'MBR-REDACTED', payer_code: payer, patient_ref: type === 'PATIENT' ? 'PT-9T4R22' : undefined, encounter_ref: `ENC-${num.slice(-4)}`,
+      ...(scheme ? { scheme_code: scheme } : {}),
+      lines: lines.map(([code, key, qty, price], i) => ({ line_id: `${num}-L${i + 1}`, service_line: key, revenue_mapping_key: key, department_code: key === 'LAB' ? 'LAB' : key === 'PHARMACY' ? 'PHARM' : 'OPD', amount: (Number(qty) * Number(price)).toFixed(2), service_code: code, quantity: qty, unit_price: price })),
+    });
+  await billed(n('NBO-INV-25001'), 'SHA', 'SHA', [['CONS-GP', 'CONSULTATION', '1', '1200.00'], ['LAB-FBC', 'LAB', '1', '800.00']]);
+  await billed(n('NBO-INV-25002'), 'SHA', 'SHA', [['CONS-GP', 'CONSULTATION', '1', '1300.00'], ['LAB-MAL', 'LAB', '1', '450.00']], 'SHA-INPATIENT');
+  await billed(n('NBO-INV-25003'), undefined, 'PATIENT', [['CONS-GP', 'CONSULTATION', '1', '1400.00'], ['PH-PARA', 'PHARMACY', '2', '50.00'], ['ECG-12', 'CONSULTATION', '1', '1800.00']]);
+  const ex = await call('tariffOfficer', 'GET', `${T}/exceptions?companyId=${C}`);
+  const cov = await call('tariffManager', 'GET', `${T}/services?companyId=${C}`);
+  const covered = (cov?.services ?? []).filter((x: Json) => x.active && x.priced).length;
+  log(`chargemaster: ${(cov?.services ?? []).length} services, ${covered} with an approved price; 3 staff rates approved, 1 waiting; TCR-000001 published, TCR-000002 with the committee (1 of 2), TCR-000003 draft`);
+  log(`billed price check: ${ex?.summary?.open ?? '?'} open exceptions (${ex?.summary?.above ?? '?'} above, ${ex?.summary?.below ?? '?'} below, ${ex?.summary?.noTariff ?? '?'} without a tariff)`);
+}
+
+// ─────────────────────────────────────────── data feeds (Increment 26) ───────────────────────────────────────────
+
+async function feeds() {
+  section('Data feeds: daily billing summaries, unbilled services, sign-off and dispatch times, time bars and stock-outs');
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
+  const latest = yesterday > '2026-12-01' ? yesterday : '2026-12-01';
+  // What each department rendered and billed, 26 to 30 November at Nairobi, and the services still unbilled each evening.
+  const dept = (code: string, r: number, b: number, rv: number, bv: number) => ({ department_code: code, rendered_count: r, billed_count: b, rendered_value: rv.toFixed(2), billed_value: bv.toFixed(2) });
+  const U: Record<string, Json> = {
+    '1001': { department_code: 'LAB', description: 'Full blood count', service_code: 'LAB-FBC', encounter_ref: 'ENC-7101', rendered_at: '2026-11-26T10:15:00+03:00', value: '800.00' },
+    '1002': { department_code: 'PHARM', description: 'Paracetamol 500 mg (10)', service_code: 'PH-PARA', encounter_ref: 'ENC-7102', rendered_at: '2026-11-26T16:40:00+03:00', value: '50.00' },
+    '1003': { department_code: 'LAB', description: 'Malaria rapid test', service_code: 'LAB-MAL', encounter_ref: 'ENC-7140', rendered_at: '2026-11-27T09:05:00+03:00', value: '450.00' },
+    '1004': { department_code: 'OPD', description: 'Wound suturing', service_code: 'PROC-SUTURE', encounter_ref: 'ENC-7188', rendered_at: '2026-11-28T21:30:00+03:00', value: '2500.00' },
+    '1005': { department_code: 'PHARM', description: 'Paracetamol 500 mg (10)', service_code: 'PH-PARA', encounter_ref: 'ENC-7230', rendered_at: '2026-11-30T12:00:00+03:00', value: '50.00' },
+    '1006': { department_code: 'LAB', description: 'Full blood count', service_code: 'LAB-FBC', encounter_ref: 'ENC-7301', rendered_at: `${latest}T15:20:00+03:00`, value: '800.00' },
+  };
+  const items = (refs: string[]) => refs.map((r) => ({ item_ref: n(`ORD-${r}`), ...U[r] }));
+  const days: [string, Json[], string[]][] = [
+    ['2026-11-26', [dept('OPD', 120, 120, 180000, 180000), dept('LAB', 210, 208, 126000, 124750), dept('PHARM', 180, 177, 54000, 53100)], ['1001', '1002']],
+    ['2026-11-27', [dept('OPD', 115, 115, 172500, 172500), dept('LAB', 198, 196, 118800, 117600), dept('PHARM', 170, 168, 51000, 50400)], ['1002', '1003']],
+    ['2026-11-28', [dept('OPD', 96, 95, 144000, 141500), dept('LAB', 180, 179, 108000, 107550), dept('PHARM', 150, 150, 45000, 45000)], ['1002', '1003', '1004']],
+    ['2026-11-29', [dept('OPD', 60, 60, 90000, 90000), dept('LAB', 95, 95, 57000, 57000), dept('PHARM', 88, 88, 26400, 26400)], ['1003', '1004']],
+    ['2026-11-30', [dept('OPD', 64, 64, 96000, 96000), dept('LAB', 102, 101, 61200, 60750), dept('PHARM', 91, 90, 27300, 27250)], ['1003', '1004', '1005']],
+    [latest, [dept('OPD', 118, 118, 177000, 177000), dept('LAB', 205, 204, 123000, 122200), dept('PHARM', 175, 175, 52500, 52500)], ['1003', '1004', '1006']],
+  ];
+  for (const [date, departments, refs] of days) {
+    await send('CLINITRACK', 'clinitrack.billing.daily_summary', 'billing_day', n(`NBO-${date}`), { business_date: date, currency: 'KES', departments, unbilled: items(refs) });
+  }
+  await send('CLINITRACK', 'clinitrack.billing.daily_summary', 'billing_day', n('KSM-2026-11-30'), { business_date: '2026-11-30', currency: 'KES', departments: [dept('OPD', 40, 40, 48000, 48000), dept('LAB', 25, 24, 15000, 14400)], unbilled: [] }, { facility: fac.ksm });
+  // The suturing charge waits for theatre notes: billing records why.
+  const rep = await call('arOfficer', 'GET', `/feeds/unbilled?companyId=${C}`);
+  const sut = rep?.items?.find((i: Json) => i.itemRef === n('ORD-1004'));
+  if (sut) await call('arOfficer', 'POST', `/feeds/unbilled/${sut.id}/note`, { rootCause: 'DOCUMENTATION_PENDING', note: 'Procedure note not signed by the duty doctor; ward clerk chasing, bill on signature' });
+
+  // AAR invoices with clinical sign-off and finalisation times (KPI 1.3), and their claims with discharge and dispatch times (KPI 2.1).
+  const timed = (num: string, date: string, signoff: string, finalized: string, lines: [string, string][]) =>
+    send('CLINITRACK', 'clinitrack.invoice.finalized', 'invoice', num, {
+      invoice_number: num, currency: 'KES', invoice_date: date, debtor_type: 'PRIVATE_INSURER', debtor_ref: 'MBR-REDACTED', payer_code: 'AAR', encounter_ref: `ENC-${num.slice(-4)}`,
+      clinical_signoff_at: signoff, finalized_at: finalized,
+      lines: lines.map(([svc, amt], i) => ({ line_id: `${num}-L${i + 1}`, service_line: svc, revenue_mapping_key: svc, department_code: svc === 'LAB' ? 'LAB' : 'OPD', amount: amt })),
+    });
+  const [i1, i2, i3] = [n('NBO-INV-26001'), n('NBO-INV-26002'), n('NBO-INV-26003')];
+  await timed(i1, '2026-11-24', '2026-11-24T09:10:00+03:00', '2026-11-24T10:40:00+03:00', [['CONSULTATION', '3500.00'], ['LAB', '1250.00']]);
+  await timed(i2, '2026-11-24', '2026-11-24T14:00:00+03:00', '2026-11-24T17:30:00+03:00', [['CONSULTATION', '6000.00'], ['LAB', '2400.00']]);
+  await timed(i3, '2026-11-25', '2026-11-25T08:00:00+03:00', '2026-11-25T09:00:00+03:00', [['CONSULTATION', '2500.00']]);
+  const claim = (c: string, inv: string, amounts: string[], discharge: string, dispatched: string) =>
+    send('CLINITRACK', 'clinitrack.claim.submitted', 'claim', c, { claim_number: c, payer_code: 'AAR', invoice_number: inv, submitted_date: dispatched.slice(0, 10), discharge_at: discharge, dispatched_at: dispatched, lines: amounts.map((a, i) => ({ line_id: `${inv}-L${i + 1}`, amount: a })) });
+  await claim(n('AAR-C-57001'), i1, ['3500.00', '1250.00'], '2026-11-24T12:00:00+03:00', '2026-11-25T09:00:00+03:00');
+  await claim(n('AAR-C-57002'), i2, ['6000.00', '2400.00'], '2026-11-24T18:00:00+03:00', '2026-11-26T10:00:00+03:00');
+  await claim(n('AAR-C-57003'), i3, ['2500.00'], '2026-11-25T11:00:00+03:00', '2026-11-25T23:00:00+03:00');
+  // AAR pays its agreed consultation price, not ours: a price-mismatch rejection (KPI 6.3), decided in December.
+  await send('CLINITRACK', 'clinitrack.claim.adjudicated', 'claim', n('AAR-C-57002'), { claim_number: n('AAR-C-57002'), adjudicated_date: '2026-12-01', payer_reference: 'AAR/ADJ/57002', lines: [{ line_id: `${i2}-L1`, approved_amount: '5000.00', rejected_amount: '1000.00', reason_code: 'AAR-P07', rejection_category: 'PRICE_MISMATCH' }, { line_id: `${i2}-L2`, approved_amount: '2400.00' }] });
+
+  // Claims time bar: each payer's submission window, and an AAR invoice five days from its deadline.
+  const payerList = ((await call('arOfficer', 'GET', `/ar/payers?companyId=${C}`)) ?? []) as Json[];
+  const windows: Record<string, number> = { SHA: 90, AAR: 60, JUBILEE: 75, KPC: 90 };
+  for (const p of payerList) {
+    if (windows[p.code]) await call('controller', 'POST', '/ar/payers', { companyId: C, code: p.code, name: p.name, type: p.type, creditTermsDays: p.creditTermsDays, submissionWindowDays: windows[p.code] });
+  }
+  const near = new Date(Date.parse(today) - 55 * 86400000).toISOString().slice(0, 10);
+  await invoice(n('NBO-INV-26010'), 'AAR', 'PRIVATE_INSURER', near, [['CONSULTATION', '4500.00', '450.00'], ['LAB', '3200.00']], 'PT-5K2W80');
+
+  // SupplyTrack: essential items requested from the stores in November and how many met a stock-out (KPI 8.3).
+  await send('SUPPLYTRACK', 'supplytrack.stock_out.monthly', 'stock_out_month', n('NBO-2026-11'), { period: '2026-11', requested_items: 420, stock_out_incidents: 4, items: [{ item_code: 'AMOX-500', item_name: 'Amoxicillin 500 mg capsules', incidents: 3, days_out: 4 }, { item_code: 'IV-NS-500', item_name: 'Normal saline 500 ml', incidents: 1, days_out: 1 }] });
+  await send('SUPPLYTRACK', 'supplytrack.stock_out.monthly', 'stock_out_month', n('KSM-2026-11'), { period: '2026-11', requested_items: 120, stock_out_incidents: 2, items: [{ item_code: 'ORS', item_name: 'Oral rehydration salts', incidents: 2, days_out: 3 }] }, { facility: fac.ksm });
+
+  const tb = await call('claimsOfficer', 'GET', `/feeds/time-bar?companyId=${C}`);
+  const after = await call('arOfficer', 'GET', `/feeds/unbilled?companyId=${C}&from=2026-11-01&to=2026-11-30`);
+  log(`November billing completeness ${after?.summary?.completeness ?? '?'}% (${after?.summary?.billed}/${after?.summary?.rendered}); ${after?.summary?.openItems ?? '?'} services still unbilled, ${after?.summary?.needingNote ?? '?'} needing a root cause`);
+  log(`time bar: ${tb?.summary?.near ?? '?'} invoice(s) near the deadline, ${tb?.summary?.past ?? '?'} past it; 3 timed AAR invoices and claims; stock-outs for both facilities`);
+}
+
+// ─────────────────────────────────────────── banking adapters ───────────────────────────────────────────
+
+async function banking() {
+  section('Banking adapters: Equity Bank (stub) and M-PESA (Daraja) connections, a run ready to send, paybill payments');
+  const banks = ((await call('controller', 'GET', `/cash/bank-accounts?companyId=${C}`)) ?? []) as Json[];
+  const eq = banks.find((b: Json) => b.code === 'EQ-OPS');
+  const mp = banks.find((b: Json) => b.code === 'MPESA-PB');
+  if (!eq || !mp) return void problems.push(`[${step}] bank accounts EQ-OPS and MPESA-PB are missing`);
+  await call('controller', 'POST', '/banking/connections', { companyId: C, bankAccountId: eq.id, provider: 'EQUITY_STUB', environment: 'SANDBOX' });
+  const mpc = await call('controller', 'POST', '/banking/connections', {
+    companyId: C, bankAccountId: mp.id, provider: 'MPESA_DARAJA', environment: 'SANDBOX', shortCode: '600981', initiatorName: 'fintrack_uat', c2bShortCode: '400200',
+    secrets: { consumerKey: 'dev-key', consumerSecret: 'dev-secret', securityCredential: 'uat-sandbox-security-credential' },
+  });
+
+  // Two supplier invoices on a released run, not yet sent: the bank will pay one and refuse the other (closed account).
+  const st = (type: string, entity: string, id: string, payload: Json) => send('SUPPLYTRACK', type, entity, id, payload);
+  const sups: [string, string, string, string, number][] = [
+    [n('S-CHK'), 'Crown Healthcare Kenya', `vault:${n('S-CHK')}`, n('CHK-27001'), 20000],
+    [n('S-SPH'), 'Surgipharm Ltd', `vault:${n('S-SPH')}-CLOSED`, n('SPH-27002'), 10000],
+  ];
+  for (const [id, name, payee, inv, net] of sups) {
+    await st('supplytrack.supplier.approved', 'supplier', id, { supplier_id: id, code: id, name, currency: 'KES', payment_terms_days: 30, withholding_rate: '0', payee_ref: payee });
+    const po = `PO-${inv}`;
+    await st('supplytrack.po.approved', 'purchase_order', po, { po_number: po, supplier_id: id, currency: 'KES', order_date: '2026-11-10', lines: [{ line_ref: '1', description: 'Theatre consumables', qty: '1', unit_price: String(net), tax_rate: '0.16', expense_key: 'AP_EXPENSE:MEDICAL_SUPPLIES' }] });
+    await st('supplytrack.grn.accepted', 'goods_receipt', `GRN-${po}`, { grn_number: `GRN-${po}`, po_number: po, received_date: '2026-11-12', lines: [{ po_line_ref: '1', qty_accepted: '1' }] });
+    await st('supplytrack.invoice.received', 'supplier_invoice', `SI-${inv}`, { supplier_id: id, invoice_number: inv, po_number: po, match_type: 'THREE_WAY', invoice_date: '2026-11-14', currency: 'KES', subtotal: net.toFixed(2), tax_amount: (net * 0.16).toFixed(2), total: (net * 1.16).toFixed(2), lines: [{ po_line_ref: '1', description: 'Theatre consumables', qty: '1', unit_price: String(net), tax_amount: (net * 0.16).toFixed(2) }] });
+  }
+  const invs = ((await call('apOfficer', 'GET', `/ap/due?companyId=${C}&asOf=2026-12-31`)) ?? []) as Json[];
+  const items = sups.map(([, , , inv]) => invs.find((x: Json) => x.invoiceNumber === inv)).filter(Boolean);
+  if (items.length === 2) {
+    const run = await call('apOfficer', 'POST', '/ap/payment-runs', { companyId: C, paymentDate: '2026-12-03', currency: 'KES', items: items.map((x: Json) => ({ invoiceId: x.id, amount: x.payable })) });
+    await call('checker', 'POST', `/ap/payment-runs/${run.id}/approve`, {});
+    await call('treasury', 'POST', `/ap/payment-runs/${run.id}/execute`, {});
+    log(`payment run ${run.runNo} released and ready to send to Equity Bank (Crown Healthcare 23,200; Surgipharm 11,600)`);
+  } else problems.push(`[${step}] expected the two Equity invoices to be due, found ${items.length}`);
+
+  // M-PESA: only with the Daraja test double running (pnpm dev:daraja) and the API pointed at it.
+  const fake = process.env.DEV_DARAJA_URL?.replace(/\/$/, '');
+  if (!fake) return void log('M-PESA paybill payments skipped: set DEV_DARAJA_URL (and run the API with DARAJA_BASE_URL and PUBLIC_API_URL) to include them');
+  await call('controller', 'POST', `/banking/connections/${mpc.id}/register-c2b`, {});
+  const auth = Buffer.from('dev-key:dev-secret').toString('base64');
+  const token = ((await (await fetch(`${fake}/oauth/v1/generate?grant_type=client_credentials`, { headers: { authorization: `Basic ${auth}` } })).json()) as Json).access_token;
+  const pay = async (amount: number, msisdn: string, bill: string) => {
+    const r = (await (await fetch(`${fake}/mpesa/c2b/v1/simulate`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ ShortCode: '400200', CommandID: 'CustomerPayBillOnline', Amount: amount, Msisdn: msisdn, BillRefNumber: bill }) })).json()) as Json;
+    if (r.ResponseCode !== '0') problems.push(`[${step}] C2B simulate -> ${JSON.stringify(r).slice(0, 200)}`);
+    return r.OriginatorCoversationID as string;
+  };
+  const a = await pay(2500, '254712345678', 'PT-4G7H21');
+  const b = await pay(1800, '254722111333', 'PT-9Q2M55');
+  const c = await pay(3200, '254733555777', 'PT-1Z8K04');
+  // CliniTrack receipted the first in full and the third for less, each under its own receipt number with the M-PESA code
+  // as the payment reference; the second has no receipt yet.
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+  await send('CLINITRACK', 'clinitrack.payment.received', 'receipt', n('RCPT-88101'), { receipt_number: n('RCPT-88101'), payment_reference: a, patient_ref: 'PT-4G7H21', method: 'MPESA', amount: '2500.00', currency: 'KES', received_date: today });
+  await send('CLINITRACK', 'clinitrack.payment.received', 'receipt', n('RCPT-88102'), { receipt_number: n('RCPT-88102'), payment_reference: c, patient_ref: 'PT-1Z8K04', method: 'MPESA', amount: '3000.00', currency: 'KES', received_date: today });
+  const col = await call('treasury', 'GET', `/banking/collections?companyId=${C}&from=${today}&to=${today}`);
+  log(`M-PESA paybill: ${col?.summary?.payments ?? '?'} payments today (${b} has no receipt), ${col?.summary?.matched ?? '?'} receipted`);
+}
+
 // ─────────────────────────────────────────── main ───────────────────────────────────────────
+
+// ─────────────────────────────────────────── finance intelligence ───────────────────────────────────────────
+
+async function intelligence(ref: Awaited<ReturnType<typeof setUp>>) {
+  section('Finance intelligence');
+  if (!(await call('controller', 'GET', `/intelligence/runs?companyId=${C}`)).configured) {
+    log('No analysis service is set up (INTELLIGENCE_URL), so there are no findings.');
+    return;
+  }
+  const latest = async () => (await call('controller', 'GET', `/intelligence/runs?companyId=${C}`)).runs[0];
+  /** The worker also analyses every company once a day by itself, so one may already be waiting or running. */
+  const idle = async () => {
+    for (let i = 0; i < 240; i++) {
+      const run = await latest();
+      if (!run || !['QUEUED', 'RUNNING'].includes(run.status)) return run;
+      await sleep(500);
+    }
+    problems.push(`[${step}] an analysis did not finish within two minutes (is the worker running?)`);
+  };
+  await idle();
+  // The same reclassification entered twice, five days apart, for the analysis to find.
+  for (const journalDate of ['2026-11-12', '2026-11-17']) {
+    const made = await call('maker', 'POST', '/journals', { companyId: C, journalDate, description: 'Ward income posted to other services, moved', lines: [{ accountId: ref.accounts['4090'], currency: 'KES', debit: '45000', credit: '0' }, { accountId: ref.accounts['4060'], currency: 'KES', debit: '0', credit: '45000' }] });
+    for (const [who, action] of [['maker', 'validate'], ['checker', 'approve'], ['checker', 'post']]) await call(who, 'POST', `/journals/${made.journal?.id}/${action}`, {});
+  }
+  await call('checker', 'PUT', '/intelligence/officers', { companyId: C, domain: 'AP', userId: ref.users.apOfficer.id });
+  await call('controller', 'POST', '/intelligence/runs', { companyId: C, asOf: '2026-11-30' });
+  const run = await idle();
+  if (run?.status !== 'SUCCEEDED') problems.push(`[${step}] analysis ${run?.runNo} ended as ${run?.status}: ${run?.error ?? JSON.stringify(run?.parts).slice(0, 300)}`);
+  else log(`Analysis ${run.runNo}: ${run.raised} findings.`);
+}
 
 async function main() {
   if (process.env.NODE_ENV === 'production') throw new Error('The UAT company is for UAT and development environments, never production.');
@@ -970,6 +1236,10 @@ async function main() {
   await monthEnd();
   await treasury(ref);
   await governance(ref, A);
+  await tariff();
+  await feeds();
+  await banking();
+  await intelligence(ref);
   console.log(`\nUAT company ${companyCode} built in ${Math.round((Date.now() - started) / 1000)} s.`);
   if (problems.length) {
     console.error(`\n${problems.length} step(s) did not go as planned:\n${problems.map((p) => `  - ${p}`).join('\n')}`);

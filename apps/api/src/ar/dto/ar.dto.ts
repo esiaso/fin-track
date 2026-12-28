@@ -12,6 +12,7 @@ export class PayerDto {
   @ApiProperty() @IsString() @Length(2, 200) name!: string;
   @ApiProperty({ enum: PAYER_TYPES }) @IsIn(PAYER_TYPES) type!: (typeof PAYER_TYPES)[number];
   @ApiProperty({ example: 30 }) @IsInt() @Min(0) @Max(365) creditTermsDays!: number;
+  @ApiPropertyOptional({ example: 90, nullable: true, description: 'Claims time bar: days from the invoice date within which this payer accepts a claim; null for no limit (Increment 26)' }) @IsOptional() @IsInt() @Min(1) @Max(1095) submissionWindowDays?: number | null;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
 }
 

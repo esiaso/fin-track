@@ -30,6 +30,9 @@ import { DisbursementService } from '../treasury/disbursement.service';
 import { AssetsService } from '../assets/assets.service';
 import { ReconService } from '../governance/recon.service';
 import { ComplianceService } from '../governance/compliance.service';
+import { PriceCheckService } from '../tariff/price-check.service';
+import { TariffReviewsService } from '../tariff/reviews.service';
+import { TariffChangesService } from '../tariff/changes.service';
 import { SYSTEM_ACTOR_ID } from '../common/system-actor';
 import { logAccess, PERSONAL_SECTIONS } from '../privacy/access-log';
 
@@ -99,6 +102,9 @@ export class PacksService {
     private readonly assets: AssetsService,
     private readonly recon: ReconService,
     private readonly compliance: ComplianceService,
+    private readonly priceChecks: PriceCheckService,
+    private readonly tariffReviews: TariffReviewsService,
+    private readonly tariffChanges: TariffChangesService,
   ) {}
 
   sections() {
@@ -218,6 +224,34 @@ export class PacksService {
           tables: [
             { title: 'Returns, payments and reports', columns: [{ key: 'dueDate', label: 'Due', kind: 'date' }, { key: 'name', label: 'Obligation', width: 2.4 }, { key: 'authority', label: 'To', width: 0.8 }, { key: 'periodLabel', label: 'Period', width: 1.3 }, { key: 'amount', label: 'Amount', kind: 'amount' }, { key: 'submittedOn', label: 'Submitted', kind: 'date' }, { key: 'reference', label: 'Reference', width: 1.4 }, { key: 'state', label: 'State', width: 1.3 }], rows: cal.items.map((i) => ({ ...i, amount: i.amount ?? '', submittedOn: i.submittedOn ?? '', reference: i.reference ?? '', state: STATE[i.state] })) },
             { title: 'Licences due for renewal or expired', columns: [{ key: 'name', label: 'Licence', width: 2.4 }, { key: 'authority', label: 'Authority', width: 1 }, { key: 'expiryDate', label: 'Expires', kind: 'date' }, { key: 'daysLeft', label: 'Days left', kind: 'int' }, { key: 'state', label: 'State', width: 1.1 }], rows: lic.licences.filter((l) => l.active && l.state !== 'VALID').map((l) => ({ name: l.name, authority: l.authority, expiryDate: l.expiryDate, daysLeft: l.daysLeft, state: l.state === 'EXPIRED' ? 'Expired' : 'Renewal due' })) },
+          ],
+        };
+      }
+      case 'TARIFF_EXCEPTIONS': {
+        const x = await this.priceChecks.list(user, c.companyId, { from: c.from, to: c.to, facilityId: c.facilityId });
+        const RESULT: Record<string, string> = { ABOVE_TARIFF: 'Above tariff', BELOW_TARIFF: 'Below tariff', NO_TARIFF: 'No approved price', UNKNOWN_SERVICE: 'Not in chargemaster' };
+        const STATUS: Record<string, string> = { OPEN: 'Open', CORRECTED: 'Corrected', ACCEPTED: 'Accepted' };
+        return {
+          subtitle: `Invoice lines dated ${c.from} to ${c.to} billed at a price other than the approved tariff: ${x.summary.open} open (${x.summary.above} above, ${x.summary.below} below, ${x.summary.noTariff} without a tariff)`,
+          tables: [{
+            columns: [{ key: 'invoiceDate', label: 'Date', kind: 'date' }, { key: 'invoiceNumber', label: 'Invoice', width: 1.2 }, { key: 'service', label: 'Service', width: 2.4 }, { key: 'payerName', label: 'Payer', width: 1.4 }, { key: 'quantity', label: 'Qty', width: 0.6 }, { key: 'billedPrice', label: 'Billed', kind: 'amount' }, { key: 'tariffPrice', label: 'Tariff', kind: 'amount' }, { key: 'lineDifference', label: 'Line difference', kind: 'amount' }, { key: 'resultLabel', label: 'Result', width: 1.2 }, { key: 'statusLabel', label: 'Status', width: 0.9 }],
+            rows: x.exceptions.map((e) => ({ ...e, service: `${e.serviceCode}${e.serviceName ? ` ${e.serviceName}` : ''}`, payerName: e.payer ? e.payer.code : 'Cash', tariffPrice: e.tariffPrice ?? '', lineDifference: e.lineDifference ?? '', resultLabel: RESULT[e.result] ?? e.result, statusLabel: STATUS[e.status] ?? e.status })),
+          }],
+          notes: ['Differences are flagged only; billing corrects them in CliniTrack with a credit note or a new invoice version.'],
+        };
+      }
+      case 'TARIFF_REVIEWS': {
+        const rv = await this.tariffReviews.list(user, c.companyId, c.asOf.slice(0, 4));
+        const ch = await this.tariffChanges.list(user, c.companyId);
+        const STATE: Record<string, string> = { UPCOMING: 'Upcoming', DUE: 'Due within 30 days', OVERDUE: 'Overdue', DONE_ON_TIME: 'Done on time', DONE_LATE: 'Done late' };
+        const pending = ch.requests.filter((r) => r.status === 'SUBMITTED' || (r.status === 'APPROVED' && r.appliedFrom && r.appliedFrom > c.asOf));
+        return {
+          subtitle: `${rv.year}: ${rv.summary.onTime} of ${rv.summary.dueSoFar} reviews due so far done on time; ${rv.summary.overdue} overdue. ${pending.length} price change(s) awaiting the committee or not yet in force.`,
+          tables: [
+            { title: 'Departmental reviews', columns: [{ key: 'department', label: 'Department', width: 2 }, { key: 'frequency', label: 'Frequency', width: 1.1 }, { key: 'dueDate', label: 'Due', kind: 'date' }, { key: 'completedOn', label: 'Done', kind: 'date' }, { key: 'state', label: 'State', width: 1.2 }, { key: 'owner', label: 'Owner', width: 1.4 }],
+              rows: rv.schedules.flatMap((s) => s.reviews.map((r) => ({ department: `${s.departmentCode} ${s.name}`, frequency: s.frequency, dueDate: r.dueDate, completedOn: r.completedOn ?? '', state: STATE[r.state], owner: s.owner?.name ?? '' }))) },
+            { title: 'Pending price changes', columns: [{ key: 'requestNo', label: 'Request', width: 1.1 }, { key: 'title', label: 'Title', width: 3 }, { key: 'status', label: 'Status', width: 1 }, { key: 'approvals', label: 'Approvals', width: 0.9 }, { key: 'effective', label: 'Starts', kind: 'date' }],
+              rows: pending.map((r) => ({ requestNo: r.requestNo, title: r.title, status: r.status === 'SUBMITTED' ? 'With the committee' : 'Approved', approvals: `${r.approvals} of ${r.approvalsRequired ?? '?'}`, effective: r.appliedFrom ?? r.effectiveFrom })) },
           ],
         };
       }

@@ -15,6 +15,7 @@ Source applications own operational workflows; FinTrack owns financial posting, 
 ```
 apps/api        NestJS 11 + Prisma 6 (PostgreSQL 16), BullMQ (Redis 7), Swagger at /api/docs
 apps/web        Next.js 15 App Router, Tailwind, shadcn-style UI, TanStack Query, RHF + Zod, Recharts
+apps/intelligence Python 3.13 + FastAPI: anomaly rules and forecasts; stateless, no database access
 packages/shared Decimal-safe money, status machines, event envelope schemas (Zod), RBAC matrix
 docs/           Architecture, ERD, assumptions for finance sign-off, deployment, OpenAPI export
 ```
@@ -31,6 +32,7 @@ flowchart LR
   API -- job: inboxId --> R[(Redis / BullMQ)]
   R --> W[fintrack-worker]
   W -- process in tx --> PG
+  W -- figures, opaque ids --> E[fintrack-intelligence]
   W -- outbox relay --> R2[(fintrack-outbound queue)]
   R2 --> CT & ST & PT
 ```
@@ -213,6 +215,88 @@ flowchart LR
 * Parsing is pure and shared (`packages/shared/src/payer-files.ts`, unit-tested): column aliases, status wording, value checks, template rows and the claim-level spread. `PayerImportsService` (`src/ar/payer-imports.service.ts`) previews on upload by running the real remittance matcher without locks (`ReceiptsService.planMatch`), and on apply re-plans under an advisory lock per payer and does everything in one transaction through `ClaimsService.decide` / `changeStatus` and `ReceiptsService.createRemittanceInTx`, the same code CliniTrack events and typed remittances use.
 * A file with any row in error cannot be applied; warnings are skipped or left unapplied. A partial unique index keeps one live copy of a file per company and kind.
 
+
+### Finance intelligence (Increment 28)
+
+The worker runs each analysis (`apps/api/src/intelligence`): it reads in a `READ ONLY` transaction, compares control totals with the ledger, calls the Python engine on the private network, checks the answer with the pure functions in `packages/shared/src/intelligence.ts`, and stores findings and forecasts. The engine is a separate service because its work is statistical and written in Python; it gets no names and no database access, so a fault in it cannot reach the books. FinTrack works without it: with no `INTELLIGENCE_URL` the dashboard still shows ledger figures. The full description is in [finance-intelligence.md](finance-intelligence.md).
+
+### Banking adapters (Increment 27)
+
+```mermaid
+flowchart LR
+  RUN[Released AP or salary run] -->|POST /banking/send| BS[BankingService]
+  BS -->|bk_transfers SUBMITTED| AD{BankAdapter}
+  AD --> EQ[EquityStubAdapter]
+  AD --> DJ[DarajaAdapter: OAuth, B2C, C2B register]
+  EQ -->|status poll: worker or Check payments now| BS
+  DJ -.->|ResultURL / QueueTimeOutURL callbacks| CB[/banking/daraja/:token/.../]
+  CB --> BS
+  BS -->|applyPending| AP[PaymentsService.applyBankResult]
+  BS -->|applyPending| PR[PayRunsService.applyBankResults]
+  EQ -->|statement| ST[StatementsService.import JSON]
+  DJ -.->|C2B confirmation| C2B[(bk_mpesa_c2b)]
+  C2B -->|M-PESA code = payment reference| RM[(ar_remittances)]
+```
+
+* The adapter interface is the seam for the real Equity link: `submit` (instruction in, provider reference out, or a clear refusal, or *unknown*), `status`, `statement` and `registerCollections`. Destinations are decrypted only to build the instruction and are never stored; the transfer keeps a masked payee.
+* Sending writes the transfers in one transaction (locking the run), then calls the provider outside it, five at a time. Results are applied in their own transactions with `FOR UPDATE SKIP LOCKED`, so a callback, a poll and the worker sweep never apply a result twice.
+
+### Data feeds (Increment 26)
+
+```mermaid
+flowchart LR
+  CT[CliniTrack] -->|clinitrack.billing.daily_summary| BF[BillingFeedService.ingest]
+  BF --> DS[(bl_day_summaries)]
+  BF -->|latest day only| UB[(bl_unbilled_items OPEN / CLEARED + root cause)]
+  CT -->|invoice: clinical_signoff_at, finalized_at| INV[(ar_invoices)]
+  CT -->|claim: discharge_at, dispatched_at| CL[(ar_claims)]
+  CT -->|adjudication: rejection_category| CLL[(ar_claim_lines)]
+  PT[PeopleTrack] -->|payroll: salary_date, correction_value| PB[(pr_batches)]
+  ST[SupplyTrack] -->|supplytrack.stock_out.monthly| SO[(sc_stock_out_summaries)]
+  PY[(ar_payers.submission_window_days)] --> TB[TimeBarService.worklist]
+  INV --> TB
+  DS --> K11[KPI 1.1]
+  INV --> K13[KPI 1.3]
+  CL --> K21[KPI 2.1]
+  CLL --> K63[KPI 6.3]
+  PB --> K7[KPIs 7.1, 7.2]
+  SO --> K83[KPI 8.3]
+```
+
+* FinTrack defines the contracts (`packages/shared/src/feeds.ts`, new optional fields in `events.ts`); the apps own sending them. Pure helpers (completeness, ageing, time bar, elapsed hours) are shared and unit-tested.
+* The daily summary is a snapshot: only the latest day stored for a facility opens and clears unbilled items, so a late copy of an earlier day cannot reopen what was billed since. A day, a stock-out month and a cashier session all keep the version they came from and ignore older versions.
+* Nothing here posts to the ledger: the feeds are measurement only.
+
+### Tariff governance (Increment 25)
+
+```mermaid
+flowchart LR
+  CT[CliniTrack] -->|clinitrack.service.upserted| SVC[(trf_services + trf_package_components)]
+  IMP[CSV / Excel import] --> SVC
+  IC[(trf_item_costs: versions)] --> CR
+  SR[(trf_staff_rates: proposed → approved by another)] --> CR
+  CR[(trf_change_requests DRAFT → SUBMITTED) + lines + costs] -->|TariffChangesService.decide| AP[(trf_approvals: one per member)]
+  CT -->|prices.updated: each changed item with all its prices| MIR[PricesUpdatedHandler]
+  MIR --> SVC
+  MIR --> PR[(trf_prices: immutable, effective-dated)]
+  AP -->|last required approval| SEND[TariffSyncService: prices.changed → CliniTrack]
+  SEND -->|accepted| PR
+  SEND -->|refused: reason on the request| CR
+  CT -->|clinitrack.invoice.finalized with service_code, quantity, unit_price| AR[ReceivablesService.ingestInvoice]
+  AR --> PC[PriceCheckService.check]
+  PR --> PC
+  PC --> EX[(trf_price_exceptions)]
+  SCH[(trf_review_schedules)] -->|worker sweep| RV[(trf_reviews)]
+  PR --> K61[KPI 6.1]
+  RV --> K62[KPI 6.2]
+  EX --> K63[KPI 6.3]
+```
+
+* Price resolution, margin, review dates and states, the price check and coverage are pure and shared (`packages/shared/src/tariff.ts`, unit-tested).
+* The price check runs inside the invoice ingestion transaction, so an invoice is never posted without its check; it only writes exceptions and never changes the invoice or the ledger.
+* Approval locks the request row (`FOR UPDATE`) so two members approving at once cannot both be "last"; prices, the outbox event and the status change commit together. With CliniTrack connected, the request is left `PENDING` instead and the prices commit when CliniTrack accepts them; the message id is the request's, so a resend after a timeout is applied once.
+* CliniTrack owns the price list. A `prices.updated` message adds a version only where CliniTrack's price differs from the one in force here, on that day or a later start date, so FinTrack's own accepted change coming back adds nothing. A price CliniTrack no longer lists gets a version marked `ended`. Each service keeps the time of the last message (`prices_as_of`), so messages processed out of order cannot bring an old price back.
+* Database guards (`FT_TARIFF_HISTORY_IMMUTABLE`): prices, approvals and item costs are append-only; a decided staff rate cannot change; a decided request cannot change except setting its publication time once and, until CliniTrack accepts it, CliniTrack's answer; lines and costs change only while the request is a draft; a completed review cannot change or be deleted.
 
 ### Reconciliation and reporting governance (Increment 24)
 

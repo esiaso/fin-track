@@ -643,6 +643,75 @@ erDiagram
   tr_cashier_sessions |o..o{ ar_remittances : "cashier_session_ref"
 ```
 
+## Finance intelligence (Increment 28)
+
+`fi_runs` is one analysis: date looked at, status, each part's control totals, what was refused, and a SHA-256 of everything sent to the engine (one active run per company, one scheduled run a day). `fi_forecasts` holds the budget and cash forecasts exactly as accepted. `fi_findings` (unique per company and fingerprint) holds the finding, who was involved in its records, and the investigation; checks in the database keep involved people from being the officer or reviewer and require a second person to close high and critical ones. `fi_finding_transactions` are the source records (`entity_type`, `entity_id`), `fi_finding_events` the history. Forecasts, transactions, events and closed findings cannot be changed or deleted. `fi_domain_officers` names who gets new findings of each area.
+
+```mermaid
+erDiagram
+  companies ||--o{ fi_runs : analyses
+  fi_runs ||--o{ fi_forecasts : produces
+  fi_runs ||--o{ fi_findings : "first raised by"
+  fi_findings ||--o{ fi_finding_transactions : "is about"
+  fi_findings ||--o{ fi_finding_events : history
+  users |o--o{ fi_findings : "assigned to"
+  bg_vote_heads |o--o{ fi_findings : "cost centre"
+  accounts |o--o{ fi_findings : account
+  journals |o--o| fi_findings : "draft correction"
+  companies ||--o{ fi_domain_officers : "officer per area"
+```
+
+## Banking adapters (Increment 27)
+
+`bk_connections` (one per bank account) hold the provider (EQUITY_STUB, MPESA_DARAJA), environment, short codes and initiator, the encrypted credentials and the hash of the callback token. `bk_transfers` (unique per source type and run item) are the instructions sent: amount, masked payee, reference, status (SUBMITTED, PAID, FAILED), provider reference, receipt, value date, the last problem with the provider, and when the result was applied to the run. `bk_mpesa_c2b` (unique per M-PESA code) are the paybill payments Daraja confirmed. `ar_remittances` gain `payment_reference` (the M-PESA code, card or bank reference CliniTrack sends, indexed per company), which paybill payments match on.
+
+```mermaid
+erDiagram
+  cb_bank_accounts ||--o| bk_connections : "connected to"
+  bk_connections ||--o{ bk_transfers : sends
+  ap_payment_run_items ||--o| bk_transfers : "AP_PAYMENT_ITEM"
+  pr_pay_run_items ||--o| bk_transfers : "PAY_RUN_ITEM"
+  users ||--o{ bk_transfers : "sent by"
+  bk_connections ||--o{ bk_mpesa_c2b : "paybill payments"
+  bk_mpesa_c2b |o..o| ar_remittances : "M-PESA code = payment_reference"
+```
+
+## Data feeds (Increment 26)
+
+`bl_day_summaries` hold CliniTrack's rendered and billed counts and values per facility, business day and department (unique; a later version of the day replaces its rows). `bl_unbilled_items` (unique per company, facility and CliniTrack item reference) are the services still unbilled, OPEN until a later day's list no longer has them (then CLEARED with the date), with the root cause and note. `sc_stock_out_summaries` (unique per company, facility and month) hold SupplyTrack's essential items requested and stock-out incidents. `ar_payers` gain `submission_window_days`; `ar_invoices` gain `clinical_signoff_at` and `finalized_at`; `ar_claims` gain `discharge_at` and `dispatched_at`; `ar_claim_lines` gain `rejection_category`; `pr_batches` gain `salary_date` and `correction_value`.
+
+```mermaid
+erDiagram
+  companies ||--o{ bl_day_summaries : "rendered vs billed"
+  facilities ||--o{ bl_day_summaries : facility
+  companies ||--o{ bl_unbilled_items : "unbilled services"
+  facilities ||--o{ bl_unbilled_items : facility
+  users |o--o{ bl_unbilled_items : "noted by"
+  companies ||--o{ sc_stock_out_summaries : "stock-outs"
+  facilities ||--o{ sc_stock_out_summaries : facility
+```
+
+## Tariff governance (Increment 25)
+
+`trf_services` (unique per company and code) are the chargemaster, with `trf_package_components` for packages. `trf_prices` are the approved versions per service, payer (null: cash) and scheme, with the change request they came from; never changed. `trf_change_requests` (number `TCR-nnnnnn`) have `trf_change_lines` (one per service, payer and scheme; the price in force when added and the proposed price) with `trf_cost_lines`, and `trf_approvals` (one per member). `trf_item_costs` and `trf_staff_rates` are dated cost lists. `trf_review_schedules` (one per company and department) have `trf_reviews` (one per due date); a change request can point at the review it came from. `trf_price_exceptions` (one per invoice line) hold the billed and approved prices, the result and how it was settled. `ar_invoices` gain `scheme_code`; `ar_invoice_lines` gain `service_code`, `quantity` and `unit_price`.
+
+```mermaid
+erDiagram
+  companies ||--o{ trf_services : chargemaster
+  trf_services ||--o{ trf_package_components : components
+  trf_services ||--o{ trf_prices : prices
+  ar_payers |o--o{ trf_prices : "payer price"
+  trf_change_requests ||--o{ trf_change_lines : lines
+  trf_change_lines ||--o{ trf_cost_lines : costs
+  trf_change_requests ||--o{ trf_approvals : committee
+  trf_change_requests ||--o{ trf_prices : "approved as"
+  companies ||--o{ trf_item_costs : "item costs"
+  companies ||--o{ trf_staff_rates : "staff rates"
+  trf_review_schedules ||--o{ trf_reviews : reviews
+  trf_reviews |o..o{ trf_change_requests : "led to"
+  ar_invoice_lines ||--o| trf_price_exceptions : "price check"
+```
+
 ## Reconciliation and reporting governance (Increment 24)
 
 `accounts` gain `cash_flow_class` (null: derived). `doc_files` hold every supporting document (entity type and id, SHA-256, size, storage driver and key, retain-until, removal with reason; never deleted). `gl_recon_accounts` is the register (unique per company and account; preparer ≠ reviewer). `gl_reconciliations` (unique per register entry and period; DRAFT → PREPARED → REVIEWED, with the ledger balance stored at preparation) have `gl_recon_items`. `cmp_obligations` (unique per company and code) generate `cmp_due_items` (unique per obligation and period label, with the instalment number and amount for instalment tax). `cmp_licences` have `cmp_licence_renewals`; `cmp_reminders` (unique per kind, entity and stage) make each reminder go once.

@@ -288,6 +288,63 @@
         ]
       }
     },
+    "/api/v1/revenue-mappings": {
+      "get": {
+        "operationId": "LedgerController_revenueMappings",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The revenue account each service type posts to, and the invoices waiting for one",
+        "tags": [
+          "ledger"
+        ]
+      },
+      "post": {
+        "operationId": "LedgerController_setRevenueMapping",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevenueMappingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the revenue account a service type posts to, for invoices and credit notes booked from now on",
+        "tags": [
+          "ledger"
+        ]
+      }
+    },
     "/api/v1/periods": {
       "get": {
         "operationId": "LedgerController_listPeriods",
@@ -1212,6 +1269,39 @@
           }
         },
         "summary": "Ingest a signed integration event (idempotent per source_system + event_id)",
+        "tags": [
+          "integration"
+        ]
+      }
+    },
+    "/api/v1/integration/clinitrack/messages": {
+      "post": {
+        "operationId": "IntegrationController_cliniTrackMessage",
+        "parameters": [
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "Bearer CLINITRACK_MESSAGES_TOKEN",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Receive a CliniTrack SynergyOne message (FHIR envelope): payments, invoices and claims become FinTrack events",
         "tags": [
           "integration"
         ]
@@ -8474,6 +8564,1696 @@
         ]
       }
     },
+    "/api/v1/tariff/services": {
+      "get": {
+        "operationId": "TariffController_services",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "active",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Chargemaster services with the cash price in force today and the next approved change",
+        "tags": [
+          "tariff"
+        ]
+      },
+      "post": {
+        "operationId": "TariffController_saveService",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add or update a service by code (services normally arrive from CliniTrack)",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/services/{id}": {
+      "get": {
+        "operationId": "TariffController_service",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A service with its package components and every price version by payer and scheme",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/price": {
+      "get": {
+        "operationId": "TariffController_price",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceCode",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "payerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "schemeCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The approved price for a service, payer and scheme on a date (scheme, else payer, else cash)",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/imports/template": {
+      "get": {
+        "operationId": "TariffController_template",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "SERVICES",
+                "ITEM_COSTS"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/imports": {
+      "post": {
+        "operationId": "TariffController_importFile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TariffImportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Import the chargemaster or the item cost list from CSV or Excel; every row is checked before anything is saved",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/item-costs": {
+      "get": {
+        "operationId": "TariffController_itemCosts",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      },
+      "post": {
+        "operationId": "TariffController_addItemCosts",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemCostsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add item cost versions; earlier versions stay",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/staff-rates": {
+      "get": {
+        "operationId": "TariffController_staffRates",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      },
+      "post": {
+        "operationId": "TariffController_proposeRate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose an hourly staff cost rate for a cadre; another person approves it",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/staff-rates/{id}/approve": {
+      "post": {
+        "operationId": "TariffController_approveRate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/staff-rates/{id}/reject": {
+      "post": {
+        "operationId": "TariffController_rejectRate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes": {
+      "get": {
+        "operationId": "TariffController_listChanges",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "DRAFT",
+                "SUBMITTED",
+                "APPROVED",
+                "REJECTED",
+                "WITHDRAWN"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      },
+      "post": {
+        "operationId": "TariffController_createChange",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start a price change request (draft)",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/{id}": {
+      "get": {
+        "operationId": "TariffController_getChange",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A change request with each line’s current and proposed price, direct cost and margin, and the committee decisions",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/{id}/lines": {
+      "post": {
+        "operationId": "TariffController_addLine",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeLineDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a service price (cash, payer or payer and scheme) with its direct costs",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/lines/{lineId}": {
+      "delete": {
+        "operationId": "TariffController_removeLine",
+        "parameters": [
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/{id}/submit": {
+      "post": {
+        "operationId": "TariffController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send the draft to the Tariff Committee",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/{id}/withdraw": {
+      "post": {
+        "operationId": "TariffController_withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/{id}/resend": {
+      "post": {
+        "operationId": "TariffController_resend",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send an approved change that CliniTrack refused to it again",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/changes/{id}/decide": {
+      "post": {
+        "operationId": "TariffController_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A committee member approves or rejects; the last required approval writes the prices and publishes them to CliniTrack",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/reviews": {
+      "get": {
+        "operationId": "TariffController_listReviews",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/reviews/schedules": {
+      "post": {
+        "operationId": "TariffController_createSchedule",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/reviews/schedules/{id}": {
+      "patch": {
+        "operationId": "TariffController_updateSchedule",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/reviews/{id}/complete": {
+      "post": {
+        "operationId": "TariffController_completeReview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCompleteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/exceptions": {
+      "get": {
+        "operationId": "TariffController_exceptions",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "OPEN",
+                "CORRECTED",
+                "ACCEPTED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "result",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "CliniTrack invoice lines billed at a price that differs from the approved tariff",
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/tariff/exceptions/{id}/resolve": {
+      "post": {
+        "operationId": "TariffController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExceptionResolveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "tariff"
+        ]
+      }
+    },
+    "/api/v1/feeds/unbilled": {
+      "get": {
+        "operationId": "FeedsController_unbilled",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD; default the first of the month",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD; default today",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "OPEN",
+                "CLEARED",
+                "ALL"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unbilled services and revenue leakage: rendered versus billed per department, and the services still unbilled",
+        "tags": [
+          "feeds"
+        ]
+      }
+    },
+    "/api/v1/feeds/unbilled/{id}/note": {
+      "post": {
+        "operationId": "FeedsController_note",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnbilledNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record why a service was not billed (root cause and note)",
+        "tags": [
+          "feeds"
+        ]
+      }
+    },
+    "/api/v1/feeds/time-bar": {
+      "get": {
+        "operationId": "FeedsController_timeBarList",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "description": "true lists unclaimed invoices not yet near the deadline too",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Claims time bar: unclaimed payer invoices nearing or past the payer's submission deadline",
+        "tags": [
+          "feeds"
+        ]
+      }
+    },
+    "/api/v1/feeds/stock-outs": {
+      "get": {
+        "operationId": "FeedsController_stockOutList",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facilityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "SupplyTrack monthly stock-out counts for essential items",
+        "tags": [
+          "feeds"
+        ]
+      }
+    },
+    "/api/v1/banking/connections": {
+      "get": {
+        "operationId": "BankingController_connections",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bank and M-PESA connections (credentials are never returned)",
+        "tags": [
+          "banking"
+        ]
+      },
+      "post": {
+        "operationId": "BankingController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Connect a bank account to Equity Bank (stub) or M-PESA (Daraja)",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/connections/{id}": {
+      "patch": {
+        "operationId": "BankingController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectionUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change a connection: environment, codes, credentials, on or off",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/connections/{id}/readiness": {
+      "get": {
+        "operationId": "BankingController_readiness",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Go-live checks for a connection: credentials, short codes, callback address, endpoint (settings only)",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/connections/{id}/readiness-test": {
+      "post": {
+        "operationId": "BankingController_readinessTest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Go-live checks plus a live test: signs in to Daraja (no money moves) and calls FinTrack through its public address",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/connections/{id}/register-c2b": {
+      "post": {
+        "operationId": "BankingController_registerC2b",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Register the paybill confirmation and validation URLs with Daraja",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/connections/{id}/poll": {
+      "post": {
+        "operationId": "BankingController_poll",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ask the bank for the status of transfers still out, and apply the results",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/connections/{id}/statement": {
+      "post": {
+        "operationId": "BankingController_pull",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PullStatementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Fetch the next statement from the bank and import it (default: from the day after the last statement to today)",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/send": {
+      "post": {
+        "operationId": "BankingController_send",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send the pending items of a released supplier or salary run to its bank connection (needs ap:pay-execute or payroll:pay-execute)",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/transfers": {
+      "get": {
+        "operationId": "BankingController_transfers",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "runId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "SUBMITTED",
+                "PAID",
+                "FAILED",
+                "ATTENTION"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Payments sent to the bank or M-PESA and their results",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/transfers/{id}/resolve": {
+      "post": {
+        "operationId": "BankingController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveTransferDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a transfer the provider gave no clear answer for as paid (with receipt) or failed",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/collections": {
+      "get": {
+        "operationId": "BankingController_collections",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unmatched",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "M-PESA paybill payments (C2B) and the FinTrack receipt each one matches",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/daraja/{token}/b2c/result": {
+      "post": {
+        "operationId": "BankingController_b2cResult",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Daraja B2C result callback",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/daraja/{token}/b2c/timeout": {
+      "post": {
+        "operationId": "BankingController_b2cTimeout",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Daraja B2C queue time-out callback",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/daraja/{token}/c2b/validation": {
+      "post": {
+        "operationId": "BankingController_c2bValidation",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Daraja C2B validation callback",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
+    "/api/v1/banking/daraja/{token}/c2b/confirmation": {
+      "post": {
+        "operationId": "BankingController_c2bConfirmation",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Daraja C2B confirmation callback",
+        "tags": [
+          "banking"
+        ]
+      }
+    },
     "/api/v1/treasury/rules": {
       "get": {
         "operationId": "TreasuryController_ruleList",
@@ -11138,6 +12918,629 @@
         "summary": "Ask to dispose of an asset (sale or scrapping); another person approves",
         "tags": [
           "assets"
+        ]
+      }
+    },
+    "/api/v1/intelligence/dashboard": {
+      "get": {
+        "operationId": "IntelligenceController_view",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Performance, cash, budgets, ageing, collections and open findings; sections the caller may not read are null",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/runs": {
+      "get": {
+        "operationId": "IntelligenceController_listRuns",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recent analyses with their control totals",
+        "tags": [
+          "Finance intelligence"
+        ]
+      },
+      "post": {
+        "operationId": "IntelligenceController_requestRun",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Queue an analysis; the worker runs it",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/quality": {
+      "get": {
+        "operationId": "IntelligenceController_quality",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "How often each rule has been right, from closed findings",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/officers": {
+      "get": {
+        "operationId": "IntelligenceController_officers",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      },
+      "put": {
+        "operationId": "IntelligenceController_setOfficer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainOfficerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Choose who gets new findings of one kind",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings": {
+      "get": {
+        "operationId": "IntelligenceController_list",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "ACTIVE: everything not closed",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "OPEN",
+                "ASSIGNED",
+                "INVESTIGATING",
+                "AWAITING_REVIEW",
+                "CLOSED"
+              ]
+            }
+          },
+          {
+            "name": "risk",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH",
+                "CRITICAL"
+              ]
+            }
+          },
+          {
+            "name": "domain",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LEDGER",
+                "AP",
+                "AR",
+                "CASH",
+                "PAYROLL",
+                "DOCTORS",
+                "BUDGET"
+              ]
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DUPLICATE_TRANSACTION",
+                "UNUSUAL_SUPPLIER_PAYMENT",
+                "UNUSUAL_CASH_MOVEMENT",
+                "UNUSUAL_FREQUENCY",
+                "SUSPICIOUS_ADJUSTMENT",
+                "OUTSIDE_PATTERN",
+                "EXPENDITURE_TREND",
+                "BUDGET_COMPLIANCE",
+                "LIQUIDITY",
+                "RECEIVABLE_DELAY",
+                "COLLECTION_TREND"
+              ]
+            }
+          },
+          {
+            "name": "assignedTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "me",
+                "none"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Part of a finding number, title or transaction reference",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}": {
+      "get": {
+        "operationId": "IntelligenceController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A finding with its evidence, source transactions and history",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/candidates": {
+      "get": {
+        "operationId": "IntelligenceController_candidates",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/assign": {
+      "post": {
+        "operationId": "IntelligenceController_assign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignFindingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/start": {
+      "post": {
+        "operationId": "IntelligenceController_start",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/conclude": {
+      "post": {
+        "operationId": "IntelligenceController_conclude",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConcludeFindingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record the outcome; high and critical findings then wait for a second person",
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/accept": {
+      "post": {
+        "operationId": "IntelligenceController_accept",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/return": {
+      "post": {
+        "operationId": "IntelligenceController_return",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/comments": {
+      "post": {
+        "operationId": "IntelligenceController_comment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Finance intelligence"
+        ]
+      }
+    },
+    "/api/v1/intelligence/findings/{id}/draft-journal": {
+      "post": {
+        "operationId": "IntelligenceController_draftJournal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftJournalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn the proposed correction into a draft journal, which still needs approval and posting by others",
+        "tags": [
+          "Finance intelligence"
         ]
       }
     },
@@ -14842,6 +17245,30 @@
           }
         }
       },
+      "RevenueMappingDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "example": "IMAGING",
+            "description": "Service type as CliniTrack bills it, without the REVENUE: prefix"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An active, postable revenue account"
+          }
+        },
+        "required": [
+          "companyId",
+          "key",
+          "accountId"
+        ]
+      },
       "CreatePeriodDto": {
         "type": "object",
         "properties": {
@@ -15100,7 +17527,9 @@
                 "KPI_SCORECARDS",
                 "FOP_KPIS",
                 "CREDIT_REVIEW",
-                "ASSET_REGISTER"
+                "ASSET_REGISTER",
+                "TARIFF_EXCEPTIONS",
+                "TARIFF_REVIEWS"
               ]
             }
           },
@@ -15148,96 +17577,37 @@
             "type": "string",
             "format": "uuid"
           },
+          "departmentCode": {
+            "type": "string",
+            "example": "LAB"
+          },
           "name": {
             "type": "string",
-            "example": "Weekly cash & collections pack"
-          },
-          "sections": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "TRIAL_BALANCE",
-                "INCOME_STATEMENT",
-                "BALANCE_SHEET",
-                "CASH_FLOW",
-                "RECON_REGISTER",
-                "COMPLIANCE_CALENDAR",
-                "AR_AGEING",
-                "CLAIM_TO_CASH",
-                "AP_AGEING",
-                "CASH_POSITION",
-                "CASH_FORECAST",
-                "LIQUIDITY",
-                "FORECAST_ACCURACY",
-                "PAYMENT_PRIORITY",
-                "PAYABLES_MEETING",
-                "RECON_EXCEPTIONS",
-                "BUDGET_VS_ACTUAL",
-                "PAYROLL_LIABILITIES",
-                "STATUTORY_AGEING",
-                "DOCTOR_FUND",
-                "KPI_SCORECARDS",
-                "FOP_KPIS",
-                "CREDIT_REVIEW",
-                "ASSET_REGISTER"
-              ]
-            }
-          },
-          "formats": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "PDF",
-                "XLSX"
-              ]
-            }
+            "example": "Laboratory"
           },
           "frequency": {
             "type": "string",
             "enum": [
-              "DAILY",
-              "WEEKLY",
-              "MONTHLY"
+              "QUARTERLY",
+              "HALF_YEARLY",
+              "ANNUAL"
             ]
           },
-          "timeOfDay": {
+          "firstDue": {
             "type": "string",
-            "example": "07:00"
+            "example": "2027-03-31"
           },
-          "timezone": {
-            "type": "string",
-            "example": "Africa/Nairobi"
-          },
-          "dayOfWeek": {
-            "type": "number",
-            "example": 1,
-            "description": "WEEKLY: 1 = Monday … 7 = Sunday"
-          },
-          "dayOfMonth": {
-            "type": "number",
-            "example": 1,
-            "description": "MONTHLY: 1–28"
-          },
-          "facilityId": {
-            "type": "string",
+          "ownerUserId": {
+            "type": "object",
             "format": "uuid"
-          },
-          "recipients": {
-            "description": "User ids who may open the generated files (they must hold report:read)",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           }
         },
         "required": [
           "companyId",
+          "departmentCode",
           "name",
-          "sections",
-          "formats",
-          "frequency"
+          "frequency",
+          "firstDue"
         ]
       },
       "ScheduleUpdateDto": {
@@ -15246,73 +17616,20 @@
           "name": {
             "type": "string"
           },
-          "sections": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "TRIAL_BALANCE",
-                "INCOME_STATEMENT",
-                "BALANCE_SHEET",
-                "CASH_FLOW",
-                "RECON_REGISTER",
-                "COMPLIANCE_CALENDAR",
-                "AR_AGEING",
-                "CLAIM_TO_CASH",
-                "AP_AGEING",
-                "CASH_POSITION",
-                "CASH_FORECAST",
-                "LIQUIDITY",
-                "FORECAST_ACCURACY",
-                "PAYMENT_PRIORITY",
-                "PAYABLES_MEETING",
-                "RECON_EXCEPTIONS",
-                "BUDGET_VS_ACTUAL",
-                "PAYROLL_LIABILITIES",
-                "STATUTORY_AGEING",
-                "DOCTOR_FUND",
-                "KPI_SCORECARDS",
-                "FOP_KPIS",
-                "CREDIT_REVIEW",
-                "ASSET_REGISTER"
-              ]
-            }
-          },
-          "formats": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "PDF",
-                "XLSX"
-              ]
-            }
-          },
           "frequency": {
             "type": "string",
             "enum": [
-              "DAILY",
-              "WEEKLY",
-              "MONTHLY"
+              "QUARTERLY",
+              "HALF_YEARLY",
+              "ANNUAL"
             ]
           },
-          "timeOfDay": {
+          "firstDue": {
             "type": "string"
           },
-          "timezone": {
-            "type": "string"
-          },
-          "dayOfWeek": {
-            "type": "number"
-          },
-          "dayOfMonth": {
-            "type": "number"
-          },
-          "recipients": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "ownerUserId": {
+            "type": "object",
+            "format": "uuid"
           },
           "active": {
             "type": "boolean"
@@ -17413,6 +19730,513 @@
           "newExpiry"
         ]
       },
+      "ComponentDto": {
+        "type": "object",
+        "properties": {
+          "serviceCode": {
+            "type": "string",
+            "example": "LAB-FBC"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "1"
+          }
+        },
+        "required": [
+          "serviceCode",
+          "quantity"
+        ]
+      },
+      "ServiceDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "CONS-GP"
+          },
+          "name": {
+            "type": "string",
+            "example": "General practitioner consultation"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "CONSULTATION",
+              "PROCEDURE",
+              "LABORATORY",
+              "IMAGING",
+              "PHARMACY",
+              "BED",
+              "NURSING",
+              "PACKAGE",
+              "OTHER"
+            ]
+          },
+          "departmentCode": {
+            "type": "object",
+            "example": "OPD"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "components": {
+            "description": "Packages only: the services included and how many of each",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "code",
+          "name",
+          "category"
+        ]
+      },
+      "TariffImportDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SERVICES",
+              "ITEM_COSTS"
+            ]
+          },
+          "fileName": {
+            "type": "string",
+            "example": "chargemaster.xlsx"
+          },
+          "content": {
+            "type": "string",
+            "description": "The file, base64-encoded (CSV or .xlsx, at most 5 MB)"
+          }
+        },
+        "required": [
+          "companyId",
+          "kind",
+          "fileName",
+          "content"
+        ]
+      },
+      "ItemCostDto": {
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": "string",
+            "example": "GLOVE-STERILE"
+          },
+          "name": {
+            "type": "string",
+            "example": "Sterile gloves"
+          },
+          "unit": {
+            "type": "string",
+            "example": "pair"
+          },
+          "unitCost": {
+            "type": "string",
+            "example": "45.00"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-01"
+          }
+        },
+        "required": [
+          "itemCode",
+          "name",
+          "unit",
+          "unitCost"
+        ]
+      },
+      "ItemCostsDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemCostDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "rows"
+        ]
+      },
+      "StaffRateDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cadre": {
+            "type": "string",
+            "example": "NURSE_RN"
+          },
+          "name": {
+            "type": "string",
+            "example": "Registered nurse"
+          },
+          "hourlyRate": {
+            "type": "string",
+            "example": "850.00",
+            "description": "Cost per hour, salary plus on-costs"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-02"
+          }
+        },
+        "required": [
+          "companyId",
+          "cadre",
+          "name",
+          "hourlyRate",
+          "effectiveFrom"
+        ]
+      },
+      "ChangeRequestDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "example": "Laboratory prices 2027"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Reagent costs rose 12% in the new supply contract"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2027-01-01"
+          },
+          "currency": {
+            "type": "string",
+            "example": "KES"
+          },
+          "reviewId": {
+            "type": "object",
+            "format": "uuid",
+            "description": "The departmental review this request comes from"
+          }
+        },
+        "required": [
+          "companyId",
+          "title",
+          "reason",
+          "effectiveFrom"
+        ]
+      },
+      "CostDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ITEM",
+              "STAFF",
+              "OTHER"
+            ]
+          },
+          "ref": {
+            "type": "string",
+            "example": "GLOVE-STERILE",
+            "description": "ITEM: item code; STAFF: cadre; OTHER: any label"
+          },
+          "description": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "2",
+            "description": "ITEM and OTHER: units; STAFF: minutes"
+          },
+          "unitCost": {
+            "type": "string",
+            "example": "45.00",
+            "description": "Leave out for ITEM and STAFF to use the cost list in force on the effective date"
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "quantity"
+        ]
+      },
+      "ChangeLineDto": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payerId": {
+            "type": "object",
+            "format": "uuid",
+            "description": "Leave out for the cash price"
+          },
+          "schemeCode": {
+            "type": "object",
+            "example": "SHA-INPATIENT"
+          },
+          "proposedPrice": {
+            "type": "string",
+            "example": "1500.00"
+          },
+          "note": {
+            "type": "string"
+          },
+          "costs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CostDto"
+            }
+          }
+        },
+        "required": [
+          "serviceId",
+          "proposedPrice"
+        ]
+      },
+      "ReviewCompleteDto": {
+        "type": "object",
+        "properties": {
+          "completedOn": {
+            "type": "string",
+            "example": "2026-12-02"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "NO_CHANGE",
+              "CHANGE_REQUESTED"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "ExceptionResolveDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "CORRECTED",
+              "ACCEPTED"
+            ]
+          },
+          "resolution": {
+            "type": "string",
+            "example": "Credit note CN-1022 issued in CliniTrack"
+          }
+        },
+        "required": [
+          "status",
+          "resolution"
+        ]
+      },
+      "UnbilledNoteDto": {
+        "type": "object",
+        "properties": {
+          "rootCause": {
+            "type": "string",
+            "enum": [
+              "CHARGE_NOT_CAPTURED",
+              "DOCUMENTATION_PENDING",
+              "PRE_AUTH_PENDING",
+              "PATIENT_LEFT",
+              "WAIVER",
+              "SYSTEM_ERROR",
+              "OTHER"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "example": "Theatre notes not signed; ward clerk following up with the surgeon"
+          }
+        },
+        "required": [
+          "rootCause",
+          "note"
+        ]
+      },
+      "ConnectionDto": {
+        "type": "object",
+        "properties": {
+          "environment": {
+            "type": "string",
+            "enum": [
+              "SANDBOX",
+              "PRODUCTION"
+            ]
+          },
+          "shortCode": {
+            "type": "string",
+            "example": "600981",
+            "description": "M-PESA B2C short code; Equity: bank code"
+          },
+          "initiatorName": {
+            "type": "string",
+            "example": "fintrack_api",
+            "description": "Daraja B2C initiator name"
+          },
+          "c2bShortCode": {
+            "type": "string",
+            "example": "600984",
+            "description": "Paybill or till that collects (C2B), if not the B2C short code"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "secrets": {
+            "type": "object",
+            "description": "Credentials; write-only. Daraja: consumerKey, consumerSecret, securityCredential. An empty value removes one.",
+            "example": {
+              "consumerKey": "…",
+              "consumerSecret": "…"
+            }
+          },
+          "companyId": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "EQUITY_STUB",
+              "MPESA_DARAJA"
+            ]
+          }
+        },
+        "required": [
+          "companyId",
+          "bankAccountId",
+          "provider"
+        ]
+      },
+      "ConnectionUpdateDto": {
+        "type": "object",
+        "properties": {
+          "environment": {
+            "type": "string",
+            "enum": [
+              "SANDBOX",
+              "PRODUCTION"
+            ]
+          },
+          "shortCode": {
+            "type": "string",
+            "example": "600981",
+            "description": "M-PESA B2C short code; Equity: bank code"
+          },
+          "initiatorName": {
+            "type": "string",
+            "example": "fintrack_api",
+            "description": "Daraja B2C initiator name"
+          },
+          "c2bShortCode": {
+            "type": "string",
+            "example": "600984",
+            "description": "Paybill or till that collects (C2B), if not the B2C short code"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "secrets": {
+            "type": "object",
+            "description": "Credentials; write-only. Daraja: consumerKey, consumerSecret, securityCredential. An empty value removes one.",
+            "example": {
+              "consumerKey": "…",
+              "consumerSecret": "…"
+            }
+          }
+        }
+      },
+      "PullStatementDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-12-02"
+          }
+        }
+      },
+      "SendRunDto": {
+        "type": "object",
+        "properties": {
+          "runType": {
+            "type": "string",
+            "enum": [
+              "AP",
+              "PAYROLL"
+            ]
+          },
+          "runId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "runType",
+          "runId"
+        ]
+      },
+      "ResolveTransferDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "PAID",
+              "FAILED"
+            ]
+          },
+          "receipt": {
+            "type": "string",
+            "example": "SL21ABC123"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string",
+            "example": "2026-12-02"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "RuleProposalDto": {
         "type": "object",
         "properties": {
@@ -17435,6 +20259,12 @@
               "CASHIER_VARIANCE_TOLERANCE",
               "JOURNAL_ATTACHMENT_ABOVE",
               "DOCUMENT_RETENTION_YEARS",
+              "TARIFF_COMMITTEE_APPROVALS",
+              "TARIFF_PRICE_TOLERANCE",
+              "BILLING_UNBILLED_NOTE_DAYS",
+              "CLAIM_TIME_BAR_WARN_DAYS",
+              "INTELLIGENCE_MATERIALITY",
+              "MINIMUM_CASH_BALANCE",
               "PLAN_MAX_INSTALMENTS"
             ]
           },
@@ -18030,6 +20860,111 @@
           "reason"
         ]
       },
+      "RequestRunDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asOf": {
+            "type": "string",
+            "example": "2026-11-30",
+            "description": "Analyse the records up to this date; today when left out"
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
+      "DomainOfficerDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "domain": {
+            "type": "string",
+            "enum": [
+              "LEDGER",
+              "AP",
+              "AR",
+              "CASH",
+              "PAYROLL",
+              "DOCTORS",
+              "BUDGET"
+            ]
+          },
+          "userId": {
+            "type": "object",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Null: new findings start unassigned"
+          }
+        },
+        "required": [
+          "companyId",
+          "domain"
+        ]
+      },
+      "AssignFindingDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId"
+        ]
+      },
+      "ConcludeFindingDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "CONFIRMED",
+              "EXPLAINED",
+              "FALSE_ALARM"
+            ]
+          },
+          "resolution": {
+            "type": "string",
+            "description": "What was checked and what was done about it"
+          }
+        },
+        "required": [
+          "outcome",
+          "resolution"
+        ]
+      },
+      "FindingNoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "DraftJournalDto": {
+        "type": "object",
+        "properties": {
+          "journalDate": {
+            "type": "string",
+            "example": "2026-12-01",
+            "description": "Date of the correcting journal; today when left out"
+          }
+        }
+      },
       "ControlDto": {
         "type": "object",
         "properties": {
@@ -18249,6 +21184,12 @@
           "creditTermsDays": {
             "type": "number",
             "example": 30
+          },
+          "submissionWindowDays": {
+            "type": "object",
+            "example": 90,
+            "nullable": true,
+            "description": "Claims time bar: days from the invoice date within which this payer accepts a claim; null for no limit (Increment 26)"
           },
           "active": {
             "type": "boolean"

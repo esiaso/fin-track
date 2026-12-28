@@ -17,3 +17,7 @@ export * from './fop';
 export * from './credit';
 export * from './treasury';
 export * from './governance';
+export * from './tariff';
+export * from './feeds';
+export * from './banking';
+export * from './intelligence';

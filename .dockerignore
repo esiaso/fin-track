@@ -17,3 +17,8 @@ apps/web/e2e-report
 .github
 docs
 deploy
+**/__pycache__
+**/.venv
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
