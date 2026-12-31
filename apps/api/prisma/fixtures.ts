@@ -179,10 +179,11 @@ export async function seedReference(prisma: PrismaClient, suffix = '') {
   }
 
   const periods: Record<string, string> = {};
-  for (let m = 1; m <= 12; m++) {
-    const code = `2026-${String(m).padStart(2, '0')}`;
-    const start = new Date(Date.UTC(2026, m - 1, 1));
-    const end = new Date(Date.UTC(2026, m, 0));
+  // Two years: some work posts on today's date, which has moved on from the 2026 the demo data is set in.
+  for (let i = 0; i < 24; i++) {
+    const start = new Date(Date.UTC(2026, i, 1));
+    const end = new Date(Date.UTC(2026, i + 1, 0));
+    const code = start.toISOString().slice(0, 7);
     const p = await prisma.fiscalPeriod.create({ data: { companyId: company.id, code, startDate: start, endDate: end } });
     periods[code] = p.id;
   }

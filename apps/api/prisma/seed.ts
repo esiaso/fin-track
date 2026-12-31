@@ -2,7 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { JwtService } from '@nestjs/jwt';
 import { seedReference } from './fixtures';
 
-/** Dev seed: demo hospital group, chart of accounts, 2026 periods, users. Prints dev JWTs. */
+/** Dev seed: demo hospital group, chart of accounts, 2026 and 2027 periods, users. Prints dev JWTs. */
 async function main() {
   const prisma = new PrismaClient();
   if (await prisma.company.findUnique({ where: { code: 'HOSP' } })) {
