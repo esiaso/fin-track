@@ -66,7 +66,7 @@ export const DATA_INVENTORY: { subject: SubjectType | 'STAFF_USER'; data: string
   { subject: 'EMPLOYEE', data: 'Bank account or M-PESA number', where: 'Payroll payees', source: 'PeopleTrack', purpose: 'Paying net salary', protection: 'AES-256-GCM at rest, also inside raw events; shown masked; decrypted only for the treasury user releasing a pay run, logged' },
   { subject: 'DOCTOR', data: 'Name, fee contract, entitlements and statements', where: 'Doctors, contracts, fund ledger', source: 'FinTrack users and CliniTrack', purpose: "Doctors' fee settlement", protection: 'Statement reads are logged' },
   { subject: 'DOCTOR', data: 'Bank account or M-PESA number', where: 'Doctors', source: 'FinTrack users', purpose: 'Paying doctor fees', protection: 'AES-256-GCM at rest; revealed only to pay-execute holders, logged' },
-  { subject: 'STAFF_USER', data: 'Name, work email, roles, actions', where: 'Users, audit log, access log', source: 'SynergyOne sign-in', purpose: 'Access control and accountability', protection: 'Hash-chained audit log; access log append-only' },
+  { subject: 'STAFF_USER', data: 'Name, work email, username, password (hash only), roles, actions', where: 'Users, audit log, access log', source: 'SynergyOne sign-in', purpose: 'Access control and accountability', protection: 'Hash-chained audit log; access log append-only' },
 ];
 
 /** Applies `fn` to every string stored under one of `keys`, at any depth. Returns a copy; the input is not changed. */

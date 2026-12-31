@@ -24,7 +24,7 @@ export function Wordmark({ size = 'md' }: { size?: 'md' | 'lg' }) {
 export function SynergyOneWordmark({ invert = false }: { invert?: boolean }) {
   return (
     <span className="font-display font-bold tracking-tight">
-      <span className={invert ? 'text-white' : 'text-navy dark:text-white'}>Synergy</span><span className={invert ? 'text-[#5FB0FF]' : 'text-suite'}>One</span>
+      <span className={invert ? 'text-white' : 'text-navy dark:text-white'}>Synergy</span><span className={invert ? 'text-[#5FB0FF]' : 'text-suite dark:text-[#7DB8F2]'}>One</span>
     </span>
   );
 }

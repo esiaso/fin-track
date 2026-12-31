@@ -6,15 +6,18 @@ import { AuditService } from '../audit/audit.service';
 import { DomainError, Forbidden, NotFound, isUniqueViolation } from '../common/errors';
 import { AuthUser } from '../auth/auth.types';
 import { hasScopedPermission } from '../auth/scope';
+import { issueTemporaryPassword, passwordLoginAllowed } from '../auth/passwords.service';
 import { SessionsService } from '../auth/sessions.service';
 
-export interface RequestInput { userId: string; kind: 'GRANT' | 'REVOKE' | 'ENABLE'; role?: string; companyId?: string | null; facilityId?: string | null; justification: string }
+export interface RequestInput { userId: string; kind: 'GRANT' | 'REVOKE' | 'ENABLE' | 'PASSWORD'; role?: string; companyId?: string | null; facilityId?: string | null; justification: string }
 
 const unscoped = (u: AuthUser, p: Permission) => u.roles.some((g) => !g.companyId && !g.facilityId && (ROLE_PERMISSIONS[g.role as Role] ?? []).includes(p));
 /** Whether `u` holds `p` over the whole of `companyId` (null = every company). */
 const covers = (u: AuthUser, p: Permission, companyId: string | null | undefined) => (companyId ? hasScopedPermission(u, p, companyId) : unscoped(u, p));
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
-const userView = { id: true, email: true, displayName: true, active: true, createdAt: true, lastSignInAt: true, externalSubject: true, disabledAt: true, disabledReason: true } as const;
+/** Changes to the account as a whole rather than to one role. */
+const wholeAccount = (kind: string) => kind === 'ENABLE' || kind === 'PASSWORD';
+const userView = { id: true, email: true, username: true, displayName: true, passwordSetAt: true, passwordExpiresAt: true, active: true, createdAt: true, lastSignInAt: true, externalSubject: true, disabledAt: true, disabledReason: true } as const;
 
 /**
  * Users and their access (A-ACC-01..06). People are added by an administrator; every role grant, removal and
@@ -75,33 +78,33 @@ export class AccessService {
     return { ...rest, linked: !!externalSubject, roles: roles.map((r) => ({ id: r.id, role: r.role, companyId: r.companyId, facilityId: r.facilityId, grantedAt: r.grantedAt, accessRequestId: r.accessRequestId })), requests: await this.withNames(requests), sessions };
   }
 
-  async createUser(actor: AuthUser, input: { email: string; displayName: string }) {
+  async createUser(actor: AuthUser, input: { email: string; displayName: string; username?: string }) {
     const email = input.email.trim().toLowerCase();
     try {
       return await this.prisma.tx(async (tx) => {
-        const u = await tx.user.create({ data: { email, displayName: input.displayName.trim() }, select: userView });
-        await this.audit.record(tx, { actorId: actor.id, action: 'USER_CREATED', entityType: 'user', entityId: u.id, data: { email } });
+        const u = await tx.user.create({ data: { email, displayName: input.displayName.trim(), username: input.username || null }, select: userView });
+        await this.audit.record(tx, { actorId: actor.id, action: 'USER_CREATED', entityType: 'user', entityId: u.id, data: { email, username: u.username } });
         return { ...u, externalSubject: undefined, linked: false };
       });
     } catch (e) {
-      if (isUniqueViolation(e)) throw new DomainError('DUPLICATE', `A user with email ${email} already exists`, 409);
+      if (isUniqueViolation(e)) throw await this.duplicate(email);
       throw e;
     }
   }
 
-  async updateUser(actor: AuthUser, id: string, input: { email?: string; displayName?: string }) {
+  async updateUser(actor: AuthUser, id: string, input: { email?: string; displayName?: string; username?: string }) {
     const before = await this.prisma.user.findUnique({ where: { id }, include: { roles: true } });
     if (!before) throw NotFound('User', id);
     this.assertCanManage(actor, before.roles);
-    const data = { ...(input.email ? { email: input.email.trim().toLowerCase() } : {}), ...(input.displayName ? { displayName: input.displayName.trim() } : {}) };
+    const data = { ...(input.email ? { email: input.email.trim().toLowerCase() } : {}), ...(input.displayName ? { displayName: input.displayName.trim() } : {}), ...(input.username !== undefined ? { username: input.username || null } : {}) };
     try {
       return await this.prisma.tx(async (tx) => {
         const u = await tx.user.update({ where: { id }, data, select: userView });
-        await this.audit.record(tx, { actorId: actor.id, action: 'USER_UPDATED', entityType: 'user', entityId: id, data: { before: { email: before.email, displayName: before.displayName }, after: data } });
+        await this.audit.record(tx, { actorId: actor.id, action: 'USER_UPDATED', entityType: 'user', entityId: id, data: { before: { email: before.email, displayName: before.displayName, username: before.username }, after: data } });
         return u;
       });
     } catch (e) {
-      if (isUniqueViolation(e)) throw new DomainError('DUPLICATE', `A user with email ${data.email} already exists`, 409);
+      if (isUniqueViolation(e)) throw await this.duplicate(data.email, id);
       throw e;
     }
   }
@@ -116,7 +119,7 @@ export class AccessService {
     await this.prisma.tx(async (tx) => {
       await this.assertKeepers(tx, { userId: id });
       await tx.user.update({ where: { id }, data: { active: false, disabledAt: new Date(), disabledReason: reason } });
-      await tx.accessRequest.updateMany({ where: { userId: id, status: 'PENDING', kind: 'GRANT' }, data: { status: 'CANCELLED', decidedAt: new Date(), decisionNote: 'User disabled' } });
+      await tx.accessRequest.updateMany({ where: { userId: id, status: 'PENDING', kind: { in: ['GRANT', 'PASSWORD'] } }, data: { status: 'CANCELLED', decidedAt: new Date(), decisionNote: 'User disabled' } });
       await this.audit.record(tx, { actorId: actor.id, action: 'USER_DISABLED', entityType: 'user', entityId: id, data: { reason } });
     });
     await this.sessions.revokeAll(actor, id, `User disabled: ${reason}`);
@@ -143,13 +146,18 @@ export class AccessService {
     if (input.userId === actor.id) throw Forbidden('You cannot request a change to your own access');
     const target = await this.prisma.user.findUnique({ where: { id: input.userId }, include: { roles: true } });
     if (!target) throw NotFound('User', input.userId);
-    const companyId = input.kind === 'ENABLE' ? null : input.companyId ?? null;
-    const facilityId = input.kind === 'ENABLE' ? null : input.facilityId ?? null;
+    const companyId = wholeAccount(input.kind) ? null : input.companyId ?? null;
+    const facilityId = wholeAccount(input.kind) ? null : input.facilityId ?? null;
     let conflicts: Conflict[] = [];
 
     if (input.kind === 'ENABLE') {
       this.assertCanManage(actor, target.roles);
       if (target.active) throw new DomainError('INVALID_STATUS', 'The user is already active', 409);
+    } else if (input.kind === 'PASSWORD') {
+      if (!target.roles.length) throw new DomainError('INVALID_STATUS', 'This person has no role yet. Have a role approved first, then ask for the password.', 409);
+      this.assertCanManage(actor, target.roles);
+      if (!passwordLoginAllowed()) throw new DomainError('PASSWORD_LOGIN_OFF', 'Password sign-in is switched off on this server', 409);
+      if (!target.active) throw new DomainError('INVALID_STATUS', 'The user is disabled; ask for them to be enabled first', 409);
     } else {
       if (!input.role || !(GRANTABLE_ROLES as string[]).includes(input.role)) throw new DomainError('VALIDATION', `Unknown or ungrantable role ${input.role}`, 422);
       if (!covers(actor, Permission.USER_MANAGE, companyId)) throw Forbidden(companyId ? 'No user:manage access for that company' : 'Only an administrator over every company can request access to every company');
@@ -167,7 +175,7 @@ export class AccessService {
     try {
       return await this.prisma.tx(async (tx) => {
         const r = await tx.accessRequest.create({
-          data: { userId: input.userId, kind: input.kind, role: input.kind === 'ENABLE' ? null : input.role!, companyId, facilityId, justification: input.justification.trim(), conflicts: conflicts as unknown as Prisma.InputJsonValue, requestedBy: actor.id },
+          data: { userId: input.userId, kind: input.kind, role: wholeAccount(input.kind) ? null : input.role!, companyId, facilityId, justification: input.justification.trim(), conflicts: conflicts as unknown as Prisma.InputJsonValue, requestedBy: actor.id },
         });
         await this.audit.record(tx, { actorId: actor.id, action: 'ACCESS_REQUESTED', entityType: 'access_request', entityId: r.id, companyId, data: { userId: r.userId, kind: r.kind, role: r.role, facilityId, conflicts: conflicts.length } });
         return r;
@@ -184,10 +192,11 @@ export class AccessService {
       orderBy: { requestedAt: 'desc' },
       take: 500,
     });
-    const visible = rows.filter((r) => covers(actor, Permission.USER_READ, r.companyId) || (r.companyId === null && actor.roles.some((g) => (ROLE_PERMISSIONS[g.role as Role] ?? []).includes(Permission.USER_READ)) && r.kind === 'ENABLE'));
+    const visible = rows.filter((r) => covers(actor, Permission.USER_READ, r.companyId) || (r.companyId === null && actor.roles.some((g) => (ROLE_PERMISSIONS[g.role as Role] ?? []).includes(Permission.USER_READ)) && wholeAccount(r.kind)));
     return this.withNames(visible);
   }
 
+  /** Approving a password request returns the temporary password, once: only its hash is kept. */
   async approve(actor: AuthUser, id: string, note?: string) {
     const out = await this.prisma.tx(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM access_requests WHERE id = ${id}::uuid FOR UPDATE`;
@@ -198,12 +207,17 @@ export class AccessService {
       if (r.userId === actor.id) throw new DomainError('SOD_VIOLATION', 'You cannot approve a change to your own access', 403);
       const target = await tx.user.findUniqueOrThrow({ where: { id: r.userId }, include: { roles: true } });
       this.assertCanDecide(actor, r, target.roles);
-      let endSessions = false;
+      let endSessions: string | null = null;
+      let temporary: { password: string; expiresAt: Date } | null = null;
       let conflicts = r.conflicts as unknown as Conflict[];
 
       if (r.kind === 'ENABLE') {
         if (target.active) throw new DomainError('INVALID_STATUS', 'The user is already active', 409);
         await tx.user.update({ where: { id: target.id }, data: { active: true } });
+      } else if (r.kind === 'PASSWORD') {
+        if (!target.active) throw new DomainError('INVALID_STATUS', 'The user is disabled', 409);
+        temporary = await issueTemporaryPassword(tx, target.id);
+        endSessions = 'Password reset';
       } else if (r.kind === 'GRANT') {
         if (!target.active) throw new DomainError('INVALID_STATUS', 'The user is disabled', 409);
         // Conflicts are worked out again: the user's roles may have changed since the request.
@@ -221,15 +235,15 @@ export class AccessService {
         if (!grant) throw new DomainError('NOT_FOUND', 'The user no longer holds this role', 404);
         await this.assertKeepers(tx, { grantId: grant.id });
         await tx.roleAssignment.delete({ where: { id: grant.id } });
-        endSessions = true;
+        endSessions = 'Role removed';
       }
       const done = await tx.accessRequest.update({ where: { id }, data: { status: 'APPROVED', decidedBy: actor.id, decidedAt: new Date(), decisionNote: note ?? null } });
       await this.audit.record(tx, { actorId: actor.id, action: 'ACCESS_APPROVED', entityType: 'access_request', entityId: id, companyId: r.companyId, data: { userId: r.userId, kind: r.kind, role: r.role, facilityId: r.facilityId, conflicts: conflicts.length, note: note ?? null } });
-      return { done, endSessions };
+      return { done, endSessions, temporary };
     });
-    // Removing a role takes effect at once: the user signs in again with what they have left.
-    if (out.endSessions) await this.sessions.revokeAll(actor, out.done.userId, 'Role removed');
-    return out.done;
+    // Removing a role or resetting a password takes effect at once: the user signs in again with what they have left.
+    if (out.endSessions) await this.sessions.revokeAll(actor, out.done.userId, out.endSessions);
+    return { ...out.done, ...(out.temporary ? { temporaryPassword: out.temporary.password, temporaryPasswordExpiresAt: out.temporary.expiresAt } : {}) };
   }
 
   async reject(actor: AuthUser, id: string, note: string) {
@@ -274,15 +288,20 @@ export class AccessService {
     }
   }
 
+  private async duplicate(email?: string, exceptId?: string) {
+    const byEmail = email && (await this.prisma.user.findFirst({ where: { email, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { id: true } }));
+    return new DomainError('DUPLICATE', byEmail ? `A user with email ${email} already exists` : 'That username is taken', 409);
+  }
+
   private async assertScopeExists(companyId: string | null, facilityId: string | null) {
     if (facilityId && !companyId) throw new DomainError('VALIDATION', 'A facility grant must name its company', 422);
     if (companyId && !(await this.prisma.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw NotFound('Company', companyId);
     if (facilityId && !(await this.prisma.facility.findFirst({ where: { id: facilityId, companyId: companyId! }, select: { id: true } }))) throw new DomainError('VALIDATION', 'The facility does not belong to that company', 422);
   }
 
-  /** Grants and removals need user:approve over their company; re-enabling, over every company the person has access to. */
+  /** Grants and removals need user:approve over their company; re-enabling and password resets, over every company the person has access to. */
   private assertCanDecide(actor: AuthUser, r: { kind: string; companyId: string | null }, grants: { companyId: string | null }[]) {
-    if (r.kind !== 'ENABLE') {
+    if (!wholeAccount(r.kind)) {
       if (!covers(actor, Permission.USER_APPROVE, r.companyId)) throw Forbidden(r.companyId ? 'No user:approve access for that company' : 'Only an approver over every company can approve this change');
       return;
     }

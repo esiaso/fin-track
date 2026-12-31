@@ -25,7 +25,7 @@ Use a separate environment with its own database. Never use production.
 4. The build writes `uat-tokens.json`, which holds a sign-in token for every tester (valid 14 days; set `UAT_TOKEN_TTL_SECONDS` to change it).
    * Give each tester only their own token.
    * Delete the file when UAT ends.
-   * Until SynergyOne Identity is connected to the UAT environment (`OIDC_ISSUER`, `OIDC_CLIENT_ID` on the API), testers paste the token on the sign-in page. Once it is, testers sign in with their SynergyOne accounts, provided their emails match the UAT users (or the users' emails are changed to match), and case X-04 can be run.
+   * Until SynergyOne Identity is connected to the UAT environment (`OIDC_ISSUER`, `OIDC_CLIENT_ID` on the API), testers paste the token on the sign-in page, under *Development sign-in*. Once it is, testers sign in with their SynergyOne accounts, provided their emails match the UAT users (or the users' emails are changed to match), and case X-04 can be run.
 
 To rebuild from scratch, use a fresh database. On a database that already has data (a developer's machine), set `UAT_SUFFIX=U1`. The build then creates company `HOSPU1`, and every document number ends in `-U1`.
 

@@ -53,6 +53,10 @@ pnpm --filter @fintrack/web exec playwright test   # browser end-to-end; API, wo
   example the email already has an account). Create two: access changes are maker-checker, so one administrator
   cannot grant access alone. They sign in through SynergyOne ID with that email; FinTrack links the identity at first
   sign-in, and they give everyone else access from the Access screens.
+  Without SynergyOne ID, add `--with-password`: the command prints a temporary password, once.
+* **Password recovery from the server.** `node dist/cli/create-admin.js --email <email> --reset-password` gives an
+  existing person a temporary password when nobody can approve one on screen, such as an only Finance Controller who
+  is locked out. It is recorded in the audit trail; note who ran it in the operations log.
 FinTrack runs on **one Linux server with Docker Compose** (A-OPS-05), from [`deploy/compose`](../deploy/compose):
 
 | Service | What it is |

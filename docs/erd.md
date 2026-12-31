@@ -494,6 +494,12 @@ erDiagram
   users {
     string email UK
     string external_subject UK "SynergyOne sub, linked at first sign-in"
+    string username UK "optional, lower case"
+    string password_hash "scrypt; null: no password"
+    timestamptz password_set_at
+    timestamptz password_expires_at "temporary passwords only"
+    int failed_sign_ins
+    timestamptz locked_until
     timestamptz last_sign_in_at
     bool active "false ends every session"
   }
@@ -501,6 +507,7 @@ erDiagram
     uuid id PK "sid claim of the FinTrack token"
     timestamptz expires_at "> created_at"
     timestamptz revoked_at "with revoked_reason"
+    enum method "SSO, PASSWORD"
     string address_hash "sha256 of client address"
     string user_agent
   }
@@ -518,8 +525,8 @@ erDiagram
   }
   access_requests {
     uuid id PK
-    enum kind "GRANT, REVOKE, ENABLE"
-    string role "null for ENABLE"
+    enum kind "GRANT, REVOKE, ENABLE, PASSWORD"
+    string role "null for ENABLE and PASSWORD"
     uuid company_id "null: every company"
     uuid facility_id "null: every facility"
     text justification

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomUUID } from 'crypto';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService, Tx } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { DomainError } from '../common/errors';
 import { OidcService } from './oidc.service';
@@ -31,7 +31,7 @@ export interface SignInInput { code: string; codeVerifier: string; redirectUri: 
 export interface ClientInfo { address?: string; userAgent?: string }
 
 /**
- * FinTrack sessions opened through SynergyOne single sign-on (A-SSO-01..05). The identity provider says who the
+ * FinTrack sessions, and signing in through SynergyOne single sign-on (A-SSO-01..05); passwords are in PasswordsService. The identity provider says who the
  * person is; FinTrack decides what they may do, from its own users and role assignments.
  */
 @Injectable()
@@ -84,22 +84,33 @@ export class SessionsService {
       if (!user.active) return refuse('SSO_USER_INACTIVE', 'Your FinTrack account is disabled.', 'inactive', user.id);
       if (!user.roles.length) return refuse('SSO_NO_ROLES', 'You have no FinTrack roles yet. Ask the finance systems administrator to grant one.', 'no roles', user.id);
 
-      const ttl = sessionTtlSeconds();
-      const now = new Date();
-      const session = await tx.authSession.create({
-        data: { id: randomUUID(), userId: user.id, createdAt: now, expiresAt: new Date(now.getTime() + ttl * 1000), addressHash: client.address ? hash(client.address) : null, userAgent: client.userAgent?.slice(0, 200) ?? null },
-      });
-      await tx.user.update({ where: { id: user.id }, data: { lastSignInAt: now, ...(linked ? { externalSubject: id.sub } : {}) } });
-      await this.audit.record(tx, { actorId: user.id, action: 'SIGN_IN', entityType: 'auth_session', entityId: session.id, data: { linked, expiresAt: session.expiresAt.toISOString() } });
-      const roles: RoleGrant[] = user.roles.map((r) => ({ role: r.role, companyId: r.companyId, facilityId: r.facilityId }));
-      const token = this.jwt.sign({ sub: user.id, sid: session.id, email: user.email, name: user.displayName, roles }, { expiresIn: ttl });
-      return { ok: { token, expiresAt: session.expiresAt.toISOString(), user: { id: user.id, email: user.email, displayName: user.displayName } } };
+      if (linked) await tx.user.update({ where: { id: user.id }, data: { externalSubject: id.sub } });
+      return { ok: await this.open(tx, user, client, 'SSO', { linked }) };
     });
     if ('ok' in outcome) return outcome.ok;
     // Refusals are recorded in their own transaction, so the record survives the refusal.
     const r = outcome.refusal;
     await this.prisma.tx((tx) => this.audit.record(tx, { actorId: r.userId ?? null, action: 'SIGN_IN_REFUSED', entityType: 'auth_session', entityId: r.userId ?? subjectRef, data: { reason: r.reason } }));
     throw new DomainError(r.code, r.message, 403);
+  }
+
+  /** Opens a session for someone whose identity was just checked, and signs its token. */
+  async open(tx: Tx, user: { id: string; email: string; displayName: string; roles: RoleGrant[] }, client: ClientInfo, method: 'SSO' | 'PASSWORD', note: Record<string, unknown> = {}) {
+    const ttl = sessionTtlSeconds();
+    const now = new Date();
+    const session = await tx.authSession.create({
+      data: { id: randomUUID(), userId: user.id, method, createdAt: now, expiresAt: new Date(now.getTime() + ttl * 1000), addressHash: client.address ? hash(client.address) : null, userAgent: client.userAgent?.slice(0, 200) ?? null },
+    });
+    await tx.user.update({ where: { id: user.id }, data: { lastSignInAt: now } });
+    await this.audit.record(tx, { actorId: user.id, action: 'SIGN_IN', entityType: 'auth_session', entityId: session.id, data: { ...note, method, expiresAt: session.expiresAt.toISOString() } });
+    const roles: RoleGrant[] = user.roles.map((r) => ({ role: r.role, companyId: r.companyId, facilityId: r.facilityId }));
+    const token = this.jwt.sign({ sub: user.id, sid: session.id, email: user.email, name: user.displayName, roles }, { expiresIn: ttl });
+    return { token, expiresAt: session.expiresAt.toISOString(), user: { id: user.id, email: user.email, displayName: user.displayName } };
+  }
+
+  /** Drops cached session checks, so sessions ended elsewhere stop working at once on this server. */
+  forget() {
+    this.checks.clear();
   }
 
   async signOut(user: AuthUser) {
@@ -113,9 +124,10 @@ export class SessionsService {
   }
 
   async me(user: AuthUser) {
-    const u = await this.prisma.user.findUnique({ where: { id: user.id }, select: { id: true, email: true, displayName: true, lastSignInAt: true } });
-    const s = user.sessionId ? await this.prisma.authSession.findUnique({ where: { id: user.sessionId }, select: { createdAt: true, expiresAt: true } }) : null;
-    return { user: u ?? { id: user.id, email: user.email ?? null }, roles: user.roles, session: s, singleSignOn: !!user.sessionId };
+    const u = await this.prisma.user.findUnique({ where: { id: user.id }, select: { id: true, email: true, username: true, displayName: true, lastSignInAt: true, passwordHash: true } });
+    const s = user.sessionId ? await this.prisma.authSession.findUnique({ where: { id: user.sessionId }, select: { method: true, createdAt: true, expiresAt: true } }) : null;
+    const { passwordHash, ...known } = u ?? { id: user.id, email: user.email ?? null, passwordHash: null };
+    return { user: known, roles: user.roles, session: s, singleSignOn: s?.method === 'SSO', hasPassword: !!passwordHash };
   }
 
   /** Ends every open session of a user (when they leave, or a device is lost). */

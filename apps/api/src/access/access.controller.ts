@@ -1,25 +1,29 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
-import { IsEmail, IsIn, IsOptional, IsString, IsUUID, Length } from 'class-validator';
-import { Permission } from '@fintrack/shared';
+import { IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, Matches, ValidateIf } from 'class-validator';
+import { Permission, USERNAME_PATTERN } from '@fintrack/shared';
 import { CurrentUser, RequirePermissions } from '../auth/decorators';
 import { AuthUser } from '../auth/auth.types';
 import { AccessService } from './access.service';
 
+const USERNAME_MESSAGE = 'username must be 3 to 40 lower-case letters, digits, dots, dashes or underscores, starting with a letter or digit';
+
 export class CreateUserDto {
   @ApiProperty({ example: 'jane.wanjiku@hospital.example' }) @IsEmail() @Length(3, 254) email!: string;
   @ApiProperty({ example: 'Jane Wanjiku' }) @IsString() @Length(2, 120) displayName!: string;
+  @ApiPropertyOptional({ example: 'jwanjiku', description: 'For password sign-in; the email works as well' }) @IsOptional() @Matches(USERNAME_PATTERN, { message: USERNAME_MESSAGE }) username?: string;
 }
 export class UpdateUserDto {
   @ApiPropertyOptional() @IsOptional() @IsEmail() @Length(3, 254) email?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(2, 120) displayName?: string;
+  @ApiPropertyOptional({ description: 'Empty: no username, the person signs in with their email' }) @ValidateIf((o: UpdateUserDto) => o.username !== undefined && o.username !== '') @Matches(USERNAME_PATTERN, { message: USERNAME_MESSAGE }) username?: string;
 }
 export class ReasonDto {
   @ApiProperty() @IsString() @Length(3, 500) reason!: string;
 }
 export class AccessRequestDto {
   @ApiProperty({ format: 'uuid' }) @IsUUID() userId!: string;
-  @ApiProperty({ enum: ['GRANT', 'REVOKE', 'ENABLE'] }) @IsIn(['GRANT', 'REVOKE', 'ENABLE']) kind!: 'GRANT' | 'REVOKE' | 'ENABLE';
+  @ApiProperty({ enum: ['GRANT', 'REVOKE', 'ENABLE', 'PASSWORD'] }) @IsIn(['GRANT', 'REVOKE', 'ENABLE', 'PASSWORD']) kind!: 'GRANT' | 'REVOKE' | 'ENABLE' | 'PASSWORD';
   @ApiPropertyOptional({ example: 'AP_OFFICER' }) @IsOptional() @IsString() @Length(2, 60) role?: string;
   @ApiPropertyOptional({ format: 'uuid', description: 'Empty: every company' }) @IsOptional() @IsUUID() companyId?: string;
   @ApiPropertyOptional({ format: 'uuid', description: 'Empty: every facility of the company' }) @IsOptional() @IsUUID() facilityId?: string;
@@ -93,13 +97,14 @@ export class AccessController {
 
   @Post('requests')
   @RequirePermissions(Permission.USER_MANAGE)
-  @ApiOperation({ summary: 'Ask for a role to be granted or removed, or a user to be enabled' })
+  @ApiOperation({ summary: 'Ask for a role to be granted or removed, a user to be enabled, or a temporary password' })
   request(@CurrentUser() u: AuthUser, @Body() dto: AccessRequestDto) {
     return this.access.request(u, dto);
   }
 
   @Post('requests/:id/approve')
   @RequirePermissions(Permission.USER_APPROVE)
+  @ApiOperation({ summary: 'Approve a request. For a PASSWORD request the answer carries temporaryPassword, shown once' })
   approve(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: DecisionDto) {
     return this.access.approve(u, id, dto.note);
   }

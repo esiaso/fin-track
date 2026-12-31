@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Menu, Search, Bell, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -50,11 +51,13 @@ export function Header({ onMenu, title }: { onMenu: () => void; title: string })
           <Bell size={18} />
         </button>
         <div className="flex items-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-full bg-primary text-sm font-semibold uppercase text-white">{initials}</span>
+          <Link href="/account" className="flex items-center gap-3" aria-label="My account" title="My account">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold uppercase text-white">{initials}</span>
           <span className="hidden text-left xl:block">
             <span className="block text-sm font-medium capitalize text-dark dark:text-white">{role}</span>
             <span className="block text-xs text-dark-5 dark:text-dark-6">{claims?.sub ? claims.sub.slice(0, 8) : ''}</span>
           </span>
+          </Link>
           <button onClick={() => signOutEverywhere()} className="grid h-10 w-10 place-items-center rounded-full border border-stroke bg-gray-2 text-dark hover:text-primary dark:border-stroke-dark dark:bg-[#020D1A] dark:text-white" aria-label="Sign out" title="Sign out">
             <LogOut size={18} />
           </button>

@@ -35,7 +35,7 @@ describe('SynergyOne single sign-on (OpenID Connect)', () => {
 
   it('publishes the provider settings for the sign-in page, and nothing secret', async () => {
     const r = await http().get('/api/v1/auth/config').expect(200);
-    expect(r.body).toEqual({ enabled: true, issuer: idp.issuer, clientId: 'fintrack-web', scopes: 'openid email profile', authorizationEndpoint: `${idp.issuer}/authorize`, endSessionEndpoint: `${idp.issuer}/logout`, directTokens: true });
+    expect(r.body).toEqual({ enabled: true, issuer: idp.issuer, clientId: 'fintrack-web', scopes: 'openid email profile', authorizationEndpoint: `${idp.issuer}/authorize`, endSessionEndpoint: `${idp.issuer}/logout`, directTokens: true, passwordLogin: true });
   });
 
   it('links the provider identity to the FinTrack user by email at first sign-in, and by subject after that', async () => {
