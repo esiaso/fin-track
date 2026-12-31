@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { REJECTION_CATEGORIES } from './feeds';
 
 export const SourceSystem = z.enum(['CLINITRACK', 'SUPPLYTRACK', 'PEOPLETRACK']);
 export type SourceSystem = z.infer<typeof SourceSystem>;
@@ -23,6 +24,11 @@ export type IntegrationEventEnvelope = z.infer<typeof IntegrationEventEnvelope>;
 
 const amount = z.string().regex(/^-?\d{1,16}(\.\d{1,4})?$/, 'amount must be a decimal string with <=4dp');
 
+/** What CliniTrack bills, by the key its invoice lines carry (mapping REVENUE:<key>), as shown to accountants. */
+export const REVENUE_SERVICE_TYPES: Record<string, string> = {
+  CONSULTATION: 'Consultation', LAB: 'Laboratory', PHARMACY: 'Pharmacy', IMAGING: 'Imaging', PROCEDURE: 'Procedures', CONSUMABLE: 'Consumables', BED_DAY: 'Ward and bed days', OTHER: 'Other patient services',
+};
+
 /** CliniTrack: a patient/payer invoice was finalised and is ready to be recognised in the ledger. */
 export const CliniTrackInvoiceFinalizedPayload = z.object({
   invoice_number: z.string().min(1),
@@ -37,6 +43,11 @@ export const CliniTrackInvoiceFinalizedPayload = z.object({
   /** Pseudonymous CliniTrack patient reference; required when any line has a patient share. */
   patient_ref: z.string().min(1).max(80).optional(),
   encounter_ref: z.string().min(1).max(80).optional(),
+  /** Increment 25: the payer's scheme (e.g. SHA inpatient), when the tariff has scheme prices. */
+  scheme_code: z.string().min(1).max(40).optional(),
+  /** Increment 26 (optional): when the clinician signed off the services billed, and when the invoice was finalised (KPI 1.3). */
+  clinical_signoff_at: z.string().datetime({ offset: true }).optional(),
+  finalized_at: z.string().datetime({ offset: true }).optional(),
   lines: z
     .array(
       z.object({
@@ -45,6 +56,10 @@ export const CliniTrackInvoiceFinalizedPayload = z.object({
         revenue_mapping_key: z.string().min(1),
         department_code: z.string().optional(),
         amount,
+        /** Increment 25 (optional): the chargemaster service, quantity and unit price billed, for the tariff check. */
+        service_code: z.string().min(1).max(40).optional(),
+        quantity: z.string().regex(/^\d{1,12}(\.\d{1,4})?$/).optional(),
+        unit_price: z.string().regex(/^\d{1,16}(\.\d{1,4})?$/).optional(),
         /** Patient co-pay / excess portion of the line. Payer share = amount - patient_share. Ignored for PATIENT debtors. */
         patient_share: amount.optional(),
         doctor_ref: z.string().optional(),
@@ -195,6 +210,9 @@ export const ClaimSubmittedPayload = z.object({
   submitted_date: z.string().date(),
   /** Work e-mail of the claims officer who submitted the claim; matched to a FinTrack user for KPI attribution. */
   submitted_by: z.string().email().max(200).optional(),
+  /** Increment 26 (optional): when the patient was discharged and when the clean claim was dispatched to the payer (KPI 2.1). */
+  discharge_at: z.string().datetime({ offset: true }).optional(),
+  dispatched_at: z.string().datetime({ offset: true }).optional(),
   lines: z.array(z.object({ line_id: z.string().min(1), amount: money })).min(1),
 });
 export type ClaimSubmittedPayload = z.infer<typeof ClaimSubmittedPayload>;
@@ -216,7 +234,11 @@ export const ClaimAdjudicatedPayload = z.object({
   adjudicated_date: z.string().date(),
   payer_reference: z.string().max(80).optional(),
   lines: z
-    .array(z.object({ line_id: z.string().min(1), approved_amount: money, rejected_amount: money.default('0'), reason_code: z.string().max(40).optional() }))
+    .array(z.object({
+        line_id: z.string().min(1), approved_amount: money, rejected_amount: money.default('0'), reason_code: z.string().max(40).optional(),
+        /** Increment 26 (optional): the payer's reason as a category, for rejection analysis and KPI 6.3. */
+        rejection_category: z.enum(REJECTION_CATEGORIES).optional(),
+      }))
     .min(1),
 });
 export type ClaimAdjudicatedPayload = z.infer<typeof ClaimAdjudicatedPayload>;
@@ -233,6 +255,16 @@ export const PatientPaymentPayload = z.object({
   received_date: z.string().date(),
   /** CliniTrack cashier session the receipt was taken in (Increment 23), for drawer and till balancing. */
   cashier_session_id: z.string().max(80).optional(),
+  /**
+   * The payment channel's own reference (Increment 27): the M-PESA transaction code, card authorisation or bank
+   * transfer reference. Independent of the receipt number; M-PESA paybill payments are matched on it.
+   */
+  payment_reference: z.string().min(1).max(100).optional(),
+  /**
+   * The visit the payment was taken for, as `encounter_ref` on its invoices. Such a payment (a deposit included) only
+   * settles that visit's invoices, and is held for them when they have not arrived yet (A-AR-10).
+   */
+  encounter_ref: z.string().min(1).max(80).optional(),
 });
 export type PatientPaymentPayload = z.infer<typeof PatientPaymentPayload>;
 
@@ -273,6 +305,13 @@ export const PayrollBatchApprovedPayload = z.object({
   /** Payroll period, YYYY-MM. */
   period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   pay_date: z.string().date(),
+  /** Increment 26 (optional): the salary date set for the period, when it differs from pay_date (KPI 7.2 measures against it). */
+  salary_date: z.string().date().optional(),
+  /**
+   * Increment 26 (optional): the value of the corrections in this batch (KPI 7.1). On a REGULAR batch, corrections made in
+   * PeopleTrack before approval; on an ADJUSTMENT batch, the absolute value of its corrections (else its gross is used).
+   */
+  correction_value: z.string().regex(/^\d{1,16}(\.\d{1,4})?$/).optional(),
   currency: z.string().length(3),
   approved_by_ref: z.string().max(80).optional(),
   components: z

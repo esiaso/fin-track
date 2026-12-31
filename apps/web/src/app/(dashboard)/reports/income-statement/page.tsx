@@ -53,6 +53,7 @@ export default function IncomeStatementPage() {
       <Card>
         <CardHeader
           title={d ? `${d.companyName}${d.facility ? ` · ${d.facility.name}` : ''}` : 'Income statement'}
+          menuTitle="Income statement"
           subtitle={d ? `${formatDate(d.from)} to ${formatDate(d.to)}, compared with ${formatDate(d.compareFrom)} to ${formatDate(d.compareTo)}. Posted journals at base-currency amounts (${d.currency}).` : undefined}
         />
         <div className="mt-4">

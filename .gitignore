@@ -20,3 +20,10 @@ apps/api/uat-tokens.json
 
 # Local document store (STORAGE_DRIVER=local)
 apps/api/var/
+
+# Python
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/

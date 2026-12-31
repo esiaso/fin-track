@@ -17,6 +17,9 @@
   .label { @apply mb-2 block text-sm font-medium text-dark dark:text-white; }
 }
 
+/* Where the page menu lands: just below the sticky header, whose height the header itself reports. */
+.card, [data-subsection] { scroll-margin-top: calc(var(--header-height, 5rem) + 1rem); }
+
 .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
 .scrollbar-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
 .dark .scrollbar-thin::-webkit-scrollbar-thumb { background: #27303E; }

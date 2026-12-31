@@ -58,7 +58,7 @@ async function apRace() {
 }
 
 async function arRace() {
-  const rems = (await call('arOfficer', 'GET', `/ar/remittances?companyId=${C}`)).json as Json[];
+  const rems = (await call('arOfficer', 'GET', `/ar/remittances?companyId=${C}&take=200`)).json.items as Json[];
   for (const rem of rems ?? []) {
     if (!(Number(rem.unallocated) > 0) || rem.party !== 'PAYER') continue;
     const items = (await call('arOfficer', 'GET', `/ar/open-items?companyId=${C}&payerId=${rem.payerId}`)).json as Json[];
@@ -120,7 +120,7 @@ async function uploadRace() {
   const id = uok[0].json.id;
   const aps = await Promise.all(Array.from({ length: N }, () => call('debtManager', 'POST', `/ar/imports/${id}/apply`, {})));
   const aok = aps.filter((r) => r.status === 200);
-  const rems = ((await call('arOfficer', 'GET', `/ar/remittances?companyId=${C}`)).json as Json[]).filter((r) => r.reference === ref);
+  const rems = ((await call('arOfficer', 'GET', `/ar/remittances?companyId=${C}&take=200`)).json.items as Json[]).filter((r) => r.reference === ref);
   console.log(`UPL ${N} concurrent applies of ${uok[0].json.importNo}: ${JSON.stringify(tally(aps))}; remittances recorded ${rems.length}; p95 ${pct(aps.map((r) => r.ms), 95).toFixed(0)} ms`);
   if (aok.length !== 1) failures.push(`Uploads: ${aok.length} applies of one upload succeeded (expected exactly 1)`);
   if (rems.length !== 1) failures.push(`Uploads: payment ${ref} recorded ${rems.length} times`);

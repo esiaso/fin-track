@@ -8,6 +8,7 @@ import { PaymentsService } from './payments.service';
 import { ApplyPrepaymentDto, ControlDto, CreatePrepaymentDto, CreateRunDto, DecisionDto, ItemResultDto, NoteDto, RetentionReleaseDto } from './dto/ap.dto';
 import { PrepaymentsService } from './prepayments.service';
 import { ReturnsService } from './returns.service';
+import { paging } from '../common/paging';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -43,8 +44,10 @@ export class ApController {
   @ApiQuery({ name: 'status', required: false })
   @ApiQuery({ name: 'matchStatus', required: false })
   @ApiQuery({ name: 'supplierId', required: false })
-  invoices(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('status') status?: string, @Query('matchStatus') matchStatus?: string, @Query('supplierId') supplierId?: string) {
-    return this.ap.list(u, { companyId, status, matchStatus, supplierId });
+  @ApiQuery({ name: 'take', required: false, description: 'Rows per page, at most 200' })
+  @ApiQuery({ name: 'skip', required: false, description: 'Rows to pass over' })
+  invoices(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('status') status?: string, @Query('matchStatus') matchStatus?: string, @Query('supplierId') supplierId?: string, @Query('take') take?: string, @Query('skip') skip?: string) {
+    return this.ap.list(u, { companyId, status, matchStatus, supplierId, ...paging(take, skip, 100) });
   }
 
   @Get('invoices/:id')

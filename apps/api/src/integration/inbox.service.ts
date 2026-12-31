@@ -59,7 +59,14 @@ export class InboxService {
       maxSkewSeconds: Number(process.env.INTEGRATION_MAX_SKEW_SECONDS ?? 300),
     });
     if (!sig.ok) throw new DomainError('BAD_SIGNATURE', `Signature rejected: ${sig.reason}`, 401);
+    return this.accept(env);
+  }
 
+  /**
+   * Store an envelope whose sender the caller has already authenticated (a signature, or the bearer token of a
+   * translated companion message), once per (source_system, event_id).
+   */
+  async accept(env: IntegrationEventEnvelope): Promise<IngestResult> {
     const payloadHash = sha256(canonicalJson(env));
     const data: Prisma.InboxEventCreateInput = {
       sourceSystem: env.source_system,
@@ -197,13 +204,13 @@ export class InboxService {
     });
   }
 
-  async list(q: { status?: InboxStatus; sourceSystem?: string; take?: number }): Promise<InboxEvent[]> {
-    const rows = await this.prisma.inboxEvent.findMany({
-      where: { status: q.status, sourceSystem: q.sourceSystem },
-      orderBy: { receivedAt: 'desc' },
-      take: Math.min(q.take ?? 50, 200),
-    });
-    return rows.map(masked);
+  async list(q: { status?: InboxStatus; sourceSystem?: string; take: number; skip: number }): Promise<{ items: InboxEvent[]; total: number }> {
+    const where = { status: q.status, sourceSystem: q.sourceSystem };
+    const [rows, total] = await Promise.all([
+      this.prisma.inboxEvent.findMany({ where, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: q.take, skip: q.skip }),
+      this.prisma.inboxEvent.count({ where }),
+    ]);
+    return { items: rows.map(masked), total };
   }
 
   /** Upstream -> downstream: everything produced by an inbox event; downstream -> upstream: source of a journal. */

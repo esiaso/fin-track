@@ -47,6 +47,7 @@ test('a manual journal goes from draft to posted with a second person approving'
 
   // It appears in the journal list
   await cp.goto('/journals');
+  await cp.getByLabel('Search journals').fill(description);
   await expect(cp.getByText(description)).toBeVisible();
   await checker.close();
 });

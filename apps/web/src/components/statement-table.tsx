@@ -30,7 +30,7 @@ export function StatementTable({ sections, currentLabel, comparativeLabel, foote
 function SectionRows({ s }: { s: StatementSection }) {
   return (
     <>
-      <tr><td colSpan={4} className="px-4 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-dark-5 dark:text-dark-6">{s.title}</td></tr>
+      <tr data-subsection={s.title}><td colSpan={4} className="px-4 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-dark-5 dark:text-dark-6">{s.title}</td></tr>
       {s.rows.map((r) => (
         <TR key={r.accountId}>
           <TD className="text-dark dark:text-white">{r.code ? <span className="mr-2 font-medium">{r.code}</span> : null}{r.name}</TD>

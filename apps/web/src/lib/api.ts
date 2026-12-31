@@ -1,5 +1,6 @@
 'use client';
 
+import type { FindingDomain, FindingOutcome, FindingRisk, FindingStatus } from '@fintrack/shared';
 import { session } from './session';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
@@ -26,6 +27,8 @@ export async function api<T>(path: string, init: RequestInit & { idempotencyKey?
 
 export interface Company { id: string; code: string; name: string; baseCurrency: string; facilities: { id: string; code: string; name: string }[] }
 export interface Account { id: string; code: string; name: string; type: string; controlType: string; isPostable: boolean; active: boolean }
+/** The revenue account a CliniTrack service type posts to, and how many invoices are held up without one. */
+export interface RevenueMappingRow { key: string; label: string; account: { id: string; code: string; name: string } | null; waiting: number }
 export interface Period { id: string; code: string; startDate: string; endDate: string; status: 'OPEN' | 'SOFT_CLOSED' | 'LOCKED' }
 export interface JournalLine { id: string; lineNo: number; accountId: string; currency: string; debit: string; credit: string; description: string | null; account?: { code: string; name: string } }
 export interface Journal {
@@ -132,7 +135,7 @@ export interface ClaimRow {
 }
 export interface RemittanceRow {
   id: string; companyId: string; party: Party; payerId: string | null; patientRef: string | null; reference: string; receivedDate: string; currency: string;
-  amount: string; amountAllocated: string; unallocated: string; method: string; status: string; journalId: string | null; sourceSystem: string | null;
+  amount: string; amountAllocated: string; unallocated: string; method: string; status: string; journalId: string | null; sourceSystem: string | null; paymentReference?: string | null;
   payer: PayerRef | null; _count?: { lines: number; allocations: number };
 }
 export interface RemittanceDetail extends RemittanceRow {
@@ -448,7 +451,7 @@ export interface LegalHold { id: string; companyId: string | null; recordClass: 
 export interface RetentionClassResult { recordClass: string; action: string; retainDays: number; cutoff: string; eligible: number; affected: number; heldCompanies: string[]; skipped?: string }
 export interface RetentionRun { id: string; dryRun: boolean; triggeredBy: string; triggeredByName: string | null; startedAt: string; finishedAt: string | null; error: string | null; results: { classes?: RetentionClassResult[]; legacyPayeeValuesSealed?: number } }
 export interface AccessLogEntry { seq: string; occurredAt: string; actorId: string; actorName: string | null; companyId: string | null; action: 'VIEW' | 'EXPORT' | 'DECRYPT'; subjectType: SubjectType; subjectRef: string | null; resource: string; recordCount: number; purpose: string | null }
-export interface AccessLogResult { entries: AccessLogEntry[]; last30Days: { actorId: string; actorName: string | null; action: string; accesses: number; records: number }[] }
+export interface AccessLogResult { entries: AccessLogEntry[]; total: number; last30Days: { actorId: string; actorName: string | null; action: string; accesses: number; records: number }[] }
 export interface DataRequestRow {
   id: string; companyId: string; subjectType: SubjectType; subjectRef: string; kind: string; receivedOn: string; dueOn: string; channel: string | null; details: string | null;
   status: 'OPEN' | 'FULFILLED' | 'REJECTED'; createdBy: string; createdByName: string | null; createdAt: string; handledBy: string | null; handledByName: string | null; handledAt: string | null; responseNote: string | null; exportedAt: string | null; overdue: boolean; daysLeft: number;
@@ -699,3 +702,126 @@ export async function fileToBase64(f: File): Promise<string> {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
+
+// ───────────── Tariff governance (Increment 25) ─────────────
+
+export interface TariffServiceRow {
+  id: string; code: string; name: string; category: string; departmentCode: string | null; active: boolean; source: string;
+  cashPrice: string | null; priceCount: number; priced: boolean; next: { effectiveFrom: string; unitPrice: string | null; payer: PayerRef | null } | null;
+}
+export interface TariffServiceList { canManage: boolean; currency: string; services: TariffServiceRow[] }
+export interface TariffServiceDetail {
+  id: string; code: string; name: string; category: string; departmentCode: string | null; active: boolean; source: string;
+  components: { serviceCode: string; quantity: string }[];
+  prices: { payer: PayerRef | null; schemeCode: string | null; current: { unitPrice: string; currency: string; effectiveFrom: string } | null; history: { unitPrice: string | null; currency: string; effectiveFrom: string; source: 'FINTRACK' | 'CLINITRACK'; requestNo: string | null; inForce: boolean; future: boolean }[] }[];
+}
+export interface ItemCostList { canManage: boolean; items: { itemCode: string; name: string; unit: string; unitCost: string; effectiveFrom: string; source: string; versions: number }[] }
+export interface StaffRateRow { id: string; cadre: string; name: string; hourlyRate: string; effectiveFrom: string; status: 'PROPOSED' | 'APPROVED' | 'REJECTED'; inForce: boolean; proposedBy: string; proposedAt: string; decidedBy: string | null; decidedAt: string | null; canDecide: boolean }
+export interface StaffRateList { canManage: boolean; canApprove: boolean; rates: StaffRateRow[] }
+export type TariffChangeStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+export type CliniTrackAnswer = 'PENDING' | 'ACCEPTED' | 'REFUSED' | null;
+export interface TariffChangeRow {
+  clinitrackStatus: CliniTrackAnswer;
+  id: string; requestNo: string; title: string; status: TariffChangeStatus; currency: string; effectiveFrom: string; appliedFrom: string | null; lines: number; approvals: number; approvalsRequired: number | null;
+  requestedBy: string; createdAt: string; submittedAt: string | null; decidedAt: string | null; publishedAt: string | null; awaitingMe: boolean;
+}
+export interface TariffChangeList { canManage: boolean; canApprove: boolean; requests: TariffChangeRow[] }
+export interface TariffCostRow { id: string; kind: 'ITEM' | 'STAFF' | 'OTHER'; ref: string; description: string; quantity: string; unitCost: string; cost: string }
+export interface TariffChangeLine {
+  id: string; serviceId: string; serviceCode: string; serviceName: string; category: string; payer: PayerRef | null; schemeCode: string | null;
+  currentPrice: string | null; proposedPrice: string; change: string | null; changePct: string | null; note: string | null; costs: TariffCostRow[]; directCost: string; margin: string; marginPct: string | null;
+}
+export interface TariffChangeDetail {
+  clinitrackStatus: CliniTrackAnswer; clinitrackNote: string | null; canResend: boolean;
+  id: string; companyId: string; requestNo: string; title: string; reason: string; currency: string; status: TariffChangeStatus; effectiveFrom: string; appliedFrom: string | null; reviewId: string | null;
+  requestedBy: string; createdAt: string; submittedAt: string | null; decidedAt: string | null; publishedAt: string | null; returnNote: string | null;
+  approvalsRequired: number; approvalsSoFar: number; approvals: { name: string; decision: 'APPROVE' | 'REJECT'; note: string | null; decidedAt: string }[];
+  lines: TariffChangeLine[]; payers: Required<PayerRef>[];
+  canEdit: boolean; canSubmit: boolean; canWithdraw: boolean; canDecide: boolean; whyNotDecide: string | null;
+}
+export type TariffReviewState = 'UPCOMING' | 'DUE' | 'OVERDUE' | 'DONE_ON_TIME' | 'DONE_LATE';
+export interface TariffReviewRow { id: string; dueDate: string; completedOn: string | null; completedBy: string | null; outcome: string | null; notes: string | null; state: TariffReviewState; requests: { id: string; requestNo: string; status: TariffChangeStatus }[] }
+export interface TariffSchedule { id: string; departmentCode: string; name: string; frequency: 'QUARTERLY' | 'HALF_YEARLY' | 'ANNUAL'; firstDue: string; active: boolean; owner: { id: string; name: string } | null; reviews: TariffReviewRow[] }
+export interface TariffReviewList { year: string; canManage: boolean; summary: { scheduled: number; dueSoFar: number; done: number; onTime: number; overdue: number; dueSoon: number }; schedules: TariffSchedule[] }
+export type PriceCheckResult = 'ABOVE_TARIFF' | 'BELOW_TARIFF' | 'NO_TARIFF' | 'UNKNOWN_SERVICE';
+export interface TariffExceptionRow {
+  id: string; invoiceId: string; invoiceNumber: string; invoiceDate: string; facility: string | null; serviceCode: string; serviceName: string | null; payer: PayerRef | null; schemeCode: string | null;
+  quantity: string; billedPrice: string; tariffPrice: string | null; difference: string | null; lineDifference: string | null; result: PriceCheckResult; status: 'OPEN' | 'CORRECTED' | 'ACCEPTED';
+  createdAt: string; resolvedBy: string | null; resolvedAt: string | null; resolution: string | null;
+}
+export interface TariffExceptionList { canManage: boolean; summary: { open: number; above: number; below: number; noTariff: number; netDifference: string }; exceptions: TariffExceptionRow[] }
+
+// ───────────── Increment 26: data feeds ─────────────
+export interface UnbilledFigures { rendered: number; billed: number; completeness: string | null; renderedValue: string; billedValue: string; gap: string }
+export interface UnbilledItemRow {
+  id: string; itemRef: string; facility: string | null; departmentCode: string; department: string | null; encounterRef: string | null; serviceCode: string | null; description: string;
+  renderedAt: string; value: string; currency: string; status: 'OPEN' | 'CLEARED'; firstSeenOn: string; lastSeenOn: string; clearedOn: string | null; ageDays: number; needsNote: boolean;
+  rootCause: string | null; note: string | null; notedBy: string | null; notedAt: string | null;
+}
+export interface UnbilledReport {
+  from: string; to: string; noteAfterDays: number; canNote: boolean;
+  summary: UnbilledFigures & { days: number; openItems: number; openValue: string; needingNote: number; clearedInRange: number };
+  departments: (UnbilledFigures & { code: string; name: string | null; openItems: number; openValue: string })[];
+  daily: (UnbilledFigures & { date: string })[];
+  items: UnbilledItemRow[];
+}
+export interface TimeBarRow {
+  invoiceId: string; invoiceNumber: string; invoiceDate: string; facility: string; payer: { id: string; code: string; name: string }; windowDays: number; currency: string; lines: number; unclaimed: string;
+  deadline: string; daysLeft: number; state: 'OK' | 'NEAR' | 'PAST';
+}
+export interface TimeBarList { asOf: string; warnDays: number; canSetWindows: boolean; payers: { id: string; code: string; name: string; type: string; creditTermsDays: number; submissionWindowDays: number | null }[]; summary: { unclaimedInvoices: number; near: number; nearValue: string; past: number; pastValue: string; payersWithoutWindow: number }; invoices: TimeBarRow[] }
+
+// ── Increment 27: banking adapters ──
+export interface BankConnectionRow {
+  id: string; provider: 'EQUITY_STUB' | 'MPESA_DARAJA'; providerLabel: string; environment: 'SANDBOX' | 'PRODUCTION'; active: boolean;
+  shortCode: string | null; initiatorName: string | null; c2bShortCode: string | null; credentialsSet: string[]; credentialKeys: string[];
+  c2bRegisteredAt: string | null; lastPolledAt: string | null; updatedAt: string;
+  bankAccount: { id: string; code: string; name: string; kind: string; currency: string };
+  transfers: { submitted: number; paid: number; failed: number; notApplied: number };
+  canPullStatement: boolean; collects: boolean;
+}
+export interface BankConnectionList { canManage: boolean; callbacksReady: boolean; connections: BankConnectionRow[] }
+export interface ReadinessCheck { key: string; label: string; ok: boolean; level: 'BLOCKER' | 'WARNING'; detail?: string }
+export interface ConnectionReadiness { connectionId: string; provider: string; environment: 'SANDBOX' | 'PRODUCTION'; live: boolean; ready: boolean; checks: ReadinessCheck[]; checkedAt: string }
+export interface BankTransferRow {
+  id: string; sourceType: 'AP_PAYMENT_ITEM' | 'PAY_RUN_ITEM'; sourceId: string; runId: string; runNo: string; amount: string; currency: string; payee: string; reference: string;
+  status: 'SUBMITTED' | 'PAID' | 'FAILED'; providerRef: string | null; receipt: string | null; failureReason: string | null; lastError: string | null; valueDate: string | null;
+  submittedAt: string; completedAt: string | null; appliedAt: string | null; applyError: string | null; provider: string; needsAttention: boolean;
+}
+export interface SendResult { sent: number; accepted: number; rejected: number; unknown: number; applied: number; provider: string; polls: boolean }
+export interface C2bRow { id: string; transId: string; paidAt: string; amount: string; shortCode: string; billRef: string | null; msisdn: string | null; payerName: string | null; type: string | null; receipt: { id: string; amount: string; facility: string | null } | null; state: 'MATCHED' | 'NO_RECEIPT' | 'AMOUNT_DIFFERS' }
+export interface C2bList { from: string; to: string; summary: { payments: number; total: string; matched: number; unmatched: number; unmatchedValue: string }; items: C2bRow[] }
+
+// ── Increment 28: finance intelligence ──
+export interface FindingEvidence { label: string; kind: 'MONEY' | 'PERCENT' | 'COUNT' | 'DAYS' | 'TIMES' | 'TEXT'; value: string }
+export interface FindingRow {
+  id: string; findingNo: string; rule: string; category: string; domain: FindingDomain; title: string; period: string; currency: string; exposure: string; risk: FindingRisk; confidence: number;
+  evidence: FindingEvidence[]; explanation: string; explanationSource: 'TEMPLATE' | 'LLM'; explanationModel: string | null; recommendation: string;
+  facility: string | null; department: string | null; costCentre: string | null; account: string | null; party: string | null; sourcePath: string | null; status: FindingStatus; stillDetected: boolean;
+  assignedTo: { id: string; name: string } | null; outcome: FindingOutcome | null; resolution: string | null; concludedBy: string | null; reviewedBy: string | null; closedAt: string | null; createdAt: string;
+}
+export interface FindingList { total: number; page: number; pageSize: number; rows: FindingRow[] }
+export interface FindingDetail extends FindingRow {
+  transactions: { id: string; role: 'SUSPECT' | 'COMPARISON'; entityType: string; entityId: string; reference: string; date: string; amount: string }[]; transactionCount: number;
+  events: { id: string; action: string; note: string | null; at: string; by: string }[];
+  proposal: { description: string; lines: { account: string; currency: string; debit: string; credit: string }[] } | null; draftJournal: { id: string; status: string; journalNo: string | null } | null;
+  actions: { take: boolean; assign: boolean; start: boolean; conclude: boolean; review: boolean; comment: boolean; draftJournal: boolean; involved: boolean };
+}
+export type LedgerFigures = { revenue: string; expenditure: string; surplus: string };
+export interface CashForecastWeek { week: number; start: string; end: string; known_in: string; known_out: string; expected_in: string; expected_out: string; closing_known: string; closing_expected: string; closing_cautious: string | null }
+export interface BudgetForecastRow { id: string; label: string; path: string; appropriation: string; actual: string; available: string; forecast: string; low: string; high: string; method: string; months_used: number; status: string; confidence: number }
+export interface AgeingTotals { buckets: Record<string, string>; total: string; otherCurrencies: number }
+export interface IntelligenceDashboard {
+  currency: string; period: string; lastRun: { runNo: string; asOf: string; status: string; finishedAt: string } | null;
+  performance: (LedgerFigures & { margin: string | null; revenueChange: string | null; expenditureChange: string | null; months: (LedgerFigures & { period: string })[]; departments: (LedgerFigures & { facility: string | null; department: string | null })[] }) | null;
+  cash: { asOf: string; currency: string; data: { opening: string; minimum_cash: string; history_weeks: number; trend_used: boolean; error_in: number | null; error_out: number | null; weeks: CashForecastWeek[] } } | null;
+  budget: { asOf: string; currency: string; data: { start: string; end: string; rows: BudgetForecastRow[] } } | null;
+  receivables: (AgeingTotals & { priority: { name: string; overdue: string; over90: string; total: string }[] }) | null;
+  payables: (AgeingTotals & { largest: { id: string; invoice: string; supplier: string; due: string; open: string }[] }) | null;
+  collections: { period: string; billed: string; collected: string; rate: string | null }[] | null;
+  findings: { byRisk: { risk: FindingRisk; n: number; exposure: string }[]; top: FindingRow[] };
+}
+export interface IntelligencePart { status: 'OK' | 'FAILED' | 'SKIPPED'; reason?: string; controls: { name: string; ledger: string | null; used: string | null; ties: boolean }[]; counts: Record<string, number>; notes: string[]; refused: { rule: string; problem: string }[] }
+export interface IntelligenceRun { id: string; runNo: string; trigger: string; asOf: string; status: string; engineVersion: string | null; parts: Partial<Record<'anomalies' | 'budget' | 'cashFlow', IntelligencePart>>; raised: number; refreshed: number; error: string | null; createdAt: string; finishedAt: string | null; requestedByName: string | null }
+export interface IntelligenceRuns { configured: boolean; runs: IntelligenceRun[] }
+export interface IntelligenceOfficers { canManage: boolean; rows: { domain: FindingDomain; officer: { id: string; name: string } | null; candidates: { id: string; name: string }[] }[] }

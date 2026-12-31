@@ -4,7 +4,7 @@ import {
   UserCog, UserCheck, ListChecks, PackageCheck, FileText, LayoutList, HardDrive, TrendingDown, Scale3d, Tags,
   FileUp, Gauge, Flag, CreditCard, Mail, PenLine, CalendarRange, Sliders,
   Vault, Crosshair, ListOrdered, Handshake, WalletCards, Store,
-  ScrollText, BookCheck, Waves, CalendarDays, FileBadge, ListTodo,
+  ScrollText, BookCheck, Waves, CalendarDays, FileBadge, ListTodo, Tag, PlugZap, Smartphone, BrainCircuit, SearchCheck, History,
 } from 'lucide-react';
 
 import { Permission, permissionsFor } from '@fintrack/shared';
@@ -55,6 +55,7 @@ export const NAV: NavGroup[] = [
       { title: 'New journal', href: '/journals/new', icon: FilePlus2, perm: P.JOURNAL_CREATE },
       { title: 'Trial balance', href: '/trial-balance', icon: Scale, perm: P.REPORT_READ },
       { title: 'Periods', href: '/periods', icon: CalendarClock },
+      { title: 'Revenue accounts', href: '/revenue-accounts', icon: Split },
       { title: 'Exchange rates', href: '/fx/rates', icon: Coins },
       { title: 'FX revaluation', href: '/fx/revaluation', icon: RefreshCcw },
     ],
@@ -83,6 +84,19 @@ export const NAV: NavGroup[] = [
       { title: 'Compliance calendar', href: '/compliance', icon: CalendarDays },
       { title: 'Returns and reports', href: '/compliance/obligations', icon: ListTodo },
       { title: 'Licences and renewals', href: '/compliance/licences', icon: FileBadge },
+    ],
+  },
+  {
+    id: 'tariff',
+    label: 'Tariff',
+    icon: Tag,
+    perm: P.TARIFF_READ,
+    items: [
+      { title: 'Chargemaster', href: '/tariff', icon: Tag },
+      { title: 'Price changes', href: '/tariff/changes', icon: Gavel },
+      { title: 'Costs for pricing', href: '/tariff/costs', icon: Calculator },
+      { title: 'Tariff reviews', href: '/tariff/reviews', icon: CalendarCheck2 },
+      { title: 'Billed price exceptions', href: '/tariff/exceptions', icon: FileWarning },
     ],
   },
   {
@@ -121,6 +135,8 @@ export const NAV: NavGroup[] = [
       { title: 'Receivables overview', href: '/ar', icon: Building2 },
       { title: 'Debtor invoices', href: '/ar/invoices', icon: Receipt },
       { title: 'Claims', href: '/ar/claims', icon: ClipboardCheck },
+      { title: 'Claims time bar', href: '/ar/time-bar', icon: AlarmClock },
+      { title: 'Unbilled services', href: '/ar/unbilled', icon: ListTodo },
       { title: 'Remittances', href: '/ar/remittances', icon: HandCoins },
       { title: 'Payer file uploads', href: '/ar/uploads', icon: FileUp },
       { title: 'Collections', href: '/ar/collections', icon: PhoneCall },
@@ -191,6 +207,8 @@ export const NAV: NavGroup[] = [
       { title: 'Bank entries & transfers', href: '/cash/entries', icon: Repeat },
       { title: 'Refunds', href: '/cash/refunds', icon: Undo2, perm: P.AR_READ },
       { title: 'Bank accounts & rules', href: '/cash/accounts', icon: Building },
+      { title: 'Bank connections', href: '/cash/bank-connections', icon: PlugZap },
+      { title: 'M-PESA paybill', href: '/cash/mpesa-collections', icon: Smartphone },
     ],
   },
   {
@@ -220,6 +238,17 @@ export const NAV: NavGroup[] = [
       { title: 'Officer portfolios', href: '/kpis/portfolios', icon: Briefcase },
       { title: 'Finance operations KPIs', href: '/fop', icon: Gauge, perm: P.FOP_READ },
       { title: 'KPI owners & targets', href: '/fop/targets', icon: Flag, perm: P.FOP_READ },
+    ],
+  },
+  {
+    id: 'intelligence',
+    label: 'Finance intelligence',
+    icon: BrainCircuit,
+    perm: P.INTELLIGENCE_READ,
+    items: [
+      { title: 'Intelligence dashboard', href: '/intelligence', icon: BrainCircuit },
+      { title: 'Findings', href: '/intelligence/findings', icon: SearchCheck },
+      { title: 'Analyses & officers', href: '/intelligence/runs', icon: History },
     ],
   },
   {

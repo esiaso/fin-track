@@ -87,6 +87,7 @@ export default function RemittancePage({ params }: { params: Promise<{ id: strin
                   {[['Received', r.amount], ['Allocated', r.amountAllocated], ['Unapplied', r.unallocated]].map(([k, v]) => <div key={k} className="flex justify-between"><dt>{k}</dt><dd className="font-medium text-dark dark:text-white">{formatAmount(v, r.currency)}</dd></div>)}
                   <div className="flex justify-between border-t border-stroke pt-3 dark:border-stroke-dark"><dt>Value date</dt><dd className="text-dark dark:text-white">{formatDate(r.receivedDate)}</dd></div>
                   <div className="flex justify-between"><dt>Method</dt><dd className="text-dark dark:text-white">{r.method.replace('_', ' ').toLowerCase()}</dd></div>
+                  {r.paymentReference && <div className="flex justify-between"><dt>Payment reference</dt><dd className="font-mono text-dark dark:text-white">{r.paymentReference}</dd></div>}
                   {r.journalId && <div className="flex justify-between"><dt>Receipt posting</dt><dd><Link className="text-primary" href={`/journals/${r.journalId}`}>View journal</Link></dd></div>}
                 </dl>
               </CardBody>

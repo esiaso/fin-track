@@ -241,21 +241,36 @@ export class CommitmentsService {
     return { purchaseOrders: pos.length };
   }
 
-  async list(user: AuthUser, q: { companyId: string; voteHeadId?: string; status?: string; source?: string; exceptions?: boolean }) {
+  /** One page of commitments, with the count and open amount of everything the filter matches. */
+  async list(user: AuthUser, q: { companyId: string; voteHeadId?: string; status?: string; source?: string; exceptions?: boolean; take: number; skip: number }) {
     assertScope(user, Permission.BUDGET_READ, q.companyId);
-    const rows = await this.prisma.commitment.findMany({
-      where: {
-        companyId: q.companyId,
-        ...(q.voteHeadId ? { voteHeadId: q.voteHeadId === 'UNASSIGNED' ? null : q.voteHeadId } : {}),
-        ...(q.status ? { status: q.status as Commitment['status'] } : {}),
-        ...(q.source ? { source: q.source as Commitment['source'] } : {}),
-        ...(q.exceptions ? { exception: { not: null }, status: 'OPEN' } : {}),
-      },
-      orderBy: [{ commitDate: 'desc' }, { documentNo: 'asc' }],
-      include: { voteHead: { select: { code: true, name: true } } },
-      take: 500,
-    });
-    return rows.map((c) => withBase(c));
+    const where: Prisma.CommitmentWhereInput = {
+      companyId: q.companyId,
+      ...(q.voteHeadId ? { voteHeadId: q.voteHeadId === 'UNASSIGNED' ? null : q.voteHeadId } : {}),
+      ...(q.status ? { status: q.status as Commitment['status'] } : {}),
+      ...(q.source ? { source: q.source as Commitment['source'] } : {}),
+      ...(q.exceptions ? { exception: { not: null }, status: 'OPEN' } : {}),
+    };
+    const [rows, total, byRate, unconverted] = await Promise.all([
+      this.prisma.commitment.findMany({
+        where,
+        orderBy: [{ commitDate: 'desc' }, { documentNo: 'asc' }, { id: 'asc' }],
+        include: { voteHead: { select: { code: true, name: true } } },
+        take: q.take,
+        skip: q.skip,
+      }),
+      this.prisma.commitment.count({ where }),
+      this.prisma.commitment.groupBy({ by: ['fxRate'], where: { AND: [where, { fxRate: { not: null } }] }, _sum: { amount: true, relieved: true, released: true } }),
+      this.prisma.commitment.findMany({ where: { AND: [where, { fxRate: null }] }, select: { amount: true, relieved: true, released: true } }),
+    ]);
+    const open = (c: { amount: Prisma.Decimal | null; relieved: Prisma.Decimal | null; released: Prisma.Decimal | null }) => dec(c.amount).minus(dec(c.relieved)).minus(dec(c.released));
+    return {
+      items: rows.map((c) => withBase(c)),
+      total,
+      // In base currency at each commitment's booking rate; foreign ones still waiting for an approved rate are counted apart.
+      openBase: s4(byRate.reduce((a, g) => a.plus(open(g._sum).times(dec(g.fxRate))), d(0))),
+      waitingForRate: unconverted.filter((c) => !open(c).isZero()).length,
+    };
   }
 
   async get(user: AuthUser, id: string) {

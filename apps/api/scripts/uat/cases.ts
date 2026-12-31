@@ -41,6 +41,10 @@ export const TESTERS: Tester[] = [
   { key: 'groupDpo', name: 'Ruth Group Data Protection Officer', role: 'Data Protection Officer (group)', does: 'Retention runs and group legal holds' },
   { key: 'creditManager', name: 'Rose Credit Control Manager', role: 'Credit Control Manager', does: 'Approves credit limits and payment plans, owns letter wording; owns debtor days; reads the credit control KPIs' },
   { key: 'kpiOwner', name: 'Tom Billing Lead', role: 'KPI owner (job role held in CliniTrack)', does: 'Owns the billing error KPI' },
+  { key: 'tariffManager', name: 'Tina Tariff & Costing Manager', role: 'Tariff & Costing Manager', does: 'Chargemaster import, item costs, staff cost rates, price change requests, review schedules' },
+  { key: 'tariffOfficer', name: 'Victor Tariff Compliance Officer', role: 'Tariff Compliance Officer', does: 'Billed price exceptions' },
+  { key: 'committee1', name: 'Dr Grace Tariff Committee', role: 'Tariff Committee member', does: 'Approves or rejects price changes and staff cost rates' },
+  { key: 'committee2', name: 'Peter Tariff Committee', role: 'Tariff Committee member', does: 'The second committee approval' },
 ];
 
 export const CASES: UatCase[] = [
@@ -381,10 +385,10 @@ export const CASES: UatCase[] = [
       'Back on the register, choose Export PDF.',
     ],
     expected: [
-      'The register lists 24 KPIs under 8 areas. Ten show Awaiting data (1.1, 1.3, 2.1, 4.1, 5.2, 5.3, 6.1, 6.2, 6.3 and 8.3), each saying where the data will come from.',
+      'The register lists 24 KPIs under 8 areas. None shows Awaiting data: every KPI is computed from FinTrack records or the CliniTrack, PeopleTrack and SupplyTrack feeds.',
       'Targets show "not approved" with "1 awaiting approval". 3.1 is owned by Rose Credit Control Manager; the others show Not named.',
       '2.3 for 2026-11 is 5.28%: 3,500 rejected of 66,350 claimed, listing JUB-C-7781 (2,500) and SHA-CLM-0901 (1,000) as against the KPI. October is 0.00% (21,375 claimed, nothing rejected).',
-      '3.1 for 2026-11 is 213.54 days: 549,025 open over 938,450 billed in the 365 days to 30 Nov, with NBO-INV-30108 (100,000) the largest open item.',
+      '3.1 for 2026-11 is 214.94 days: 566,375 open over 961,800 billed in the 365 days to 30 Nov, with NBO-INV-30108 (100,000) the largest open item.',
       'The PDF has a Finance operations KPIs section with all 24 KPIs.',
     ],
   },
@@ -402,7 +406,7 @@ export const CASES: UatCase[] = [
     expected: [
       'At step 1 the Controller has no Approve button on targets they proposed ("you: someone else decides").',
       'Reject stays unavailable until a note is typed. 3.1 moves to Decided targets as Rejected with the note.',
-      'After step 5 the register shows 3.1 at 213.54 days in red against at most 60, 2.3 for 2026-11 red against at most 3%, 5.1 and 8.1 green.',
+      'After step 5 the register shows 3.1 at 214.94 days in red against at most 60, 2.3 for 2026-11 red against at most 3%, 5.1 and 8.1 green.',
       'After step 6, periods that ended more than their grace days ago (10 days for monthly KPIs, 3 for weekly) show frozen with the date; later periods stay live. Proposing and approving a new target afterwards does not change a frozen result.',
     ],
   },
@@ -700,6 +704,173 @@ export const CASES: UatCase[] = [
     steps: ['Open Compliance → Licences. Choose the KMPDC hospital operating licence.', 'Try Record renewal with a new expiry a year on, without attaching anything. Attach a certificate and try again.', 'Open Reports → Cash flow statement, period 2026-11. Export PDF and Excel.', 'In "Where each balance sheet account goes", set 1510 Supplier Advances to Investing and look at the statement again.'],
     expected: ['KMPDC is Renewal due (inside its 60-day window); Carol, its owner, is emailed a reminder at the next compliance sweep (when the worker starts and every 6 hours); PPB shows one renewal; KNRA is Valid.', 'The first try is refused (attach the new certificate first); after attaching, the licence is Valid with the new expiry and the renewal is listed.', 'The statement shows operating, investing and financing sections, opening and closing cash, and Ties to cash with a difference of 0.00; both exports carry the same figures.', 'Supplier advances move from working capital to investing; the statement still ties to cash.'],
   },
+  // ── Tariff governance ──
+  {
+    id: 'TAR-01', area: 'Tariff governance', tester: 'tariffManager', title: 'The chargemaster comes from CliniTrack and a checked import',
+    why: 'CliniTrack owns the list of services; FinTrack holds their approved prices. A go-live import is checked row by row before anything is saved.',
+    steps: ['Open Tariff → Chargemaster.', 'Open CONS-GP and read its prices. Open MAT-NVD (a package).', 'Choose Template under Import the chargemaster. Add a row with category SCAN and import the file.', 'Fix the category to IMAGING and import again.'],
+    expected: ['10 services: 6 from CliniTrack and 4 from the go-live import; 7 have an approved price in force, XR-CHEST, PROC-SUTURE and THR-CS show No approved price.', 'CONS-GP has a cash price of 1,500, SHA 1,200 and SHA scheme SHA-INPATIENT 1,100, all from TCR-000001 and in force today. MAT-NVD lists 2 specialist consultations, 1 full blood count and 2 bed days.', 'The import is refused with the row and the reason ("category SCAN is not one of …"); nothing is saved.', 'The service is added with source Import.'],
+  },
+  {
+    id: 'TAR-02', area: 'Tariff governance', tester: 'tariffManager', with: 'committee1', control: true, title: 'Item costs and staff cost rates behind the margin',
+    why: 'Direct cost comes from the item cost list and staff cost rates per cadre. A rate is proposed by one person and approved by another.',
+    steps: ['Open Tariff → Costs for pricing.', 'Propose a rate for cadre PHYSIO, Physiotherapist, 700 per hour from today.', 'Look for an Approve button on your own rate.', 'As Dr Grace, approve PHYSIO and RADIOGRAPHER.'],
+    expected: ['Five item costs and four staff rates: GP, NURSE and LAB_TECH in force, RADIOGRAPHER awaiting approval.', 'The rate is listed as Awaiting approval.', 'There is no Approve button for Tina (tariff:manage cannot approve; the server refuses it).', 'Both rates show In force with Dr Grace as approver.'],
+  },
+  {
+    id: 'TAR-03', area: 'Tariff governance', tester: 'tariffManager', with: 'committee1', control: true, title: 'A price change needs two different committee members',
+    why: 'Prices change only through a change request with its margin, approved by at least two Tariff Committee members (rules table TARIFF_COMMITTEE_APPROVALS), never by the proposer. Approved prices are sent to CliniTrack.',
+    steps: ['Open Tariff → Price changes and TCR-000003 Imaging prices (draft). Read the margin on XR-CHEST.', 'Remove the XR-CHEST line and add it again at 2,500 with two costs: Staff time GP 5 minutes, and Item SUTURE-KIT quantity 1 with no unit cost. Send it to the Tariff Committee.', 'As Dr Grace, open TCR-000003 and Approve. Check the chargemaster.', 'Approve again as Dr Grace.', 'As Peter, Approve.'],
+    expected: ['Direct cost 150.00 (5 minutes of GP time at 1,800 per hour), margin 2,350.00 (94.00%).', 'The unit cost 650.00 comes from the item cost list; direct cost becomes 800.00. The request shows With the committee, 0 of 2.', 'One of two approvals; XR-CHEST still has no approved price.', 'Refused: ALREADY_DECIDED.', 'The request is Approved and Published to CliniTrack; XR-CHEST shows 2,500 from the start date (a week after the request was raised).'],
+  },
+  {
+    id: 'TAR-04', area: 'Tariff governance', tester: 'committee2', control: true, title: 'A future price applies only from its date; rejection is final',
+    why: 'A change takes effect only on its effective date and after committee approval (acceptance criterion).',
+    steps: ['Open TCR-000002 Laboratory prices. Read who has approved and the start date.', 'Approve it as Peter.', 'Open the chargemaster and LAB-FBC.', 'As Tina, raise a new request for LAB-MAL at 50 from today and send it. As Dr Grace, Reject without a note, then with the note "Below cost".'],
+    expected: ['Dr Grace has approved (1 of 2); the request starts 30 days from the build date and came from the Laboratory review.', 'The request is Approved and published.', 'LAB-FBC still costs 800 today; 900 is listed under Next change from its start date, and in the price history as Starts later.', 'Reject needs a note. With the note the request is Rejected and cannot be approved; LAB-MAL stays at 450.'],
+  },
+  {
+    id: 'TAR-05', area: 'Tariff governance', tester: 'tariffOfficer', control: true, title: 'Billed prices that differ from the tariff are flagged the day they arrive',
+    why: 'Post-update check: every CliniTrack invoice line with a service code, quantity and unit price is compared with the approved price for its payer, scheme and date. Differences are flagged, never credited automatically.',
+    steps: ['Open Tariff → Billed price exceptions.', 'Choose the NBO-INV-25002 line and Accept the difference with a reason. Try the same as Dr Grace.', 'Open Finance operations → KPIs, 6.3 Tariff-related billing errors for this month.', 'Open Reports, run a pack with Billed prices that differ from the tariff and Tariff reviews and pending price changes.'],
+    expected: ['Three open lines from today\u2019s invoices: NBO-INV-25002 CONS-GP billed 1,300 against the SHA-INPATIENT scheme price 1,100 (Above, +200), NBO-INV-25003 CONS-GP billed 1,400 to a patient against the cash price 1,500 (Below, −100), and ECG-12 Not in the chargemaster. NBO-INV-25001 matches and is not listed.', 'Tina’s team (tariff:manage) can settle it; Dr Grace cannot. The line shows Accepted with the reason.', 'The two invoices with a line above or below the tariff (NBO-INV-25002 and NBO-INV-25003) count against all invoices issued this month.', 'The pack shows the same lines and the review schedule with pending changes.'],
+  },
+  {
+    id: 'TAR-06', area: 'Tariff governance', tester: 'tariffManager', title: 'Departmental tariff reviews (KPI 6.2) and coverage (KPI 6.1)',
+    why: 'Each department’s prices are reviewed on a schedule; reviews done and overdue are tracked, and coverage shows services without an approved price.',
+    steps: ['Open Tariff → Tariff reviews.', 'Choose the Pharmacy review and record it as No change.', 'Open Finance operations → KPIs and look at 6.1 Services with approved tariffs for this quarter.'],
+    expected: ['Outpatient done on time, Laboratory done late with TCR-000002 linked, Pharmacy Overdue; Done on time shows 1 of 3.', 'Pharmacy shows Done late; overdue drops to 0.', '6.1 counts active services with an approved price in force at the period end; the drill-down lists the services without one.'],
+  },
+  // ── Data feeds from CliniTrack, PeopleTrack and SupplyTrack ──
+  {
+    id: 'FD-01', area: 'Data feeds', tester: 'arOfficer', title: 'Unbilled services and revenue leakage',
+    why: 'CliniTrack sends what each department rendered and billed every day, with the services still unbilled. Revenue leaks where services are rendered and never billed.',
+    steps: ['Open Receivables & claims → Unbilled services. Set the dates to 1 Nov 2026 and 30 Nov 2026.', 'Look at Rendered versus billed by department.', 'In Services not yet billed choose Cleared in range.'],
+    expected: [
+      'Billing completeness 99.29%: 1,970 of 1,984 services billed over 5 days at Nairobi and Kisumu. Rendered but not billed is the value gap for the month.',
+      'Departments are listed lowest completeness first; Laboratory and Pharmacy are below 100%.',
+      'ORD-1001, ORD-1002 and ORD-1005 show Billed with the date a later daily summary stopped listing them.',
+    ],
+  },
+  {
+    id: 'FD-02', area: 'Data feeds', tester: 'arOfficer', control: true, title: 'A root cause is needed on services unbilled too long',
+    why: 'Every service still unbilled two days after it was rendered (the rules table sets the age) needs a recorded root cause, so leakage is explained and followed up.',
+    steps: ['On Unbilled services keep Open selected.', 'Choose ORD-1003 Malaria rapid test. Pick Charge not captured, type a note shorter than five letters, then a full note, and Save the note.', 'Choose ORD-1004 Wound suturing and read its note.', 'Sign in as Irene Claims Officer and open the same page.'],
+    expected: [
+      'Three services are open: ORD-1003 and ORD-1004 are old enough to need a note, ORD-1006 (rendered yesterday) is not yet due. Need a root cause shows 1 (ORD-1004 already has one).',
+      'Save stays unavailable until a cause is chosen and the note is long enough. After saving, ORD-1003 shows Charge not captured and Need a root cause drops to 0. The Audit trail shows UNBILLED_ROOT_CAUSE_NOTED.',
+      'ORD-1004 shows Clinical notes pending with Hassan AR Officer\u2019s note.',
+      'Irene can read the report but has no Save the note form (it needs ar:manage).',
+    ],
+  },
+  {
+    id: 'FD-03', area: 'Data feeds', tester: 'claimsOfficer', with: 'controller', title: 'Claims time bar: unclaimed invoices nearing the payer\u2019s deadline',
+    why: 'Each payer accepts a claim only within a number of days of the invoice date. Invoices not yet claimed are listed before the deadline passes.',
+    steps: ['Open Receivables & claims → Claims time bar.', 'Look at Submission windows.', 'As the Finance Controller, set MOH to 120 days and Save. Reload the page.'],
+    expected: [
+      'NBO-INV-26010 (AAR, 60-day window) shows Deadline near, five days from the day the UAT company was built; NBO-INV-30101 (AAR, 6 Oct) is near or past depending on the day. NBO-INV-24150 (KPC) and NBO-INV-24131 (Jubilee) show Past deadline. Claimed invoices are not listed.',
+      'SHA 90, AAR 60, Jubilee 75 and KPC 90 days; Irene sees the windows but cannot change them.',
+      'NBO-INV-24166 (MOH, 18 May) now shows Past deadline too, and Payers with no window set drops by one.',
+    ],
+  },
+  {
+    id: 'FD-04', area: 'Data feeds', tester: 'controller', title: 'KPIs from CliniTrack times and rejection reasons (1.1, 1.3, 2.1, 6.3)',
+    why: 'The new CliniTrack fields complete the billing and claims KPIs: billing completeness, sign-off to invoice, discharge to clean-claim dispatch and price-mismatch rejections.',
+    steps: ['Open Performance → Finance operations KPIs and choose period 2026-11 for 1.1 Billing completeness (monthly).', 'Open 1.3 Time from service to invoice for 2026-11.', 'Open 2.1 Claims submission turnaround (monthly) for 2026-11.', 'Open 6.3 Tariff-related billing errors for 2026-11.'],
+    expected: [
+      '1.1 is 99.29% (1,970 of 1,984), amber against at least 99.5%, with the departments behind it.',
+      '1.3 is 2.00 hours over 3 invoices: NBO-INV-26002 took 3.50 hours from sign-off to invoice.',
+      '2.1 is 24.33 hours over 3 claims: AAR-C-57002 took 40.00 hours from discharge to dispatch.',
+      '6.3 is 10.00%: 1 of the 10 invoices issued in November, NBO-INV-26002, whose consultation line AAR rejected for a price mismatch (1,000).',
+    ],
+  },
+  {
+    id: 'FD-05', area: 'Data feeds', tester: 'controller', title: 'KPIs from PeopleTrack and SupplyTrack (7.1, 7.2, 8.3)',
+    why: 'PeopleTrack now sends the salary date and the value of corrections; SupplyTrack sends monthly stock-out counts for essential items.',
+    steps: ['Open 7.1 Payroll accuracy rate for 2026-10.', 'Open 7.2 Payroll paid on time for 2026-10.', 'Open 8.3 Inventory stock-out rate for 2026-11, then choose the Kisumu facility.'],
+    expected: [
+      '7.1 is 99.69%: the 2,500 HR corrected before approving PT-NBO-2026-10 counts as a discrepancy against its 819,400 gross.',
+      '7.2 is 100%: PT-NBO-2026-10 was paid in full by its salary date, 28 Oct 2026.',
+      '8.3 is 1.11% (6 stock-outs of 540 essential items requested), listing Amoxicillin 500 mg first. Kisumu alone is 1.67% (2 of 120).',
+    ],
+  },
+  {
+    id: 'BK-01', area: 'Banking links', tester: 'controller', with: 'treasury', control: true, title: 'See the bank and M-PESA connections; only an approver changes them',
+    why: 'Released runs go to the bank through the connection of the account they pay from. Credentials are encrypted, never shown again, and only someone with cash approval can change a connection.',
+    steps: ['Open Cash & bank → Bank connections.', 'Choose EQ-OPS, then MPESA-PB.', 'On MPESA-PB type a new Consumer secret and Save, then clear the field.', 'Ask the Treasury Officer to open the same page and choose MPESA-PB.', 'Open Audit trail and filter on BANK_CONNECTION.'],
+    expected: [
+      'EQ-OPS is connected to Equity Bank (stub) and MPESA-PB to M-PESA (Daraja); both show Sandbox.',
+      'MPESA-PB shows B2C short code 600981, paybill 400200 and the credentials held by name only (Consumer key, Consumer secret, Security credential); no value is shown anywhere.',
+      'The Treasury Officer sees the connection but no Change the connection form and no Register paybill URLs button.',
+      'The audit trail has BANK_CONNECTION_CREATED for both and BANK_CONNECTION_UPDATED listing consumerSecret as changed, without its value.',
+    ],
+  },
+  {
+    id: 'BK-02', area: 'Banking links', tester: 'treasury', title: 'Send a released supplier run to Equity Bank and follow the results',
+    why: 'The run goes to the bank as payment instructions; nothing is posted until the bank reports each payment, and then the same postings happen as when a result is typed in by hand.',
+    steps: ['Open Payables → Payment runs and open the released run for Crown Healthcare Kenya and Surgipharm Ltd (see the build log for its number).', 'In Bank link choose Send to bank.', 'Open Cash & bank → Bank connections, choose EQ-OPS and choose Check payments now.', 'Open the run again.'],
+    expected: [
+      'After sending: "Sent 2: 2 accepted, 0 refused"; both payments show Awaiting result and both run items are still PENDING. Sending again sends nothing.',
+      'Check payments now reports 2 checked, 1 paid, 1 failed, 2 applied.',
+      'Crown Healthcare (CHK-27001, 23,200) is PAID with an FT receipt number and a journal: DR AP control, CR Equity operating account. The invoice is settled.',
+      'Surgipharm (SPH-27002, 11,600) is FAILED: Beneficiary account closed. Nothing was posted for it and the invoice can go on a later run. The run is COMPLETED.',
+    ],
+  },
+  {
+    id: 'BK-03', area: 'Banking links', tester: 'treasury', title: 'Fetch the Equity statement and see it match',
+    why: 'The bank link also brings the statement in, so what the bank paid is reconciled without a file upload.',
+    steps: ['After BK-02, open Bank connections, choose EQ-OPS and choose Fetch statement.', 'Open Cash & bank → Bank statements and open the new statement.', 'Choose Fetch statement again.'],
+    expected: ['A statement EQ-<from>-<to> is imported from the day after the last EQ-OPS statement to today, with one line: −23,200 to vault:…S-CHK with the FT receipt number.', 'The line is matched to the Crown Healthcare payment automatically; opening balance is the previous closing balance.', 'The second fetch is refused: statements are already in up to today.'],
+  },
+  {
+    id: 'BK-04', area: 'Banking links', tester: 'treasury', title: 'M-PESA paybill payments and their receipts',
+    why: 'Daraja tells FinTrack about every paybill payment as it happens; each should have a CliniTrack receipt (with its own receipt number) carrying the M-PESA code as its payment reference. Needs the Daraja sandbox or test double (see the UAT README).',
+    steps: ['Open Cash & bank → M-PESA paybill with today’s date.', 'Tick Only those without a matching receipt.'],
+    expected: ['Three payments today totalling 7,500: one Receipted (2,500), one No receipt (1,800) and one Amount differs (3,200 paid, receipt 3,000).', 'Payer numbers show masked (2547••••5678); the account number column shows what the payer typed (PT-…).', 'With the tick only the 1,800 and 3,200 payments remain: Not receipted 5,000.'],
+  },
+  {
+    id: 'BK-05', area: 'Banking links', tester: 'treasury', title: 'Pay the November M-PESA run through Daraja',
+    why: 'Salaries paid by M-PESA go out as B2C payments; each result comes back by itself and is posted once. M-PESA moves whole shillings only, so FinTrack rounds each payout down and posts the cents to payroll rounding.',
+    steps: ['Run this instead of the manual results in PR-03: release the November M-PESA pay run, then in Bank link choose Send to bank.', 'Wait a few seconds and refresh the page.'],
+    expected: ['Each employee is accepted and, after the result arrives, PAID with an M-PESA receipt. Net pay with cents is sent rounded down (35,832.50 goes as 35,832) and the employee’s net pay shows fully paid.', 'Result files show one BANK-… file per arrival with its journal (DR net salaries payable, CR M-PESA with the whole shillings, CR Payroll rounding 4980 with the cents).', 'Access log shows the decryption of payee numbers with purpose "Pay run sent to M-PESA (Daraja)".'],
+  },
+  {
+    id: 'BK-06', area: 'Banking links', tester: 'controller', title: 'M-PESA go-live checks',
+    why: 'A Daraja connection must not pay real salaries until Safaricom’s production settings are right; FinTrack lists what is missing and refuses production until the required checks pass.',
+    steps: ['Open Cash & bank → Bank connections and choose MPESA-PB.', 'Read Go-live checks, then choose Test sign-in and callback address.', 'In Change the connection pick Production and Save.', 'Choose EQ-OPS, pick Production and Save.'],
+    expected: ['In the sandbox the checks show Ready; the security credential shows a warning when it is not an encrypted value.', 'The test shows Daraja accepting the consumer key and secret, and FinTrack answering at its public address; the audit trail has BANK_CONNECTION_TESTED.', 'Production is refused with "Not ready for production:" and the reasons (the plain security credential, and DARAJA_BASE_URL pointing at the test double). The connection stays in the sandbox.', 'EQ-OPS is refused: the Equity Bank stub never goes to production.'],
+  },
+  // ── Finance intelligence ──
+  {
+    id: 'FI-01', area: 'Finance intelligence', tester: 'controller', title: 'Dashboard and an analysis that agrees with the ledger',
+    why: 'Management figures come from the ledger, and nothing is analysed until what was read agrees with it.',
+    steps: ['Open Finance intelligence → Intelligence dashboard; the month is November 2026.', 'Compare revenue and expenditure with the income statement for November 2026.', 'Open Analyses & officers and choose the analysis as of 30 Nov 2026.'],
+    expected: ['All sections show: findings, revenue and expenditure, liquidity, cash flow, collections, budgets, ageing and departments.', 'The two figures are the same.', 'Budget, Cash flow and Anomalies are Done and every total agrees with the ledger. The notes say which checks have too little history.'],
+  },
+  {
+    id: 'FI-02', area: 'Finance intelligence', tester: 'maker', control: true, title: 'You cannot investigate your own work',
+    why: 'A finding must be looked into by someone who had no part in the records.',
+    steps: ['As Amina, open Finance intelligence → Findings and choose the category Duplicate transaction.', 'Open "Manual journal may be posted twice" and follow both source transactions.', 'Look for a button to take the finding.'],
+    expected: ['Two journals of 45,000 dated 12 and 17 November, both "Ward income posted to other services, moved".', 'The page says someone else must investigate, and there is no button.'],
+  },
+  {
+    id: 'FI-03', area: 'Finance intelligence', tester: 'controller', with: 'auditor', title: 'High-risk finding closed by two people',
+    why: 'One person’s word is not enough to close a high-risk finding.',
+    steps: ['Open the finding about VH-UTIL Utilities, take it and start investigating.', 'Choose Explained, write what you found, and send it for review.', 'Look for a way to accept it yourself.', 'As the Internal Auditor, open the same finding.'],
+    expected: ['The evidence shows the budget, what is spent, ordered and requested, and the overrun of 293,300.', 'The finding is Awaiting review, and you cannot accept your own conclusion.', 'The auditor reads the finding and its history and has no buttons.'],
+  },
+  {
+    id: 'FI-04', area: 'Finance intelligence', tester: 'feesAccountant', with: 'checker', title: 'A proposed correction is only a draft',
+    why: 'The agent recommends; people post.',
+    steps: ['As Lucy, open the duplicate journal finding from FI-02.', 'Under Proposed correction choose a journal date in an open period and Create draft.', 'Open the draft journal and compare the trial balance for 4060 and 4090 before and after.'],
+    expected: ['The proposal reverses the second journal: 4060 debit 45,000 and 4090 credit 45,000.', 'The journal is a Draft in Lucy’s name; balances do not change until it is validated, approved and posted by the usual people.'],
+  },
+  {
+    id: 'FI-05', area: 'Finance intelligence', tester: 'apOfficer', control: true, title: 'People see only what they may read',
+    why: 'Intelligence must not become a way around permissions.',
+    steps: ['As the AP Officer, open the Intelligence dashboard.', 'Open Findings with every status.'],
+    expected: ['Payables and budgets show; cash, receivables and collections do not.', 'No finding about cash, receivables or payroll is listed.'],
+  },
   // ── Users and access ──
   {
     id: 'AC-01', area: 'Users and access', tester: 'controller', with: 'admin', control: true, title: 'Approve a new starter’s role',
@@ -762,6 +933,10 @@ export const SIGN_OFF: { area: string; checks: string[]; signer: string }[] = [
   { area: 'Credit control', checks: ['CC-01 to CC-06 passed', 'Status thresholds, escalation days and the large write-off threshold agreed (A-CC-*)', 'Letter wording approved, including any legal wording'], signer: 'Credit Control Manager / Finance Controller' },
   { area: 'Treasury and cash', checks: ['TR-01 to TR-06 passed', 'Rules table starting values agreed: release threshold, float and voucher limits, cashier tolerance (A-TR-*)', 'Signatories for payment and salary runs confirmed with the bank mandate'], signer: 'Treasury Manager / Finance Controller' },
   { area: 'Reconciliation and reporting governance', checks: ['GOV-01 to GOV-06 passed', 'Register owners, reviewers and frequencies agreed; support threshold for manual journals and document retention agreed (A-GOV-*)', 'Compliance calendar and due dates confirmed by finance and the tax adviser (A-GOV-05)'], signer: 'Finance Controller' },
+  { area: 'Data feeds', checks: ['FD-01 to FD-05 passed', 'Unbilled note age and time-bar warning days agreed in the rules table (A-FEED-*)', 'Submission windows confirmed with each payer', 'CliniTrack, PeopleTrack and SupplyTrack confirm they send the Increment 26 fields and events'], signer: 'Billing Manager / Claims Manager / Finance Controller' },
+  { area: 'Banking links', checks: ['BK-01 to BK-06 passed', 'Who may change a connection agreed (cash approvers)', 'Daraja production short codes, initiator and callback addresses confirmed with Safaricom (A-BANK-*)', 'Equity Bank API access requested; the stub replaced before go-live'], signer: 'Treasury Manager / Finance Controller' },
+  { area: 'Finance intelligence', checks: ['FI-01 to FI-05 passed', 'Smallest finding worth raising and lowest cash balance set in the rules table (A-FI-01, A-FI-02)', 'An officer named for each area', 'Data Protection Officer’s decision on the language model recorded (A-FI-07)'], signer: 'Finance Controller' },
+  { area: 'Tariff governance', checks: ['TAR-01 to TAR-06 passed', 'Committee size, price tolerance and review frequencies agreed (A-TAR-*)', 'CliniTrack confirms it sends service codes, quantities and unit prices on invoice lines and applies published prices'], signer: 'Tariff & Costing Manager / Finance Controller' },
   { area: 'Data protection', checks: ['DP-01 to DP-03 passed', 'Retention periods and request deadlines confirmed by counsel (A-DP-*)'], signer: 'Data Protection Officer' },
   { area: 'Users and access', checks: ['AC-01 to AC-03 passed', 'Role conflicts list and who approves access agreed (A-ACC-*)', 'Joiner, mover and leaver procedure agreed with HR (docs/runbook.md)'], signer: 'Finance Controller' },
   { area: 'Access, audit and go-live', checks: ['X-01 to X-04 passed', 'SynergyOne client registration and user emails confirmed (A-SSO-01, A-SSO-03)', 'All Fail results fixed and re-tested, or accepted in writing', 'Runbook go-live checklist complete (docs/runbook.md)'], signer: 'Finance Director' },

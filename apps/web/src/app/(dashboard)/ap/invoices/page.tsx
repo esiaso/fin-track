@@ -1,13 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api, ApInvoiceRow } from '@/lib/api';
 import { useCompany } from '@/lib/company';
 import { Card } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, useListParams } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { cn, formatAmount, formatDate } from '@/lib/utils';
@@ -22,8 +22,9 @@ const FILTERS: { label: string; q: string }[] = [
 
 export default function ApInvoicesPage() {
   const { companyId } = useCompany();
-  const [f, setF] = useState(FILTERS[0]);
-  const q = useQuery({ queryKey: ['ap-invoices', companyId, f.q], enabled: !!companyId, queryFn: () => api<{ items: ApInvoiceRow[]; total: number }>(`/ap/invoices?companyId=${companyId}${f.q}`) });
+  const list = useListParams();
+  const f = FILTERS.find((x) => x.label === list.get('show')) ?? FILTERS[0];
+  const q = useQuery({ queryKey: ['ap-invoices', companyId, f.q, list.query], enabled: !!companyId, queryFn: () => api<{ items: ApInvoiceRow[]; total: number }>(`/ap/invoices?companyId=${companyId}${f.q}&${list.query}`), placeholderData: keepPreviousData });
   return (
     <>
       <PageTitle title="Supplier invoices" crumbs={[{ label: 'Accounts payable' }, { label: 'Invoices' }]} />
@@ -31,7 +32,7 @@ export default function ApInvoicesPage() {
       <Card>
         <div className="flex flex-wrap gap-2 border-b border-stroke px-6 py-4 dark:border-stroke-dark">
           {FILTERS.map((x) => (
-            <button key={x.label} onClick={() => setF(x)} className={cn('rounded-full px-4 py-1.5 text-sm font-medium transition', f.label === x.label ? 'bg-primary text-white' : 'bg-gray-2 text-dark-4 hover:text-dark dark:bg-white/5 dark:text-dark-6')}>{x.label}</button>
+            <button key={x.label} onClick={() => list.set({ show: x.q ? x.label : '' })} className={cn('rounded-full px-4 py-1.5 text-sm font-medium transition', f.label === x.label ? 'bg-primary text-white' : 'bg-gray-2 text-dark-4 hover:text-dark dark:bg-white/5 dark:text-dark-6')}>{x.label}</button>
           ))}
           <span className="ml-auto self-center text-sm text-dark-5">{q.data?.total ?? 0} documents</span>
         </div>
@@ -53,6 +54,7 @@ export default function ApInvoicesPage() {
             {!q.isLoading && !q.data?.items.length && <EmptyRow cols={8}>No supplier invoices yet. They arrive from SupplyTrack.</EmptyRow>}
           </tbody>
         </Table>
+        <Pager {...list.pager} total={q.data?.total ?? 0} noun={['document', 'documents']} />
       </Card>
     </>
   );

@@ -26,6 +26,7 @@ test('the administrator asks, the controller approves, and conflicts are shown f
   await row.getByRole('button', { name: 'Approve' }).click();
   await expect(row).toHaveCount(0);
   await page.goto('/access/users');
+  await page.getByLabel('Search people').fill('Wanjiru New');
   await page.getByText('Wanjiru New AP Officer').first().click();
   await expect(page.getByText('AP officer', { exact: true }).first()).toBeVisible();
   expect(w.apiFailures).toEqual([]);

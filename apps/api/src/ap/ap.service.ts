@@ -268,7 +268,7 @@ export class ApService {
     return { ...inv, amountOpen: s4(dec(inv.total).minus(dec(inv.amountSettled))) };
   }
 
-  async list(user: AuthUser, q: { companyId: string; status?: string; matchStatus?: string; supplierId?: string; take?: number }) {
+  async list(user: AuthUser, q: { companyId: string; status?: string; matchStatus?: string; supplierId?: string; take: number; skip: number }) {
     assertScope(user, Permission.AP_READ, q.companyId);
     const where: Prisma.ApInvoiceWhereInput = {
       companyId: q.companyId,
@@ -277,7 +277,7 @@ export class ApService {
       supplierId: q.supplierId,
     };
     const [items, total] = await Promise.all([
-      this.prisma.apInvoice.findMany({ where, include: { supplier: { select: { code: true, name: true } } }, orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }], take: Math.min(q.take ?? 100, 500) }),
+      this.prisma.apInvoice.findMany({ where, include: { supplier: { select: { code: true, name: true } } }, orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], take: q.take, skip: q.skip }),
       this.prisma.apInvoice.count({ where }),
     ]);
     return { items: items.map((i) => ({ ...i, amountOpen: s4(dec(i.total).minus(dec(i.amountSettled))) })), total };

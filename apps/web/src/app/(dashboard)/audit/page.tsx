@@ -1,10 +1,11 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ShieldCheck, ShieldAlert } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Card, CardBody } from '@/components/ui/card';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, useListParams } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 
@@ -12,7 +13,8 @@ interface AuditRow { seq: string; occurredAt: string; actorId: string | null; ac
 
 export default function AuditPage() {
   const verify = useQuery({ queryKey: ['audit-verify'], queryFn: () => api<{ ok: boolean; checked: number; brokenAtSeq: string | null }>('/audit/verify') });
-  const rows = useQuery({ queryKey: ['audit'], queryFn: () => api<AuditRow[]>('/audit') });
+  const list = useListParams();
+  const rows = useQuery({ queryKey: ['audit', list.query], queryFn: () => api<{ items: AuditRow[]; total: number }>(`/audit?${list.query}`), placeholderData: keepPreviousData });
   const ok = verify.data?.ok;
   return (
     <>
@@ -33,7 +35,7 @@ export default function AuditPage() {
         <Table>
           <THead><tr><TH>#</TH><TH>When</TH><TH>Action</TH><TH>Entity</TH><TH>Actor</TH><TH>Hash</TH></tr></THead>
           <tbody>
-            {rows.data?.map((r) => (
+            {rows.data?.items.map((r) => (
               <TR key={r.seq}>
                 <TD>{r.seq}</TD>
                 <TD>{new Date(r.occurredAt).toLocaleString('en-KE')}</TD>
@@ -43,9 +45,10 @@ export default function AuditPage() {
                 <TD className="font-mono text-xs text-dark-5">{r.hash.slice(0, 16)}…</TD>
               </TR>
             ))}
-            {!rows.isLoading && !rows.data?.length && <EmptyRow cols={6}>No audit entries.</EmptyRow>}
+            {!rows.isLoading && !rows.data?.items.length && <EmptyRow cols={6}>No audit entries.</EmptyRow>}
           </tbody>
         </Table>
+        <Pager {...list.pager} total={rows.data?.total ?? 0} noun={['entry', 'entries']} />
       </Card>
     </>
   );

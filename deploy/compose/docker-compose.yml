@@ -28,6 +28,9 @@ x-app: &app
     JWT_SECRET: ${JWT_SECRET:?}
     PII_ENCRYPTION_KEY: ${PII_ENCRYPTION_KEY:?}
     INTEGRATION_SECRET_CLINITRACK: ${INTEGRATION_SECRET_CLINITRACK:?}
+    CLINITRACK_MESSAGES_TOKEN: ${CLINITRACK_MESSAGES_TOKEN:-}
+    CLINITRACK_INBOUND_URL: ${CLINITRACK_INBOUND_URL:-}
+    CLINITRACK_INBOUND_TOKEN: ${CLINITRACK_INBOUND_TOKEN:-}
     INTEGRATION_SECRET_SUPPLYTRACK: ${INTEGRATION_SECRET_SUPPLYTRACK:?}
     INTEGRATION_SECRET_PEOPLETRACK: ${INTEGRATION_SECRET_PEOPLETRACK:?}
     OIDC_ISSUER: ${OIDC_ISSUER:-}
@@ -47,6 +50,10 @@ x-app: &app
     S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
     S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
     S3_CREATE_BUCKET: ${S3_CREATE_BUCKET:-true}
+    # Finance intelligence (docs/finance-intelligence.md).
+    INTELLIGENCE_URL: http://intelligence:8000
+    INTELLIGENCE_SERVICE_TOKEN: ${INTELLIGENCE_SERVICE_TOKEN:?set INTELLIGENCE_SERVICE_TOKEN in .env}
+    INTELLIGENCE_DAILY_RUN: ${INTELLIGENCE_DAILY_RUN:-true}
 
 services:
   postgres:
@@ -159,6 +166,29 @@ services:
     <<: *app
     command: ["node", "dist/worker.js"]
     stop_grace_period: 60s
+
+  # Analyses what the worker sends it and answers. No database access, no published port; only the API and worker hold
+  # its token. The language model is off unless INTELLIGENCE_LLM_ENABLED=true and a key are set.
+  intelligence:
+    image: ${FINTRACK_REGISTRY:-ghcr.io/esiaso}/fintrack-intelligence:${FINTRACK_VERSION:?}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [backend]
+    logging: *logging
+    mem_limit: 2g
+    environment:
+      INTELLIGENCE_SERVICE_TOKEN: ${INTELLIGENCE_SERVICE_TOKEN:?set INTELLIGENCE_SERVICE_TOKEN in .env}
+      INTELLIGENCE_LLM_ENABLED: ${INTELLIGENCE_LLM_ENABLED:-false}
+      INTELLIGENCE_LLM_MODEL: ${INTELLIGENCE_LLM_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      start_period: 20s
 
   web:
     image: ${FINTRACK_REGISTRY:-ghcr.io/esiaso}/fintrack-web:${FINTRACK_VERSION:?}

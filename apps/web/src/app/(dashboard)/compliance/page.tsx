@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Stat } from '@/components/ui/stat';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { ExportButtons } from '@/components/export-buttons';
@@ -33,6 +34,7 @@ export default function ComplianceCalendarPage() {
   const items = useMemo(() => q.data?.items ?? [], [q.data]);
   const item = items.find((i) => i.id === selected) ?? null;
   const s = q.data?.summary;
+  const paged = usePagedRows(items, `${range.from} ${range.to}`);
   return (
     <>
       <PageTitle
@@ -62,7 +64,7 @@ export default function ComplianceCalendarPage() {
             <Table>
               <THead><tr><TH>Due</TH><TH>Obligation</TH><TH>Period</TH><TH className="text-right">Amount</TH><TH>Owner</TH><TH>State</TH></tr></THead>
               <tbody>
-                {items.map((i) => (
+                {paged.rows.map((i) => (
                   <TR key={i.id} data-testid={`due-${i.code}-${i.periodLabel}`} className={`cursor-pointer ${selected === i.id ? 'bg-gray-2 dark:bg-white/5' : ''}`} onClick={() => setSelected(i.id)}>
                     <TD className="whitespace-nowrap">{formatDate(i.dueDate)}</TD>
                     <TD className="font-medium text-dark dark:text-white">{i.name}<div className="text-xs font-normal text-dark-5">{i.authority}</div></TD>
@@ -75,6 +77,7 @@ export default function ComplianceCalendarPage() {
                 {!items.length && <EmptyRow cols={6}>{q.isLoading ? 'Loading…' : 'Nothing due in this range. Add obligations to build the calendar.'}</EmptyRow>}
               </tbody>
             </Table>
+            <Pager {...paged.pager} noun={['item', 'items']} />
           </div>
         </Card>
         <div className="space-y-4 2xl:space-y-7">

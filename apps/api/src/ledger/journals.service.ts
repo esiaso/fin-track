@@ -203,15 +203,16 @@ export class JournalsService {
     return j;
   }
 
-  async list(user: AuthUser, q: { companyId: string; status?: string; from?: string; to?: string; take?: number; skip?: number }) {
+  async list(user: AuthUser, q: { companyId: string; status?: string; from?: string; to?: string; search?: string; take: number; skip: number }) {
     assertScope(user, Permission.LEDGER_READ, q.companyId);
     const where: Prisma.JournalWhereInput = {
       companyId: q.companyId,
       status: q.status as Journal['status'] | undefined,
       journalDate: q.from || q.to ? { gte: q.from ? new Date(q.from) : undefined, lte: q.to ? new Date(q.to) : undefined } : undefined,
+      ...(q.search ? { OR: (['journalNo', 'description', 'sourceEntityId'] as const).map((k) => ({ [k]: { contains: q.search, mode: 'insensitive' as const } })) } : {}),
     };
     const [items, total] = await Promise.all([
-      this.prisma.journal.findMany({ where, orderBy: [{ journalDate: 'desc' }, { createdAt: 'desc' }], take: Math.min(q.take ?? 50, 200), skip: q.skip ?? 0 }),
+      this.prisma.journal.findMany({ where, orderBy: [{ journalDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], take: q.take, skip: q.skip }),
       this.prisma.journal.count({ where }),
     ]);
     return { items, total };

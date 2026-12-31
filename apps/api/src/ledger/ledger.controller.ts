@@ -8,7 +8,8 @@ import { JournalsService } from './journals.service';
 import { PeriodsService } from './periods.service';
 import { AccountsService } from './accounts.service';
 import { CreateJournalDto, ReverseJournalDto } from './dto/journal.dto';
-import { CashFlowClassDto, CreateAccountDto, CreatePeriodDto, PeriodTransitionDto } from './dto/ledger.dto';
+import { CashFlowClassDto, CreateAccountDto, CreatePeriodDto, PeriodTransitionDto, RevenueMappingDto } from './dto/ledger.dto';
+import { paging } from '../common/paging';
 
 @ApiTags('ledger')
 @ApiBearerAuth()
@@ -45,6 +46,22 @@ export class LedgerController {
   @ApiOperation({ summary: 'Set the cash flow statement section of a balance sheet account (null: derive it from the account\'s use)' })
   setCashFlowClass(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CashFlowClassDto) {
     return this.accounts.setCashFlowClass(u, id, dto.cashFlowClass ?? null);
+  }
+
+  @Get('revenue-mappings')
+  @RequirePermissions(Permission.LEDGER_READ)
+  @ApiOperation({ summary: 'The revenue account each service type posts to, and the invoices waiting for one' })
+  @ApiQuery({ name: 'companyId' })
+  revenueMappings(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string) {
+    return this.accounts.revenueMappings(u, companyId);
+  }
+
+  @Post('revenue-mappings')
+  @HttpCode(200)
+  @RequirePermissions(Permission.ACCOUNT_MANAGE)
+  @ApiOperation({ summary: 'Set the revenue account a service type posts to, for invoices and credit notes booked from now on' })
+  setRevenueMapping(@CurrentUser() u: AuthUser, @Body() dto: RevenueMappingDto) {
+    return this.accounts.setRevenueMapping(u, dto);
   }
 
   @Get('periods')
@@ -87,6 +104,7 @@ export class LedgerController {
   @ApiQuery({ name: 'status', required: false })
   @ApiQuery({ name: 'from', required: false })
   @ApiQuery({ name: 'to', required: false })
+  @ApiQuery({ name: 'search', required: false, description: 'Part of the journal number, description or source reference' })
   @ApiQuery({ name: 'take', required: false })
   @ApiQuery({ name: 'skip', required: false })
   listJournals(
@@ -95,10 +113,11 @@ export class LedgerController {
     @Query('status') status?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('search') search?: string,
     @Query('take') take?: string,
     @Query('skip') skip?: string,
   ) {
-    return this.journals.list(u, { companyId, status, from, to, take: take ? Number(take) : undefined, skip: skip ? Number(skip) : undefined });
+    return this.journals.list(u, { companyId, status, from, to, search: search?.trim(), ...paging(take, skip) });
   }
 
   @Get('journals/:id')

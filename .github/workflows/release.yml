@@ -1,5 +1,5 @@
 name: Release
-# Builds the API (also the worker and migration) and web images for a version tag (v1.2.3), scans them, and
+# Builds the API (also the worker and migration), web and intelligence images for a version tag (v1.2.3), scans them, and
 # publishes them to GitHub Container Registry with an SBOM and build provenance. Deploying a release is a separate,
 # approved step (docs/deployment.md): migrations first, then the API and worker, then the web app.
 on:
@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        app: [api, web]
+        app: [api, web, intelligence]
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/fintrack-${{ matrix.app }}
       VERSION: ${{ inputs.version || github.ref_name }}

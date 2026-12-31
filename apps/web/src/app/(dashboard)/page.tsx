@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { BookOpenCheck, Inbox, AlertTriangle, CalendarCheck2, ArrowUpRight } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { api, InboxEvent, Journal, Period, TrialBalance } from '@/lib/api';
+import { api, Journal, Period, TrialBalance } from '@/lib/api';
 import { useCompany } from '@/lib/company';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/badge';
@@ -38,8 +38,8 @@ export default function DashboardPage() {
   const pending = useQuery({ queryKey: ['journals', companyId, 'APPROVED'], enabled, queryFn: () => api<{ total: number }>(`/journals?companyId=${companyId}&status=APPROVED&take=1`) });
   const periods = useQuery({ queryKey: ['periods', companyId], enabled, queryFn: () => api<Period[]>(`/periods?companyId=${companyId}`) });
   const tb = useQuery({ queryKey: ['tb', companyId], enabled, queryFn: () => api<TrialBalance>(`/reports/trial-balance?companyId=${companyId}`) });
-  const dead = useQuery({ queryKey: ['inbox', 'DEAD_LETTER'], queryFn: () => api<InboxEvent[]>(`/integration/inbox?status=DEAD_LETTER`), retry: false });
-  const processed = useQuery({ queryKey: ['inbox', 'PROCESSED'], queryFn: () => api<InboxEvent[]>(`/integration/inbox?status=PROCESSED`), retry: false });
+  const dead = useQuery({ queryKey: ['inbox', 'DEAD_LETTER', 'count'], queryFn: () => api<{ total: number }>(`/integration/inbox?status=DEAD_LETTER&take=1`), retry: false });
+  const processed = useQuery({ queryKey: ['inbox', 'PROCESSED', 'count'], queryFn: () => api<{ total: number }>(`/integration/inbox?status=PROCESSED&take=1`), retry: false });
 
   const byType = Object.entries(
     (tb.data?.rows ?? []).reduce<Record<string, number>>((acc, r) => {
@@ -58,8 +58,8 @@ export default function DashboardPage() {
       {error ? <ErrorNotice error={error} /> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:gap-7">
         <Stat icon={BookOpenCheck} tone="#BE185D" label="Posted journals" value={String(posted.data?.total ?? '—')} hint={`${pending.data?.total ?? 0} awaiting posting`} />
-        <Stat icon={Inbox} tone="#22AD5C" label="Events processed" value={processed.data ? String(processed.data.length) : '—'} hint="latest 50" />
-        <Stat icon={AlertTriangle} tone="#F23030" label="Dead-lettered events" value={dead.data ? String(dead.data.length) : '—'} hint="needs review" />
+        <Stat icon={Inbox} tone="#22AD5C" label="Events processed" value={processed.data ? String(processed.data.total) : '—'} hint="in total" />
+        <Stat icon={AlertTriangle} tone="#F23030" label="Dead-lettered events" value={dead.data ? String(dead.data.total) : '—'} hint="needs review" />
         <Stat icon={CalendarCheck2} tone="#F59E0B" label="Current period" value={openPeriod?.code ?? '—'} hint={openPeriod ? 'open' : 'no open period'} />
       </div>
 

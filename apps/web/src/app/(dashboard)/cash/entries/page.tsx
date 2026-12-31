@@ -8,6 +8,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatAmount, formatDate } from '@/lib/utils';
@@ -36,6 +37,7 @@ export default function EntriesAndTransfers() {
   const drafts = (entries.data ?? []).filter((e) => e.status === 'DRAFT');
   const done = (entries.data ?? []).filter((e) => e.status !== 'DRAFT');
 
+  const paged = usePagedRows(done);
   return (
     <>
       <PageTitle title="Bank entries & transfers" crumbs={[{ label: 'Cash & bank', href: '/cash' }, { label: 'Bank entries & transfers' }]} />
@@ -120,7 +122,7 @@ export default function EntriesAndTransfers() {
           <Table>
             <THead><tr><TH>Entry</TH><TH>Account</TH><TH>Description</TH><TH>Posted against</TH><TH className="text-right">Amount</TH><TH>Status</TH></tr></THead>
             <tbody>
-              {done.slice(0, 50).map((e) => (
+              {paged.rows.map((e) => (
                 <TR key={e.id}>
                   <TD className="font-medium text-dark dark:text-white">{e.entryNo}<div className="text-xs font-normal">{formatDate(e.entryDate)}</div></TD>
                   <TD>{e.bankAccount?.code}</TD>
@@ -133,6 +135,7 @@ export default function EntriesAndTransfers() {
               {!entries.isLoading && !done.length && <EmptyRow cols={6}>None yet.</EmptyRow>}
             </tbody>
           </Table>
+          <Pager {...paged.pager} noun={['entry', 'entries']} />
         </div>
       </Card>
     </>

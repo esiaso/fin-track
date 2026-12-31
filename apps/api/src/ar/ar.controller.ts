@@ -9,6 +9,7 @@ import { ClaimsService } from './claims.service';
 import { ReceiptsService } from './receipts.service';
 import { CollectionsService } from './collections.service';
 import { ActivityDto, AllocateDto, CreateRemittanceDto, DecisionDto, DisputeDto, PayerDto, PromiseDto, ProvisionRunDto, ReasonDto, ResolveDto, TransferDto, WriteOffDto } from './dto/ar.dto';
+import { paging } from '../common/paging';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const party = (p?: string) => (p === 'PAYER' || p === 'PATIENT' ? p : undefined);
@@ -84,8 +85,10 @@ export class ArController {
   @ApiQuery({ name: 'patientRef', required: false })
   @ApiQuery({ name: 'status', required: false })
   @ApiQuery({ name: 'search', required: false })
-  invoices(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('payerId') payerId?: string, @Query('patientRef') patientRef?: string, @Query('status') status?: string, @Query('search') search?: string) {
-    return this.ar.listInvoices(u, { companyId, payerId, patientRef, status, search });
+  @ApiQuery({ name: 'take', required: false, description: 'Rows per page, at most 200' })
+  @ApiQuery({ name: 'skip', required: false, description: 'Rows to pass over' })
+  invoices(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('payerId') payerId?: string, @Query('patientRef') patientRef?: string, @Query('status') status?: string, @Query('search') search?: string, @Query('take') take?: string, @Query('skip') skip?: string) {
+    return this.ar.listInvoices(u, { companyId, payerId, patientRef, status, search, ...paging(take, skip, 100) });
   }
 
   @Get('invoices/:id')
@@ -120,8 +123,10 @@ export class ArController {
   @ApiQuery({ name: 'companyId' })
   @ApiQuery({ name: 'status', required: false })
   @ApiQuery({ name: 'payerId', required: false })
-  claimList(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('status') status?: string, @Query('payerId') payerId?: string) {
-    return this.claims.list(u, { companyId, status, payerId });
+  @ApiQuery({ name: 'take', required: false, description: 'Rows per page, at most 200' })
+  @ApiQuery({ name: 'skip', required: false, description: 'Rows to pass over' })
+  claimList(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('status') status?: string, @Query('payerId') payerId?: string, @Query('take') take?: string, @Query('skip') skip?: string) {
+    return this.claims.list(u, { companyId, status, payerId, ...paging(take, skip) });
   }
 
   @Get('claims/:id')
@@ -137,8 +142,10 @@ export class ArController {
   @ApiQuery({ name: 'status', required: false })
   @ApiQuery({ name: 'party', required: false, enum: ['PAYER', 'PATIENT'] })
   @ApiQuery({ name: 'payerId', required: false })
-  remittances(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('status') status?: string, @Query('party') p?: string, @Query('payerId') payerId?: string) {
-    return this.receipts.list(u, { companyId, status, party: party(p), payerId });
+  @ApiQuery({ name: 'take', required: false, description: 'Rows per page, at most 200' })
+  @ApiQuery({ name: 'skip', required: false, description: 'Rows to pass over' })
+  remittances(@CurrentUser() u: AuthUser, @Query('companyId', ParseUUIDPipe) companyId: string, @Query('status') status?: string, @Query('party') p?: string, @Query('payerId') payerId?: string, @Query('take') take?: string, @Query('skip') skip?: string) {
+    return this.receipts.list(u, { companyId, status, party: party(p), payerId, ...paging(take, skip) });
   }
 
   @Get('remittances/:id')

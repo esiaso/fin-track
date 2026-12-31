@@ -6,6 +6,7 @@ import { api, MatchExceptionRow } from '@/lib/api';
 import { useCompany } from '@/lib/company';
 import { Card } from '@/components/ui/card';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatAmount, formatDate } from '@/lib/utils';
@@ -13,6 +14,7 @@ import { formatAmount, formatDate } from '@/lib/utils';
 export default function ExceptionsPage() {
   const { companyId } = useCompany();
   const q = useQuery({ queryKey: ['ap-exceptions', companyId], enabled: !!companyId, queryFn: () => api<MatchExceptionRow[]>(`/ap/exceptions?companyId=${companyId}`) });
+  const paged = usePagedRows(q.data);
   return (
     <>
       <PageTitle title="Match exceptions" crumbs={[{ label: 'Accounts payable' }, { label: 'Exceptions' }]} />
@@ -21,7 +23,7 @@ export default function ExceptionsPage() {
         <Table>
           <THead><tr><TH>Raised</TH><TH>Invoice</TH><TH>Supplier</TH><TH>Type</TH><TH>Detail</TH><TH className="text-right">Invoice total</TH></tr></THead>
           <tbody>
-            {q.data?.map((e) => (
+            {paged.rows.map((e) => (
               <TR key={e.id}>
                 <TD>{formatDate(e.createdAt)}</TD>
                 <TD><Link className="font-medium text-primary" href={`/ap/invoices/${e.invoiceId}`}>{e.invoice?.invoiceNumber}</Link></TD>
@@ -34,6 +36,7 @@ export default function ExceptionsPage() {
             {!q.isLoading && !q.data?.length && <EmptyRow cols={6}>No open exceptions.</EmptyRow>}
           </tbody>
         </Table>
+        <Pager {...paged.pager} noun={['exception', 'exceptions']} />
       </Card>
     </>
   );

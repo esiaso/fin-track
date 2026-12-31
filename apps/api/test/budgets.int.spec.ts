@@ -298,7 +298,7 @@ describe('Budgets & vote heads', () => {
     expect((await drugs()).committed).toBe(before.committed); // not counted yet
     const out = (await position()).outsideBudget;
     expect(out.unconvertedCount).toBe(before0.unconvertedCount + 2);
-    const listed = (await http.get(`/api/v1/budgets/commitments?companyId=${cid()}&exceptions=true`).set(auth(u().auditor)).expect(200)).body.find((c: { documentNo: string }) => c.documentNo === `${poNo}/1`);
+    const listed = (await http.get(`/api/v1/budgets/commitments?companyId=${cid()}&exceptions=true`).set(auth(u().auditor)).expect(200)).body.items.find((c: { documentNo: string }) => c.documentNo === `${poNo}/1`);
     expect(listed.baseOpen).toBeNull();
 
     // a rate older than the maximum age does not count; approving one for 10 November converts both lines

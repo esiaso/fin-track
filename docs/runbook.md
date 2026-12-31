@@ -65,6 +65,37 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 8. The legal and finance sign-offs listed in [assumptions.md](assumptions.md) are recorded.
 9. A restore from backup has been rehearsed with `deploy/scripts/restore-check.sh` (integrity check passes), and the restore time is within the target (A-OPS-06).
 10. The production images come from a tagged release (scanned, with SBOM), and the database roles are set up from `deploy/postgres/roles.sql` with the API and worker connecting as `fintrack_app`.
+11. M-PESA (Daraja), for each M-PESA account that pays or collects; see *M-PESA go-live* below.
+
+### M-PESA go-live
+
+FinTrack checks the settings it can see and refuses to move a Daraja connection to production until the required ones pass (*Cash & bank → Bank connections → Go-live checks*, or `GET /api/v1/banking/connections/:id/readiness`). A sent run is checked again before any money moves. The Equity Bank stub can never be moved to production.
+
+Before go-live, with Safaricom:
+1. The Daraja app is approved for production with the B2C (and, for collections, C2B) products, and Safaricom has issued the production consumer key and secret.
+2. The B2C initiator exists on the M-PESA org portal with the *B2C ORG API initiator* role. Its password is encrypted with Safaricom's **production** certificate and base64-encoded: that is the security credential (344 characters for a 2048-bit certificate). The sandbox certificate does not work in production. FinTrack refuses a credential that is not an encrypted value.
+3. The B2C utility account is funded, and the paybill or till that collects is known.
+
+On the server:
+4. `PUBLIC_API_URL` is the public HTTPS address Safaricom can reach. It must not contain words Safaricom blocks (mpesa, m-pesa, safaricom, exe, exec, cmd, sql, query), or a private address.
+5. `DARAJA_BASE_URL` is **not** set (it points FinTrack at the test double).
+6. `DARAJA_CALLBACK_IPS` lists Safaricom's callback addresses (recommended; a warning otherwise).
+
+In FinTrack, by a cash approver:
+7. Enter the production short codes, initiator name and credentials, and switch the connection to Production. FinTrack lists anything that stops it.
+8. Choose **Register paybill URLs** (the registration is cleared whenever the environment or a short code changes).
+9. Choose **Test sign-in and callback address**: Daraja must accept the consumer key and secret, and FinTrack must answer at its public address. No money moves; the test is in the audit trail.
+10. Pay one small salary or supplier item through the run, check the receipt on the M-PESA portal, and confirm one paybill payment appears under *M-PESA paybill*. Record both in the go-live log.
+
+### CliniTrack prices go-live
+
+CliniTrack owns the price list (A-TAR-01, A-TAR-09). In this order:
+
+1. Upgrade FinTrack, then CliniTrack. An older FinTrack acknowledges and drops the price list; if that happened, use *Resend prices to FinTrack* on CliniTrack's Integration screen after the upgrade.
+2. Check under *Tariff → Chargemaster* that CliniTrack's services and prices have arrived. The audit log lists payers that CliniTrack prices for and FinTrack does not have (`unknownPayers`): add them, then resend.
+3. In CliniTrack set `FINTRACK_INBOUND_TOKEN`; in FinTrack set `CLINITRACK_INBOUND_URL` (CliniTrack's API address followed by `/api/v1/integration/inbound/fintrack`) and `CLINITRACK_INBOUND_TOKEN` (the same token), for the API and the worker. From then on an approved price change starts only when CliniTrack accepts it.
+
+A price change that stays *Waiting for CliniTrack* shows the last problem on its page; one *Refused by CliniTrack* shows the reason and can be sent again once that is put right.
 
 ## 3. Monitoring
 
@@ -76,11 +107,12 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 | Inbox processing | `fintrack_inbox_events_total`; *Integration* screen | Any dead-lettered event; inbox backlog older than 15 minutes |
 | Audit chain | `GET /api/v1/audit/verify` (daily) | `valid` is false |
 | Exchange rates | *Exchange rates*; dead-lettered events with `FX_RATE_MISSING` | No approved rate for a currency in use for more than 2 business days |
+| Finance intelligence | *Analyses & officers*; worker log | The daily analysis failed or is partly done two days running, or a result was refused |
 | Data protection | *Data protection* screens | A retention run failed, or a data request is overdue |
 
 ## 4. Routine operations
 
-* **Dead-lettered events.** Open *Integration*, read the error, and fix the cause: usually a missing mapping, a closed period or a source-side defect. Then replay the event (`POST /api/v1/integration/inbox/{id}/replay`). Replays never double-post.
+* **Dead-lettered events.** Open *Integration*, read the error, and fix the cause: usually a missing mapping, a closed period or a source-side defect. A missing `REVENUE:` mapping is set under *General ledger → Revenue accounts*. Then replay the event (`POST /api/v1/integration/inbox/{id}/replay`). Replays never double-post.
 * **Exchange rates.** Each business day Treasury imports the CBK indicative rates file (*Exchange rates → Import daily rates*) and a Finance Controller or Chief Accountant approves it. A corrected rate is entered for the same day and approved; it replaces the old one for postings from then on. Events that dead-lettered for a missing rate are replayed after approval.
 * **Period close.** Approve the month-end closing rates, then prepare and approve the *FX revaluation* as at the last day of the month (it reverses on the first day of the next). Soft-close the period, clear the exception queues (AP matching, unapplied cash, unreconciled bank lines), check the trial balance and the sub-ledger reconciliations, then lock.
 * **Encryption key rotation (`PII_ENCRYPTION_KEY`).** Not yet automated (assumption A-OPS-02). Until it is, the key stays in KMS with access restricted to the deployment pipeline.
@@ -93,6 +125,7 @@ Limits are per caller per minute. A caller is the bearer token when there is one
 * **Sign-in fails for everyone.** Check `GET /api/v1/auth/config` (`enabled: false` means the provider cannot be reached or reports a different issuer), then the API log for `SSO_UNAVAILABLE`.
 * **Backups.** Check each morning that last night's dump and the off-site copy succeeded (`/var/log/fintrack-backup.log`; alert on a failure, or on `/srv/fintrack/wal` not changing for 15 minutes). Every quarter, run the restore rehearsal (`deploy/scripts/restore-check.sh`) on the latest dump and record the time taken.
 * **Releases.** Follow the release checklist in [deployment.md](deployment.md). A vulnerability that blocks a release is fixed by updating the dependency or base image; accepting it instead needs IT security's written agreement and an entry in `.trivyignore` with a review date.
+* **Finance intelligence.** An analysis that says a part *does not agree* with the ledger has stopped that part on purpose: compare the two totals shown, find the journal or sub-ledger record behind the difference, then choose *Analyse now*. If every analysis fails, check that the `intelligence` container is healthy and has the same `INTELLIGENCE_SERVICE_TOKEN` as the API and worker. FinTrack works normally without it.
 * **Reports.** Scheduled packs run from the worker. A failed run shows on *Reports → Schedules* and can be re-run with *Run now*.
 
 ## 5. Incidents
@@ -110,10 +143,13 @@ The browser suite (`apps/web/e2e`, Playwright) runs against the UAT company ([ua
 * Every page as an auditor, an AP officer, a data protection officer and an accountant: no server errors, crashes or outside requests. "Not permitted" is expected on pages outside a role.
 * A manual journal from draft to posted. The maker cannot approve their own journal; a second person approves and posts.
 * A supplier payment run: the AP officer prepares it and cannot approve it; the chief accountant approves; treasury releases it and records the payment.
+* A finance intelligence finding opened to its source journals; the person who entered them cannot investigate it, and another officer closes it.
 * An unmatched corporate remittance applied to invoice lines: applying more than was received is refused, and the rest stays unapplied.
+* The *On this page* menu on long pages: it lists the page's sections, jumps to them, and can be hidden.
+* Numbered pages on long lists: the oldest audit entry can be reached, and going back returns to the page a record was opened from.
 * Signed-out visitors are sent to sign-in, and pages carry the security headers.
 
-CI runs the suite on every pull request, on a freshly migrated database with the UAT company built. To run it locally, use a fresh database with the API, worker and web app running against it (`next start`, so the production CSP applies):
+CI runs the suite on every pull request, on a freshly migrated database with the UAT company built. To run it locally, use a fresh database with the API, worker, intelligence engine and web app running against it (`INTELLIGENCE_DAILY_RUN=false` on the worker; `next start`, so the production CSP applies):
 
 ```bash
 pnpm --filter @fintrack/api uat:build

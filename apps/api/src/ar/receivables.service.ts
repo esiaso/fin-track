@@ -13,6 +13,7 @@ import { HandlerResult, NonRetryableError } from '../integration/handlers/handle
 import { addDays, arControlKey, bumpItem, daysBetween, dec, iso, itemOpen, lockItems, resolveAccounts, s4, sumDec } from './ar-common';
 import { AGEING_BUCKETS, bucketFor } from './remittance-matching';
 import { logAccess } from '../privacy/access-log';
+import { PriceCheckService } from '../tariff/price-check.service';
 
 type Facility = { id: string; companyId: string; company: { id: string; code: string; baseCurrency: string } };
 
@@ -34,6 +35,7 @@ export class ReceivablesService {
     private readonly journals: JournalsService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly priceCheck: PriceCheckService,
   ) {}
 
   // ═════════════ ingestion (called by CliniTrack handlers inside the inbox transaction) ═════════════
@@ -135,21 +137,31 @@ export class ReceivablesService {
         patientRef: p.patient_ref ?? null,
         memberRef: selfPay ? null : p.debtor_ref,
         encounterRef: p.encounter_ref ?? null,
+        schemeCode: p.scheme_code ?? null,
+        clinicalSignoffAt: p.clinical_signoff_at ? new Date(p.clinical_signoff_at) : null,
+        finalizedAt: p.finalized_at ? new Date(p.finalized_at) : ev.occurredAt,
         total: s4(total),
         status: 'POSTED',
         journalId: journal.id,
       },
     });
     const payerDue = addDays(invoiceDate, payer?.creditTermsDays ?? 0);
+    const created = [];
     for (const [idx, l] of split.entries()) {
       const line = await tx.arInvoiceLine.create({
-        data: { invoiceId: inv.id, lineNo: idx + 1, sourceLineId: l.line_id, serviceLine: l.service_line, revenueKey: l.revenue_mapping_key, departmentId: l.department_code ? deptByCode.get(l.department_code) ?? null : null, amount: s4(l.amount), doctorRef: l.doctor_ref ?? null },
+        data: {
+          invoiceId: inv.id, lineNo: idx + 1, sourceLineId: l.line_id, serviceLine: l.service_line, revenueKey: l.revenue_mapping_key, departmentId: l.department_code ? deptByCode.get(l.department_code) ?? null : null, amount: s4(l.amount), doctorRef: l.doctor_ref ?? null,
+          serviceCode: l.service_code ?? null, quantity: l.quantity ?? null, unitPrice: l.unit_price ?? null,
+        },
       });
+      created.push(line);
       const base = { companyId: company.id, invoiceId: inv.id, lineId: line.id, currency: p.currency, fxRate };
       if (l.payer.gt(0)) await tx.arItem.create({ data: { ...base, party: 'PAYER', debtorType: p.debtor_type, payerId: payer!.id, amount: s4(l.payer), dueDate: payerDue } });
       if (l.patient.gt(0)) await tx.arItem.create({ data: { ...base, party: 'PATIENT', debtorType: 'PATIENT', patientRef: p.patient_ref!, amount: s4(l.patient), dueDate: invoiceDate } });
     }
     traces.push({ targetType: 'AR_INVOICE', targetId: inv.id });
+    // Increment 25: billed prices against the approved tariff for the invoice date; differences are flagged the same day.
+    await this.priceCheck.check(tx, { id: inv.id, companyId: company.id, facilityId: f.id, invoiceNumber: inv.invoiceNumber, invoiceDate, currency: p.currency, payerId: payer?.id ?? null, schemeCode: p.scheme_code ?? null, sourceEntityId: ev.sourceEntityId }, created);
     await this.outbox.add(tx, { aggregateType: 'ar_invoice', aggregateId: inv.id, eventType: 'fintrack.ar_invoice.posted', payload: { invoiceId: inv.id, invoiceNumber: inv.invoiceNumber, version: ev.sourceVersion, journalId: journal.id }, correlationId: ev.correlationId });
     return { traces };
   }
@@ -346,11 +358,11 @@ export class ReceivablesService {
     return this.prisma.payer.findMany({ where: { companyId }, orderBy: { name: 'asc' } });
   }
 
-  async upsertPayer(user: AuthUser, input: { companyId: string; code: string; name: string; type: Prisma.PayerCreateInput['type']; creditTermsDays: number; active?: boolean }) {
+  async upsertPayer(user: AuthUser, input: { companyId: string; code: string; name: string; type: Prisma.PayerCreateInput['type']; creditTermsDays: number; submissionWindowDays?: number | null; active?: boolean }) {
     assertScope(user, Permission.AR_APPROVE, input.companyId);
     if (input.type === 'PATIENT') throw new DomainError('INVALID_PAYER_TYPE', 'Patients are not payers; self-pay invoices use the patient reference');
     return this.prisma.tx(async (tx) => {
-      const data = { name: input.name, type: input.type, creditTermsDays: input.creditTermsDays, active: input.active ?? true };
+      const data = { name: input.name, type: input.type, creditTermsDays: input.creditTermsDays, active: input.active ?? true, ...(input.submissionWindowDays !== undefined ? { submissionWindowDays: input.submissionWindowDays } : {}) };
       const p = await tx.payer.upsert({ where: { companyId_code: { companyId: input.companyId, code: input.code } }, update: data, create: { companyId: input.companyId, code: input.code, ...data } });
       await this.audit.record(tx, { actorId: user.id, action: 'AR_PAYER_UPSERTED', entityType: 'payer', entityId: p.id, companyId: input.companyId, data });
       return p;
@@ -359,7 +371,7 @@ export class ReceivablesService {
 
   // ═════════════ queries ═════════════
 
-  async listInvoices(user: AuthUser, q: { companyId: string; payerId?: string; patientRef?: string; status?: string; search?: string; take?: number }) {
+  async listInvoices(user: AuthUser, q: { companyId: string; payerId?: string; patientRef?: string; status?: string; search?: string; take: number; skip: number }) {
     assertScope(user, Permission.AR_READ, q.companyId);
     const where: Prisma.ArInvoiceWhereInput = {
       companyId: q.companyId,
@@ -369,7 +381,7 @@ export class ReceivablesService {
       invoiceNumber: q.search ? { contains: q.search, mode: 'insensitive' } : undefined,
     };
     const [rows, total] = await Promise.all([
-      this.prisma.arInvoice.findMany({ where, include: { payer: { select: { code: true, name: true } }, items: true, claims: { select: { claimNumber: true, status: true } } }, orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }], take: Math.min(q.take ?? 100, 500) }),
+      this.prisma.arInvoice.findMany({ where, include: { payer: { select: { code: true, name: true } }, items: true, claims: { select: { claimNumber: true, status: true } } }, orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], take: q.take, skip: q.skip }),
       this.prisma.arInvoice.count({ where }),
     ]);
     if (q.patientRef) await logAccess(this.prisma, user, { companyId: q.companyId, action: 'VIEW', subjectType: 'PATIENT', subjectRef: q.patientRef, resource: 'ar.invoices', recordCount: rows.length });
@@ -414,7 +426,7 @@ export class ReceivablesService {
   openItemsFor(tx: Tx | PrismaService, companyId: string, k: DebtorKey, invoiceId?: string) {
     return tx.arItem.findMany({
       where: { companyId, party: k.party, payerId: k.party === 'PAYER' ? k.payerId! : undefined, patientRef: k.party === 'PATIENT' ? k.patientRef! : undefined, status: { in: ['POSTED', 'PARTIALLY_SETTLED'] }, invoiceId },
-      include: { invoice: { select: { invoiceNumber: true } }, line: { select: { lineNo: true, sourceLineId: true } } },
+      include: { invoice: { select: { invoiceNumber: true, encounterRef: true } }, line: { select: { lineNo: true, sourceLineId: true } } },
       orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     });
   }

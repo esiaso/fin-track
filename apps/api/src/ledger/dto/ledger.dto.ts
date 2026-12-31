@@ -24,6 +24,12 @@ export class PeriodTransitionDto {
   @ApiPropertyOptional({ description: 'Required when reopening' }) @IsOptional() @IsString() @Length(3, 500) reason?: string;
 }
 
+export class RevenueMappingDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() companyId!: string;
+  @ApiProperty({ example: 'IMAGING', description: 'Service type as CliniTrack bills it, without the REVENUE: prefix' }) @Matches(/^[A-Z0-9_]{2,60}$/) key!: string;
+  @ApiProperty({ format: 'uuid', description: 'An active, postable revenue account' }) @IsUUID() accountId!: string;
+}
+
 export class CashFlowClassDto {
   @ApiPropertyOptional({ enum: CashFlowClass, nullable: true, description: 'Null returns the account to the class derived from its use' }) @IsOptional() @IsEnum(CashFlowClass) cashFlowClass?: CashFlowClass | null;
 }

@@ -8,6 +8,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatDate } from '@/lib/utils';
@@ -44,6 +45,7 @@ export default function ExchangeRatesPage() {
     if (f) setCsv(await f.text());
   };
 
+  const paged = usePagedRows(history, currency);
   return (
     <>
       <PageTitle title="Exchange rates" crumbs={[{ label: 'General ledger', href: '/journals' }, { label: 'Exchange rates' }]} />
@@ -128,7 +130,7 @@ export default function ExchangeRatesPage() {
           <Table>
             <THead><tr><TH>Currency</TH><TH>Rate date</TH><TH className="text-right">Rate</TH><TH>Source</TH><TH>Status</TH><TH>Decided</TH></tr></THead>
             <tbody>
-              {history.slice(0, 200).map((r) => (
+              {paged.rows.map((r) => (
                 <TR key={r.id}>
                   <TD className="font-medium text-dark dark:text-white">{r.currency}</TD>
                   <TD>{formatDate(r.rateDate)}</TD>
@@ -141,6 +143,7 @@ export default function ExchangeRatesPage() {
               {!rates.isLoading && !history.length && <EmptyRow cols={6}>No rates yet.</EmptyRow>}
             </tbody>
           </Table>
+          <Pager {...paged.pager} noun={['rate', 'rates']} />
         </div>
       </Card>
     </>

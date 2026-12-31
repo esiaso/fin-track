@@ -293,8 +293,11 @@ export class ReceiptsService {
   /**
    * clinitrack.payment.received: patient payment at the cashier. Posted to unapplied, then applied to the patient's
    * open items (the named invoice first, then oldest due). Anything left is held as a patient deposit.
+   * A payment that names its visit (encounter_ref) settles only that visit's invoices: patients pay before the bill is
+   * closed, so the invoice usually comes later and takes the money then (applyHeldForVisit).
    */
   async ingestPatientPayment(tx: Tx, ev: InboxEvent, f: { id: string; companyId: string; company: { baseCurrency: string } }, p: PatientPaymentPayload): Promise<HandlerResult> {
+    if (p.encounter_ref) await this.lockVisit(tx, f.companyId, p.encounter_ref);
     const currency = p.currency.toUpperCase();
     const foreign = currency !== f.company.baseCurrency;
     const amount = d(p.amount);
@@ -303,15 +306,49 @@ export class ReceiptsService {
       method: p.method === 'BANK_TRANSFER' ? 'BANK_TRANSFER' : p.method, bankMappingKey: foreign ? `BANK:${currency}` : BANK_FOR_METHOD[p.method], description: `Patient receipt ${p.receipt_number}`,
       source: { system: ev.sourceSystem, entityId: ev.sourceEntityId, entityType: ev.sourceEntityType, eventId: ev.id, correlationId: ev.correlationId, version: ev.sourceVersion },
     });
-    if (p.cashier_session_id) await tx.remittance.update({ where: { id: rem.id }, data: { cashierSessionRef: p.cashier_session_id } });
+    if (p.cashier_session_id || p.payment_reference || p.encounter_ref) await tx.remittance.update({ where: { id: rem.id }, data: { cashierSessionRef: p.cashier_session_id, paymentReference: p.payment_reference?.trim(), encounterRef: p.encounter_ref } });
     const traces: HandlerResult['traces'] = [{ targetType: 'JOURNAL', targetId: rem.journalId! }, { targetType: 'AR_REMITTANCE', targetId: rem.id }];
 
     const key = { party: 'PATIENT' as const, patientRef: p.patient_ref };
-    let open: (ArItem & { invoice: { invoiceNumber: string } })[] = (await this.ar.openItemsFor(tx, f.companyId, key)).filter((i) => i.currency === currency);
+    let open = (await this.ar.openItemsFor(tx, f.companyId, key)).filter((i) => i.currency === currency && (!p.encounter_ref || i.invoice.encounterRef === p.encounter_ref));
     if (p.invoice_number) open = [...open.filter((i) => i.invoice.invoiceNumber === p.invoice_number), ...open.filter((i) => i.invoice.invoiceNumber !== p.invoice_number)];
+    await this.applyInOrder(tx, rem, open, amount, p.received_date);
+    return { traces };
+  }
+
+  /**
+   * Payments held for a visit, applied (oldest first) to the patient's items on its invoices. Runs when an invoice
+   * arrives, inside its transaction. Money awaiting refund stays reserved; what the bill does not need stays held.
+   */
+  async applyHeldForVisit(tx: Tx, companyId: string, v: { patientRef: string; encounterRef: string; currency: string; date: string }) {
+    const currency = v.currency.toUpperCase();
+    const held = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM ar_remittances
+       WHERE company_id = ${companyId}::uuid AND party = 'PATIENT' AND patient_ref = ${v.patientRef} AND encounter_ref = ${v.encounterRef}
+         AND currency = ${currency} AND status IN ('UNALLOCATED', 'PARTIALLY_ALLOCATED')
+       ORDER BY id FOR UPDATE`;
+    if (!held.length) return;
+    const rems = await tx.remittance.findMany({ where: { id: { in: held.map((h) => h.id) } }, orderBy: [{ receivedDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] });
+    for (const rem of rems) {
+      const open = (await this.ar.openItemsFor(tx, companyId, { party: 'PATIENT', patientRef: v.patientRef })).filter((i) => i.currency === currency && i.invoice.encounterRef === v.encounterRef);
+      if (!open.length) return;
+      const free = dec(rem.amount).minus(dec(rem.amountAllocated)).minus(dec(rem.amountRefunded)).minus(await pendingRefunds(tx, rem.id));
+      // Dated when both exist: the invoice's day, or the receipt's if that is later.
+      const received = iso(rem.receivedDate);
+      await this.applyInOrder(tx, rem, open, free, received > v.date ? received : v.date);
+    }
+  }
+
+  /** Payments and invoices of one visit are processed one at a time, so neither can miss the other. */
+  async lockVisit(tx: Tx, companyId: string, encounterRef: string) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ar-visit:${companyId}:${encounterRef}`}, 0))`;
+  }
+
+  /** Apply up to `available` of a receipt to items, in the order given. Caller holds the receipt. */
+  private async applyInOrder(tx: Tx, rem: Remittance, open: ArItem[], available: Decimal, date: string) {
     await lockItems(tx, open.map((i) => i.id));
     const lockedById = new Map((await tx.arItem.findMany({ where: { id: { in: open.map((i) => i.id) } } })).map((i) => [i.id, i]));
-    let left = amount;
+    let left = available;
     const allocs: { itemId: string; amount: Decimal }[] = [];
     for (const it of open) {
       if (left.lte(0)) break;
@@ -322,8 +359,7 @@ export class ReceiptsService {
         left = left.minus(take);
       }
     }
-    if (allocs.length) await this.applyAllocations(tx, rem, allocs, SYSTEM_ACTOR_ID, p.received_date);
-    return { traces };
+    if (allocs.length) await this.applyAllocations(tx, rem, allocs, SYSTEM_ACTOR_ID, date);
   }
 
   // ───────────── queries ─────────────
@@ -343,16 +379,21 @@ export class ReceiptsService {
     return { ...r, payer, unallocated: s4(dec(r.amount).minus(dec(r.amountAllocated)).minus(dec(r.amountRefunded))) };
   }
 
-  async list(user: AuthUser, q: { companyId: string; status?: string; party?: string; payerId?: string; take?: number }) {
+  async list(user: AuthUser, q: { companyId: string; status?: string; party?: string; payerId?: string; take: number; skip: number }) {
     assertScope(user, Permission.AR_READ, q.companyId);
-    const rows = await this.prisma.remittance.findMany({
-      where: { companyId: q.companyId, status: q.status as Remittance['status'] | undefined, party: q.party as Remittance['party'] | undefined, payerId: q.payerId },
-      include: { _count: { select: { lines: true, allocations: true } } },
-      orderBy: [{ receivedDate: 'desc' }, { createdAt: 'desc' }],
-      take: Math.min(q.take ?? 200, 500),
-    });
+    const where: Prisma.RemittanceWhereInput = { companyId: q.companyId, status: q.status as Remittance['status'] | undefined, party: q.party as Remittance['party'] | undefined, payerId: q.payerId };
+    const [rows, total] = await Promise.all([
+      this.prisma.remittance.findMany({
+        where,
+        include: { _count: { select: { lines: true, allocations: true } } },
+        orderBy: [{ receivedDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        take: q.take,
+        skip: q.skip,
+      }),
+      this.prisma.remittance.count({ where }),
+    ]);
     const payers = new Map((await this.prisma.payer.findMany({ where: { companyId: q.companyId }, select: { id: true, code: true, name: true } })).map((p) => [p.id, p]));
-    return rows.map((r) => ({ ...r, payer: r.payerId ? payers.get(r.payerId) ?? null : null, unallocated: s4(dec(r.amount).minus(dec(r.amountAllocated)).minus(dec(r.amountRefunded))) }));
+    return { items: rows.map((r) => ({ ...r, payer: r.payerId ? payers.get(r.payerId) ?? null : null, unallocated: s4(dec(r.amount).minus(dec(r.amountAllocated)).minus(dec(r.amountRefunded))) })), total };
   }
 }
 
