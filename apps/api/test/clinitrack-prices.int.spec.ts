@@ -21,7 +21,6 @@ describe('Prices shared with CliniTrack', () => {
   const auth = (u: U) => ({ Authorization: `Bearer ${ctx.token(u)}` });
   const cid = () => ctx.ref.company.id;
   const day = (n: number) => new Date(Date.now() + 3 * 3600_000 + n * 86_400_000).toISOString().slice(0, 10);
-  const utcToday = new Date().toISOString().slice(0, 10);
   let mgr: U; let m1: U; let m2: U;
   let clock = Date.now() - 60_000;
 
@@ -52,7 +51,7 @@ describe('Prices shared with CliniTrack', () => {
   const versions = (code: string) => ctx.prisma.trfPrice.count({ where: { companyId: cid(), service: { code } } });
   const svc = async (code: string) => (await ctx.prisma.trfService.findUniqueOrThrow({ where: { companyId_code: { companyId: cid(), code } } })).id;
   const line = (id: string, body: Record<string, unknown>) => http.post(`${T}/changes/${id}/lines`).set(auth(mgr)).send(body);
-  async function approved(lines: Record<string, unknown>[], effectiveFrom = utcToday) {
+  async function approved(lines: Record<string, unknown>[], effectiveFrom = day(0)) {
     const id = (await http.post(`${T}/changes`).set(auth(mgr)).send({ companyId: cid(), title: 'Change', reason: 'Costs', effectiveFrom }).expect(201)).body.id as string;
     for (const l of lines) await line(id, l).expect(201);
     await http.post(`${T}/changes/${id}/submit`).set(auth(mgr)).expect(200);
@@ -141,7 +140,7 @@ describe('Prices shared with CliniTrack', () => {
     expect(sent.auth).toBe('Bearer to-clinitrack');
     expect(sent.body).toMatchObject({ messageId: `tariff-change-${id}`, type: 'prices.changed', correlation: { facilityCode: ctx.ref.facilities.nbo.externalId } });
     expect(sent.body.messageId).toBe(received[received.length - 2].body.messageId);
-    expect(sent.body.resource).toMatchObject({ identifier: { value: c.requestNo }, extension: [{ url: 'effectiveFrom', valueString: utcToday }, { url: 'approvedBy', valueString: expect.stringContaining('Dr Grace') }] });
+    expect(sent.body.resource).toMatchObject({ identifier: { value: c.requestNo }, extension: [{ url: 'effectiveFrom', valueString: day(0) }, { url: 'approvedBy', valueString: expect.stringContaining('Dr Grace') }] });
     expect(await price('PL-FBC', `&date=${day(0)}`)).toBe('900.50');
 
     // CliniTrack's own message then says the same: today's prices stay the committee's, and SHA's earlier later-dated
@@ -175,7 +174,7 @@ describe('Prices shared with CliniTrack', () => {
 
   it('says before the committee is asked what CliniTrack would refuse', async () => {
     const own = (await http.post(`${T}/services`).set(auth(mgr)).send({ companyId: cid(), code: 'PL-OWN', name: 'Only in FinTrack', category: 'OTHER' })).body;
-    const id = (await http.post(`${T}/changes`).set(auth(mgr)).send({ companyId: cid(), title: 'Refusals', reason: 'Costs', effectiveFrom: utcToday }).expect(201)).body.id;
+    const id = (await http.post(`${T}/changes`).set(auth(mgr)).send({ companyId: cid(), title: 'Refusals', reason: 'Costs', effectiveFrom: day(0) }).expect(201)).body.id;
     expect((await line(id, { serviceId: own.id, proposedPrice: '5' }).expect(422)).body.message).toContain('not on CliniTrack');
     const fbc = await svc('PL-FBC');
     expect((await line(id, { serviceId: fbc, payerId: ctx.ref.payers.AAR, proposedPrice: '5' }).expect(422)).body.message).toContain('AAR has no tariff of its own in CliniTrack');

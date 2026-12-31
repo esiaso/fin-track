@@ -1,5 +1,6 @@
 'use client';
 
+import { kenyaToday } from '@fintrack/shared';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ItemCostList, StaffRateList } from '@/lib/api';
@@ -13,7 +14,7 @@ import { PageTitle } from '@/components/page-title';
 import { ImportCard } from '@/components/tariff/import-card';
 import { formatAmount, formatDate } from '@/lib/utils';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => kenyaToday();
 const RATE_LABEL: Record<string, string> = { PROPOSED: 'Awaiting approval', APPROVED: 'Approved', REJECTED: 'Rejected' };
 
 export default function TariffCostsPage() {

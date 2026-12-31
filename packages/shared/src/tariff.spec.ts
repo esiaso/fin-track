@@ -1,4 +1,4 @@
-import { addMonthsIso, checkPrice, coverage, effectiveOnApproval, marginOf, resolvePrice, reviewDates, reviewState } from './tariff';
+import { addMonthsIso, checkPrice, coverage, effectiveOnApproval, kenyaToday, marginOf, resolvePrice, reviewDates, reviewState } from './tariff';
 
 describe('tariff prices', () => {
   const rows = [
@@ -61,6 +61,10 @@ describe('billed price check', () => {
     expect(checkPrice({ unitPrice: '980', quantity: '1', amount: '980' }, '1000', '10').result).toBe('BELOW_TARIFF');
     expect(checkPrice({ unitPrice: '980', quantity: '1', amount: '980' }, null).result).toBe('NO_TARIFF');
     expect(checkPrice({ unitPrice: null, quantity: null, amount: '980' }, '1000').result).toBe('NOT_CHECKABLE');
+  });
+  it('starts the day at midnight in Kenya, not in UTC', () => {
+    expect(kenyaToday(Date.parse('2026-12-31T20:59:59Z'))).toBe('2026-12-31');
+    expect(kenyaToday(Date.parse('2026-12-31T21:00:00Z'))).toBe('2027-01-01');
   });
   it('measures tariff coverage over active services (KPI 6.1)', () => {
     expect(coverage([{ active: true, priced: true }, { active: true, priced: false }, { active: false, priced: false }, { active: true, priced: true }])).toEqual({ total: 3, priced: 2, pct: '66.67' });

@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { randomUUID } from 'crypto';
-import { addMonthsIso, fopPeriodFromKey, TARIFF_PUBLISHED_EVENT } from '@fintrack/shared';
+import { addMonthsIso, fopPeriodFromKey, kenyaToday, TARIFF_PUBLISHED_EVENT } from '@fintrack/shared';
 import { createTestApp, invoiceEvent, signedEvent, TestCtx } from './helpers';
 import { InboxService } from '../src/integration/inbox.service';
 import { FopMetricsService } from '../src/fop/fop-metrics.service';
@@ -20,7 +20,7 @@ describe('Tariff governance', () => {
   const auth = (u: { id: string; roles: unknown[] }) => ({ Authorization: `Bearer ${ctx.token(u)}` });
   const cid = () => ctx.ref.company.id;
   const T = '/api/v1/tariff';
-  const today = new Date().toISOString().slice(0, 10);
+  const today = kenyaToday();
   const plus = (days: number) => new Date(Date.parse(today) + days * 86_400_000).toISOString().slice(0, 10);
   let mgr: U; let analyst: U; let member1: U; let member2: U;
   const svc: Record<string, string> = {};

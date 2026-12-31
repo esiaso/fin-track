@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { kenyaToday } from '@fintrack/shared';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -15,7 +16,7 @@ import { PageTitle } from '@/components/page-title';
 import { CHANGE_STATUS_LABEL, CLINITRACK_ANSWER_LABEL } from '@/components/tariff/labels';
 import { formatDate } from '@/lib/utils';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => kenyaToday();
 
 export default function TariffChangesPage() {
   const { companyId } = useCompany();

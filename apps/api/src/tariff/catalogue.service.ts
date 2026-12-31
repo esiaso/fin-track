@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, TariffSource } from '@prisma/client';
-import { Permission, priceKey, resolvePrice, SERVICE_CATEGORIES, ServiceCategory } from '@fintrack/shared';
+import { kenyaToday, Permission, priceKey, resolvePrice, SERVICE_CATEGORIES, ServiceCategory } from '@fintrack/shared';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
@@ -9,7 +9,7 @@ import { DomainError, Forbidden, NotFound } from '../common/errors';
 import { readCells } from '../common/cells';
 
 const iso = (x: Date) => x.toISOString().slice(0, 10);
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => kenyaToday();
 const CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 
 export interface ServiceInput { code: string; name: string; category: string; departmentCode?: string | null; active?: boolean; components?: { serviceCode: string; quantity: string }[] }
