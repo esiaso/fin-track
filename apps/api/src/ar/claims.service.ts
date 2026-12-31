@@ -196,15 +196,20 @@ export class ClaimsService {
     return { settled: s4(settled), open: s4(open), settlementStatus: status };
   }
 
-  async list(user: AuthUser, q: { companyId: string; status?: string; payerId?: string; take?: number }) {
+  async list(user: AuthUser, q: { companyId: string; status?: string; payerId?: string; take: number; skip: number }) {
     assertScope(user, Permission.AR_READ, q.companyId);
-    const rows = await this.prisma.claim.findMany({
-      where: { companyId: q.companyId, status: q.status as ClaimStatus | undefined, payerId: q.payerId },
-      include: { payer: { select: { code: true, name: true } }, invoice: { select: { id: true, invoiceNumber: true, invoiceDate: true } }, lines: { include: { item: true } } },
-      orderBy: [{ submittedDate: 'desc' }, { createdAt: 'desc' }],
-      take: Math.min(q.take ?? 200, 500),
-    });
-    return rows.map(({ lines, ...c }) => ({ ...c, lineCount: lines.length, ...this.settlement(lines) }));
+    const where: Prisma.ClaimWhereInput = { companyId: q.companyId, status: q.status as ClaimStatus | undefined, payerId: q.payerId };
+    const [rows, total] = await Promise.all([
+      this.prisma.claim.findMany({
+        where,
+        include: { payer: { select: { code: true, name: true } }, invoice: { select: { id: true, invoiceNumber: true, invoiceDate: true } }, lines: { include: { item: true } } },
+        orderBy: [{ submittedDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        take: q.take,
+        skip: q.skip,
+      }),
+      this.prisma.claim.count({ where }),
+    ]);
+    return { items: rows.map(({ lines, ...c }) => ({ ...c, lineCount: lines.length, ...this.settlement(lines) })), total };
   }
 
   async get(user: AuthUser, id: string) {

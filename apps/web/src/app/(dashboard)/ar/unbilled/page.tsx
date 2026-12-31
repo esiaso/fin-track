@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Stat } from '@/components/ui/stat';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatAmount, formatDate } from '@/lib/utils';
@@ -33,6 +34,7 @@ export default function UnbilledPage() {
   const d = q.data;
   const s = d?.summary;
   const x = d?.items.find((i) => i.id === selected) ?? null;
+  const paged = usePagedRows(d?.items, `${from} ${to} ${status}`);
   return (
     <>
       <PageTitle title="Unbilled services" crumbs={[{ label: 'Receivables', href: '/ar' }, { label: 'Unbilled services' }]} />
@@ -80,7 +82,7 @@ export default function UnbilledPage() {
             <Table>
               <THead><tr><TH>Service</TH><TH>Department</TH><TH>Rendered</TH><TH className="text-right">Age</TH><TH className="text-right">Value</TH><TH>Root cause</TH></tr></THead>
               <tbody>
-                {d?.items.map((i) => (
+                {paged.rows.map((i) => (
                   <TR key={i.id} data-testid={`unbilled-${i.itemRef}`} className={`cursor-pointer ${selected === i.id ? 'bg-gray-2 dark:bg-white/5' : ''}`} onClick={() => setSelected(i.id)}>
                     <TD className="font-medium text-dark dark:text-white">{i.description}<div className="text-xs font-normal text-dark-5">{i.itemRef}{i.encounterRef ? ` · ${i.encounterRef}` : ''}{i.facility ? ` · ${i.facility}` : ''}</div></TD>
                     <TD>{i.departmentCode}</TD>
@@ -93,6 +95,7 @@ export default function UnbilledPage() {
                 {!d?.items.length && <EmptyRow cols={6}>{q.isLoading ? 'Loading…' : 'Nothing unbilled.'}</EmptyRow>}
               </tbody>
             </Table>
+            <Pager {...paged.pager} noun={['service', 'services']} />
           </div>
         </Card>
         <div>{x ? <RootCause key={x.id} i={x} canNote={!!d?.canNote} onDone={() => qc.invalidateQueries({ queryKey: ['unbilled'] })} /> : <Card><CardBody className="text-sm text-dark-5">Choose a service to see it or record why it was not billed.</CardBody></Card>}</div>

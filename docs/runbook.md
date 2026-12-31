@@ -144,6 +144,7 @@ The browser suite (`apps/web/e2e`, Playwright) runs against the UAT company ([ua
 * A finance intelligence finding opened to its source journals; the person who entered them cannot investigate it, and another officer closes it.
 * An unmatched corporate remittance applied to invoice lines: applying more than was received is refused, and the rest stays unapplied.
 * The *On this page* menu on long pages: it lists the page's sections, jumps to them, and can be hidden.
+* Numbered pages on long lists: the oldest audit entry can be reached, and going back returns to the page a record was opened from.
 * Signed-out visitors are sent to sign-in, and pages carry the security headers.
 
 CI runs the suite on every pull request, on a freshly migrated database with the UAT company built. To run it locally, use a fresh database with the API, worker, intelligence engine and web app running against it (`INTELLIGENCE_DAILY_RUN=false` on the worker; `next start`, so the production CSP applies):

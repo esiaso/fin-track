@@ -56,7 +56,7 @@ describe('Data protection', () => {
     expect(payee.accountLast4).toBe(ACCOUNT.slice(-4));
 
     const list = await http.get('/api/v1/integration/inbox').query({ sourceSystem: 'PEOPLETRACK' }).set(auth(u().controller)).expect(200);
-    const shown = JSON.stringify(list.body.find((e: { id: string }) => e.id === ids.payrollEvent));
+    const shown = JSON.stringify(list.body.items.find((e: { id: string }) => e.id === ids.payrollEvent));
     expect(shown).toContain('[encrypted]');
     expect(shown).not.toContain('pii:v1.');
     const trace = await http.get('/api/v1/integration/trace').query({ inboxId: ids.payrollEvent }).set(auth(u().auditor)).expect(200);

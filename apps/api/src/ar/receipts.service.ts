@@ -379,16 +379,21 @@ export class ReceiptsService {
     return { ...r, payer, unallocated: s4(dec(r.amount).minus(dec(r.amountAllocated)).minus(dec(r.amountRefunded))) };
   }
 
-  async list(user: AuthUser, q: { companyId: string; status?: string; party?: string; payerId?: string; take?: number }) {
+  async list(user: AuthUser, q: { companyId: string; status?: string; party?: string; payerId?: string; take: number; skip: number }) {
     assertScope(user, Permission.AR_READ, q.companyId);
-    const rows = await this.prisma.remittance.findMany({
-      where: { companyId: q.companyId, status: q.status as Remittance['status'] | undefined, party: q.party as Remittance['party'] | undefined, payerId: q.payerId },
-      include: { _count: { select: { lines: true, allocations: true } } },
-      orderBy: [{ receivedDate: 'desc' }, { createdAt: 'desc' }],
-      take: Math.min(q.take ?? 200, 500),
-    });
+    const where: Prisma.RemittanceWhereInput = { companyId: q.companyId, status: q.status as Remittance['status'] | undefined, party: q.party as Remittance['party'] | undefined, payerId: q.payerId };
+    const [rows, total] = await Promise.all([
+      this.prisma.remittance.findMany({
+        where,
+        include: { _count: { select: { lines: true, allocations: true } } },
+        orderBy: [{ receivedDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        take: q.take,
+        skip: q.skip,
+      }),
+      this.prisma.remittance.count({ where }),
+    ]);
     const payers = new Map((await this.prisma.payer.findMany({ where: { companyId: q.companyId }, select: { id: true, code: true, name: true } })).map((p) => [p.id, p]));
-    return rows.map((r) => ({ ...r, payer: r.payerId ? payers.get(r.payerId) ?? null : null, unallocated: s4(dec(r.amount).minus(dec(r.amountAllocated)).minus(dec(r.amountRefunded))) }));
+    return { items: rows.map((r) => ({ ...r, payer: r.payerId ? payers.get(r.payerId) ?? null : null, unallocated: s4(dec(r.amount).minus(dec(r.amountAllocated)).minus(dec(r.amountRefunded))) })), total };
   }
 }
 

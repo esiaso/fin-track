@@ -451,7 +451,7 @@ export interface LegalHold { id: string; companyId: string | null; recordClass: 
 export interface RetentionClassResult { recordClass: string; action: string; retainDays: number; cutoff: string; eligible: number; affected: number; heldCompanies: string[]; skipped?: string }
 export interface RetentionRun { id: string; dryRun: boolean; triggeredBy: string; triggeredByName: string | null; startedAt: string; finishedAt: string | null; error: string | null; results: { classes?: RetentionClassResult[]; legacyPayeeValuesSealed?: number } }
 export interface AccessLogEntry { seq: string; occurredAt: string; actorId: string; actorName: string | null; companyId: string | null; action: 'VIEW' | 'EXPORT' | 'DECRYPT'; subjectType: SubjectType; subjectRef: string | null; resource: string; recordCount: number; purpose: string | null }
-export interface AccessLogResult { entries: AccessLogEntry[]; last30Days: { actorId: string; actorName: string | null; action: string; accesses: number; records: number }[] }
+export interface AccessLogResult { entries: AccessLogEntry[]; total: number; last30Days: { actorId: string; actorName: string | null; action: string; accesses: number; records: number }[] }
 export interface DataRequestRow {
   id: string; companyId: string; subjectType: SubjectType; subjectRef: string; kind: string; receivedOn: string; dueOn: string; channel: string | null; details: string | null;
   status: 'OPEN' | 'FULFILLED' | 'REJECTED'; createdBy: string; createdByName: string | null; createdAt: string; handledBy: string | null; handledByName: string | null; handledAt: string | null; responseNote: string | null; exportedAt: string | null; overdue: boolean; daysLeft: number;

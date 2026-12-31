@@ -204,13 +204,13 @@ export class InboxService {
     });
   }
 
-  async list(q: { status?: InboxStatus; sourceSystem?: string; take?: number }): Promise<InboxEvent[]> {
-    const rows = await this.prisma.inboxEvent.findMany({
-      where: { status: q.status, sourceSystem: q.sourceSystem },
-      orderBy: { receivedAt: 'desc' },
-      take: Math.min(q.take ?? 50, 200),
-    });
-    return rows.map(masked);
+  async list(q: { status?: InboxStatus; sourceSystem?: string; take: number; skip: number }): Promise<{ items: InboxEvent[]; total: number }> {
+    const where = { status: q.status, sourceSystem: q.sourceSystem };
+    const [rows, total] = await Promise.all([
+      this.prisma.inboxEvent.findMany({ where, orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }], take: q.take, skip: q.skip }),
+      this.prisma.inboxEvent.count({ where }),
+    ]);
+    return { items: rows.map(masked), total };
   }
 
   /** Upstream -> downstream: everything produced by an inbox event; downstream -> upstream: source of a journal. */

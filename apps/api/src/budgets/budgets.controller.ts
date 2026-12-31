@@ -9,6 +9,7 @@ import { CommitmentsService } from './commitments.service';
 import { AllocationsService } from './allocations.service';
 import { BudgetReportsService } from './budget-reports.service';
 import { BudgetDto, BudgetLinesDto, CompanyDto, FundsCheckDto, ManualLineDto, MapAccountDto, NoteDto, ReasonDto, ReleaseDto, RevisionDto, RuleDto, VoteHeadDto } from './dto/budgets.dto';
+import { paging } from '../common/paging';
 
 @ApiTags('budgets')
 @ApiBearerAuth()
@@ -83,6 +84,8 @@ export class BudgetsController {
   @ApiQuery({ name: 'status', required: false, enum: ['OPEN', 'CLOSED', 'CONVERTED', 'CANCELLED'] })
   @ApiQuery({ name: 'source', required: false, enum: ['REQUISITION', 'PO_LINE'] })
   @ApiQuery({ name: 'exceptions', required: false, type: Boolean })
+  @ApiQuery({ name: 'take', required: false, description: 'Rows per page, at most 200' })
+  @ApiQuery({ name: 'skip', required: false, description: 'Rows to pass over' })
   listCommitments(
     @CurrentUser() u: AuthUser,
     @Query('companyId', ParseUUIDPipe) companyId: string,
@@ -90,8 +93,10 @@ export class BudgetsController {
     @Query('status') status?: string,
     @Query('source') source?: string,
     @Query('exceptions') exceptions?: string,
+    @Query('take') take?: string,
+    @Query('skip') skip?: string,
   ) {
-    return this.commitments.list(u, { companyId, voteHeadId, status, source, exceptions: exceptions === 'true' });
+    return this.commitments.list(u, { companyId, voteHeadId, status, source, exceptions: exceptions === 'true', ...paging(take, skip) });
   }
 
   @Post('commitments/rebuild')

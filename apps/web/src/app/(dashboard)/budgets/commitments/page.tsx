@@ -2,13 +2,14 @@
 
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, CommitmentDetail, CommitmentRow, EXCEPTION_LABEL, VoteHead } from '@/lib/api';
 import { useCompany } from '@/lib/company';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePage } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatAmount, formatDate } from '@/lib/utils';
@@ -27,19 +28,20 @@ function Commitments() {
   const qc = useQueryClient();
   const enabled = !!companyId;
   const [f, setF] = useState({ source: '', status: 'OPEN', voteHeadId: '', exceptions: params.get('exceptions') === 'true' });
+  const page = usePage();
+  const filter = (patch: Partial<typeof f>) => { setF({ ...f, ...patch }); page.reset(); };
   const [sel, setSel] = useState(params.get('id') ?? '');
   const qs = new URLSearchParams({ companyId: companyId ?? '', ...(f.source ? { source: f.source } : {}), ...(f.status ? { status: f.status } : {}), ...(f.voteHeadId ? { voteHeadId: f.voteHeadId } : {}), ...(f.exceptions ? { exceptions: 'true' } : {}) });
-  const list = useQuery({ queryKey: ['bg-commitments', qs.toString()], enabled, queryFn: () => api<CommitmentRow[]>(`/budgets/commitments?${qs}`) });
+  const list = useQuery({ queryKey: ['bg-commitments', qs.toString(), page.query], enabled, queryFn: () => api<{ items: CommitmentRow[]; total: number; openBase: string; waitingForRate: number }>(`/budgets/commitments?${qs}&${page.query}`), placeholderData: keepPreviousData });
   const heads = useQuery({ queryKey: ['bg-vote-heads', companyId], enabled, queryFn: () => api<VoteHead[]>(`/budgets/vote-heads?companyId=${companyId}`) });
   const detail = useQuery({ queryKey: ['bg-commitment', sel], enabled: !!sel, queryFn: () => api<CommitmentDetail>(`/budgets/commitments/${sel}`) });
   const [rel, setRel] = useState({ amount: '', reason: '' });
   const refresh = () => ['bg-commitments', 'bg-commitment', 'bg-position'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   const release = useMutation({ mutationFn: () => api(`/budgets/commitments/${sel}/release`, { method: 'POST', body: JSON.stringify(rel) }), onSuccess: () => { setRel({ amount: '', reason: '' }); refresh(); } });
   const ack = useMutation({ mutationFn: () => api(`/budgets/commitments/${sel}/acknowledge`, { method: 'POST', body: JSON.stringify({ note: 'Reviewed against budget' }) }), onSuccess: refresh });
-  const rows = list.data ?? [];
-  // In shillings at each commitment's booking rate; foreign ones still waiting for an approved rate are counted apart.
-  const openTotal = rows.reduce((a, r) => a + Number(r.baseOpen ?? 0), 0);
-  const waiting = rows.filter((r) => r.baseOpen === null && Number(r.open) !== 0).length;
+  const rows = list.data?.items ?? [];
+  // Totals of everything the filter matches, not only this page.
+  const waiting = list.data?.waitingForRate;
   const c = detail.data;
   const err = list.error ?? detail.error ?? release.error ?? ack.error;
 
@@ -48,12 +50,12 @@ function Commitments() {
       <PageTitle title="Commitments" crumbs={[{ label: 'Budgets', href: '/budgets' }, { label: 'Commitments' }]} />
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
       <Card>
-        <CardHeader title="Requisitions and purchase orders" subtitle={`${rows.length} shown · open ${formatAmount(openTotal.toFixed(2))}${waiting ? ` (+${waiting} waiting for an exchange rate)` : ''} · net of recoverable VAT`} />
+        <CardHeader title="Requisitions and purchase orders" subtitle={`${list.data?.total ?? 0} in all · open ${formatAmount(list.data?.openBase ?? '0')}${waiting ? ` (+${waiting} waiting for an exchange rate)` : ''} · net of recoverable VAT`} />
         <CardBody className="grid grid-cols-1 gap-3 pb-0 sm:grid-cols-4">
-          <select className="input" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}><option value="">All sources</option><option value="REQUISITION">Requisitions (pre-commitments)</option><option value="PO_LINE">PO lines (commitments)</option></select>
-          <select className="input" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="">Any status</option><option value="OPEN">Open</option><option value="CLOSED">Closed</option><option value="CONVERTED">Converted to PO</option><option value="CANCELLED">Cancelled</option></select>
-          <select className="input" value={f.voteHeadId} onChange={(e) => setF({ ...f, voteHeadId: e.target.value })}><option value="">All vote heads</option><option value="UNASSIGNED">Unassigned</option>{(heads.data ?? []).map((h) => <option key={h.id} value={h.id}>{h.code}</option>)}</select>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.exceptions} onChange={(e) => setF({ ...f, exceptions: e.target.checked })} /> Exceptions only</label>
+          <select className="input" value={f.source} onChange={(e) => filter({ source: e.target.value })}><option value="">All sources</option><option value="REQUISITION">Requisitions (pre-commitments)</option><option value="PO_LINE">PO lines (commitments)</option></select>
+          <select className="input" value={f.status} onChange={(e) => filter({ status: e.target.value })}><option value="">Any status</option><option value="OPEN">Open</option><option value="CLOSED">Closed</option><option value="CONVERTED">Converted to PO</option><option value="CANCELLED">Cancelled</option></select>
+          <select className="input" value={f.voteHeadId} onChange={(e) => filter({ voteHeadId: e.target.value })}><option value="">All vote heads</option><option value="UNASSIGNED">Unassigned</option>{(heads.data ?? []).map((h) => <option key={h.id} value={h.id}>{h.code}</option>)}</select>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.exceptions} onChange={(e) => filter({ exceptions: e.target.checked })} /> Exceptions only</label>
         </CardBody>
         <div className="mt-4">
           <Table>
@@ -74,6 +76,7 @@ function Commitments() {
               {!list.isLoading && !rows.length && <EmptyRow cols={8}>No commitments match.</EmptyRow>}
             </tbody>
           </Table>
+          <Pager {...page.pager} total={list.data?.total ?? 0} noun={['commitment', 'commitments']} />
         </div>
       </Card>
 

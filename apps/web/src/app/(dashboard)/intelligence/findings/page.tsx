@@ -7,9 +7,9 @@ import { DOMAIN_LABEL, FINDING_CATEGORY_LABEL } from '@fintrack/shared';
 import { api, FindingList } from '@/lib/api';
 import { useCompany } from '@/lib/company';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { confidence, monthName, RISK_LABEL, STATUS_LABEL, statusTone } from '@/components/intelligence/shared';
@@ -25,7 +25,6 @@ export default function FindingsPage() {
   const query = new URLSearchParams([['companyId', companyId ?? ''], ['page', String(page)], ...Object.entries(f).filter(([, v]) => v)]).toString();
   const q = useQuery({ queryKey: ['findings', query], enabled: !!companyId, queryFn: () => api<FindingList>(`/intelligence/findings?${query}`), placeholderData: keepPreviousData });
   const d = q.data;
-  const pages = d ? Math.max(1, Math.ceil(d.total / d.pageSize)) : 1;
   const select = (k: keyof typeof START, label: string, options: Record<string, string>, all: string | null) => (
     <select className="input w-auto" aria-label={label} value={f[k]} onChange={set(k)}>{all !== null && <option value="">{all}</option>}{Object.entries(options).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
   );
@@ -61,12 +60,7 @@ export default function FindingsPage() {
             {!d?.rows.length && <EmptyRow cols={8}>{q.isLoading ? 'Loading…' : 'No findings match.'}</EmptyRow>}
           </tbody>
         </Table>
-        {d && (
-          <div className="flex items-center justify-between gap-3 px-6 py-4 text-sm text-dark-5 dark:text-dark-6">
-            <span>{d.total} {d.total === 1 ? 'finding' : 'findings'}</span>
-            {pages > 1 && <div className="flex items-center gap-2"><Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><span>Page {page} of {pages}</span><Button size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button></div>}
-          </div>
-        )}
+        <Pager page={page} size={d?.pageSize ?? 1} total={d?.total ?? 0} onPage={setPage} noun={['finding', 'findings']} />
       </Card>
     </>
   );

@@ -95,11 +95,13 @@ export class AuditService {
     return { ok: true, checked, brokenAtSeq: null };
   }
 
-  list(entityType?: string, entityId?: string, take = 100) {
-    return this.prisma.auditLog.findMany({
-      where: { entityType, entityId },
-      orderBy: { seq: 'desc' },
-      take,
-    });
+  /** Newest first. */
+  async list(q: { entityType?: string; entityId?: string; take: number; skip: number }) {
+    const where = { entityType: q.entityType, entityId: q.entityId };
+    const [items, total] = await Promise.all([
+      this.prisma.auditLog.findMany({ where, orderBy: { seq: 'desc' }, take: q.take, skip: q.skip }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+    return { items, total };
   }
 }

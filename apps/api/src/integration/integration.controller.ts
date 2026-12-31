@@ -10,6 +10,7 @@ import { InboxService } from './inbox.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CliniTrackMessage, UntranslatableMessage, fromCliniTrack } from './clinitrack-messages';
 import { timingSafeEqual } from 'crypto';
+import { paging } from '../common/paging';
 
 @ApiTags('integration')
 @Controller('integration')
@@ -85,8 +86,10 @@ export class IntegrationController {
   @RequirePermissions(Permission.INTEGRATION_ADMIN)
   @ApiQuery({ name: 'status', required: false, enum: InboxStatus })
   @ApiQuery({ name: 'sourceSystem', required: false })
-  list(@Query('status') status?: InboxStatus, @Query('sourceSystem') sourceSystem?: string) {
-    return this.inbox.list({ status, sourceSystem });
+  @ApiQuery({ name: 'take', required: false, description: 'Rows per page, at most 200' })
+  @ApiQuery({ name: 'skip', required: false, description: 'Rows to pass over' })
+  list(@Query('status') status?: InboxStatus, @Query('sourceSystem') sourceSystem?: string, @Query('take') take?: string, @Query('skip') skip?: string) {
+    return this.inbox.list({ status, sourceSystem, ...paging(take, skip) });
   }
 
   @Post('inbox/:id/replay')

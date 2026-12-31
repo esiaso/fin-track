@@ -10,6 +10,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatAmount, formatDate } from '@/lib/utils';
@@ -54,6 +55,7 @@ function Statements() {
   const err = banks.error ?? list.error ?? imp.error ?? detail.error;
   const d = detail.data;
 
+  const paged = usePagedRows(d?.lines, selected ?? '');
   return (
     <>
       <PageTitle title="Bank statements" crumbs={[{ label: 'Cash & bank', href: '/cash' }, { label: 'Bank statements' }]} />
@@ -121,7 +123,7 @@ function Statements() {
             <Table>
               <THead><tr><TH>#</TH><TH>Date</TH><TH>Description</TH><TH>Reference</TH><TH className="text-right">Amount</TH><TH className="text-right">Balance</TH><TH>Status</TH></tr></THead>
               <tbody>
-                {d.lines.map((l) => (
+                {paged.rows.map((l) => (
                   <TR key={l.id}>
                     <TD>{l.lineNo}</TD>
                     <TD>{formatDate(l.txnDate)}</TD>
@@ -135,6 +137,7 @@ function Statements() {
                 {!d.lines.length && <EmptyRow cols={7}>No transactions in this statement.</EmptyRow>}
               </tbody>
             </Table>
+            <Pager {...paged.pager} noun={['transaction', 'transactions']} />
           </div>
         </Card>
       )}

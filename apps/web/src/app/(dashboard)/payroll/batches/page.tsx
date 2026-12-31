@@ -9,6 +9,7 @@ import { useCompany } from '@/lib/company';
 import { Card, CardHeader } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatAmount, formatDate } from '@/lib/utils';
@@ -23,6 +24,7 @@ function Batches() {
   const qs = new URLSearchParams({ companyId: companyId ?? '', ...(period ? { periodCode: period } : {}), ...(status ? { status } : {}) });
   const q = useQuery({ queryKey: ['pr-batches', companyId, period, status], enabled: !!companyId, queryFn: () => api<PayrollBatchRow[]>(`/payroll/batches?${qs}`) });
 
+  const paged = usePagedRows(q.data, `${period} ${status}`);
   return (
     <>
       <PageTitle title="Payroll batches" crumbs={[{ label: 'Payroll liabilities', href: '/payroll' }, { label: 'Batches' }]} />
@@ -44,7 +46,7 @@ function Batches() {
           <Table>
             <THead><tr><TH>Batch</TH><TH>Period</TH><TH>Type</TH><TH>Pay date</TH><TH className="text-right">Staff</TH><TH className="text-right">Gross</TH><TH className="text-right">Net pay</TH><TH>Status</TH></tr></THead>
             <tbody>
-              {q.data?.map((b) => (
+              {paged.rows.map((b) => (
                 <TR key={b.id}>
                   <TD><Link className="font-medium text-primary" href={`/payroll/batches/${b.id}`}>{b.batchRef}</Link><span className="ml-1 text-xs text-dark-5">v{b.sourceVersion}</span></TD>
                   <TD>{b.periodCode}</TD>
@@ -59,6 +61,7 @@ function Batches() {
               {!q.isLoading && !q.data?.length && <EmptyRow cols={8}>No batches match.</EmptyRow>}
             </tbody>
           </Table>
+          <Pager {...paged.pager} noun={['batch', 'batches']} />
         </div>
       </Card>
     </>

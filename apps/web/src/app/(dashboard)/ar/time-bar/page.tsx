@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Stat } from '@/components/ui/stat';
 import { StatusBadge } from '@/components/ui/badge';
 import { Table, THead, TH, TR, TD, EmptyRow } from '@/components/ui/table';
+import { Pager, usePagedRows } from '@/components/ui/pager';
 import { ErrorNotice } from '@/components/ui/notice';
 import { PageTitle } from '@/components/page-title';
 import { formatAmount, formatDate } from '@/lib/utils';
@@ -24,6 +25,7 @@ export default function TimeBarPage() {
   const q = useQuery({ queryKey: ['time-bar', companyId, asOf, all], enabled: !!companyId, queryFn: () => api<TimeBarList>(`/feeds/time-bar?companyId=${companyId}&asOf=${asOf}${all ? '&all=true' : ''}`) });
   const d = q.data;
   const s = d?.summary;
+  const paged = usePagedRows(d?.invoices, `${asOf} ${all}`);
   return (
     <>
       <PageTitle title="Claims time bar" crumbs={[{ label: 'Receivables', href: '/ar' }, { label: 'Claims time bar' }]} />
@@ -44,7 +46,7 @@ export default function TimeBarPage() {
             <Table>
               <THead><tr><TH>Invoice</TH><TH>Payer</TH><TH>Deadline</TH><TH className="text-right">Days left</TH><TH className="text-right">Unclaimed</TH><TH>State</TH></tr></THead>
               <tbody>
-                {d?.invoices.map((r) => (
+                {paged.rows.map((r) => (
                   <TR key={r.invoiceId} data-testid={`timebar-${r.invoiceNumber}`}>
                     <TD className="font-medium text-dark dark:text-white">{r.invoiceNumber}<div className="text-xs font-normal text-dark-5">{formatDate(r.invoiceDate)} · {r.facility}</div></TD>
                     <TD>{r.payer.code}<div className="text-xs text-dark-5">{r.windowDays}-day window</div></TD>
@@ -57,6 +59,7 @@ export default function TimeBarPage() {
                 {!d?.invoices.length && <EmptyRow cols={6}>{q.isLoading ? 'Loading…' : 'No unclaimed invoice is near its deadline.'}</EmptyRow>}
               </tbody>
             </Table>
+            <Pager {...paged.pager} noun={['invoice', 'invoices']} />
           </div>
         </Card>
         <Card>
