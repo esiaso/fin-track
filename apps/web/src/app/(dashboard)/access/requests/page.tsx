@@ -24,21 +24,37 @@ export default function AccessApprovals() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const refresh = () => ['access-requests', 'access-users', 'access-user'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   const act = useMutation({ mutationFn: (x: { path: string; body?: unknown }) => api(x.path, { method: 'POST', body: JSON.stringify(x.body ?? {}) }), onSuccess: refresh });
-  const err = pending.error ?? history.error ?? act.error;
+  // The temporary password is in the answer to the approval and nowhere else, so it stays on screen until dismissed.
+  const [issued, setIssued] = useState<{ name: string; password: string; expiresAt: string } | null>(null);
+  const approve = useMutation({
+    mutationFn: (r: AccessRequestRow) => api<{ temporaryPassword?: string; temporaryPasswordExpiresAt?: string }>(`/access/requests/${r.id}/approve`, { method: 'POST', body: JSON.stringify(notes[r.id]?.trim() ? { note: notes[r.id].trim() } : {}) }),
+    gcTime: 0,
+    onSuccess: (a, r) => { if (a.temporaryPassword) setIssued({ name: r.user?.displayName ?? 'this person', password: a.temporaryPassword, expiresAt: a.temporaryPasswordExpiresAt! }); refresh(); },
+  });
+  const err = pending.error ?? history.error ?? act.error ?? approve.error;
 
   const scope = (r: AccessRequestRow) => {
     if (r.kind === 'ENABLE') return 'their existing roles';
+    if (r.kind === 'PASSWORD') return 'temporary, shown once to whoever approves';
     if (!r.companyId) return 'every company';
     const c = companies.data?.find((x) => x.id === r.companyId);
     const f = c?.facilities.find((x) => x.id === r.facilityId);
     return f ? `${c?.code} · ${f.name}` : c?.name ?? 'a company';
   };
-  const what = (r: AccessRequestRow) => (r.kind === 'ENABLE' ? 'Enable the account' : `${r.kind === 'GRANT' ? 'Grant' : 'Remove'} ${label.get(r.role ?? '') ?? r.role}`);
+  const what = (r: AccessRequestRow) => (r.kind === 'ENABLE' ? 'Enable the account' : r.kind === 'PASSWORD' ? 'New password' : `${r.kind === 'GRANT' ? 'Grant' : 'Remove'} ${label.get(r.role ?? '') ?? r.role}`);
 
   return (
     <>
       <PageTitle title="Access approvals" crumbs={[{ label: 'Control' }, { label: 'Access approvals' }]} />
       {err ? <div className="mb-4"><ErrorNotice error={err} /></div> : null}
+      {issued && (
+        <div role="status" className="mb-4 rounded-card border border-primary/30 bg-primary-soft p-4 text-sm text-dark dark:text-white">
+          <p className="font-medium">Temporary password for {issued.name}</p>
+          <p className="my-2 select-all font-mono text-lg">{issued.password}</p>
+          <p>Pass it on in person or by phone. It is shown only now, works until {new Date(issued.expiresAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}, and has to be replaced at first sign-in.</p>
+          <Button size="sm" variant="outline" className="mt-3" onClick={() => setIssued(null)}>I have passed it on</Button>
+        </div>
+      )}
       <Card>
         <CardHeader title="Waiting for approval" subtitle="Approved by someone other than the person who asked, and never by the person whose access changes. Removing a role ends their sessions at once." />
         <div className="mt-4">
@@ -66,7 +82,7 @@ export default function AccessApprovals() {
                         <div className="flex flex-col items-end gap-2">
                           <input aria-label={`Note for ${r.user?.displayName}`} className="input h-9 w-56 text-xs" placeholder="Note (needed to reject)" value={notes[r.id] ?? ''} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
                           <div className="flex gap-2">
-                            <Button size="sm" disabled={act.isPending} onClick={() => act.mutate({ path: `/access/requests/${r.id}/approve`, body: notes[r.id]?.trim() ? { note: notes[r.id].trim() } : {} })}>Approve</Button>
+                            <Button size="sm" disabled={act.isPending || approve.isPending} onClick={() => approve.mutate(r)}>Approve</Button>
                             <Button size="sm" variant="ghost" disabled={act.isPending || (notes[r.id] ?? '').trim().length < 3} onClick={() => act.mutate({ path: `/access/requests/${r.id}/reject`, body: { note: notes[r.id].trim() } })}>Reject</Button>
                           </div>
                         </div>

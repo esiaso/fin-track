@@ -473,11 +473,11 @@ export interface FxRevaluationDetail extends FxRevaluationRow {
 
 // ── Users and access (Increment 14) ──
 export interface AccessGrant { id: string; role: string; companyId: string | null; facilityId: string | null; grantedAt: string | null; accessRequestId?: string | null }
-export interface AccessUserRow { id: string; email: string; displayName: string; active: boolean; createdAt: string; lastSignInAt: string | null; disabledAt: string | null; disabledReason: string | null; linked: boolean; roles: AccessGrant[]; openSessions: number; pendingRequests: number }
+export interface AccessUserRow { id: string; email: string; username: string | null; displayName: string; passwordSetAt: string | null; passwordExpiresAt: string | null; active: boolean; createdAt: string; lastSignInAt: string | null; disabledAt: string | null; disabledReason: string | null; linked: boolean; roles: AccessGrant[]; openSessions: number; pendingRequests: number }
 export interface PersonRef { id: string; displayName: string; email: string }
 export interface AccessConflict { roles: [string, string]; companyId: string | null; reason: string }
 export interface AccessRequestRow {
-  id: string; userId: string; kind: 'GRANT' | 'REVOKE' | 'ENABLE'; role: string | null; companyId: string | null; facilityId: string | null; justification: string; conflicts: AccessConflict[];
+  id: string; userId: string; kind: 'GRANT' | 'REVOKE' | 'ENABLE' | 'PASSWORD'; role: string | null; companyId: string | null; facilityId: string | null; justification: string; conflicts: AccessConflict[];
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'; requestedBy: string; requestedAt: string; decidedBy: string | null; decidedAt: string | null; decisionNote: string | null;
   user: PersonRef | null; requester: PersonRef | null; decider: PersonRef | null;
 }

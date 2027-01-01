@@ -363,34 +363,44 @@ model OutboxEvent {
 // ───────────────────────────── Security & audit ─────────────────────────────
 
 model User {
-  id              String           @id @default(uuid()) @db.Uuid
-  email           String           @unique
-  displayName     String           @map("display_name")
-  active          Boolean          @default(true)
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                String           @id @default(uuid()) @db.Uuid
+  email             String           @unique
+  displayName       String           @map("display_name")
+  active            Boolean          @default(true)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   /// The person's subject (`sub`) at the SynergyOne identity provider, linked at first sign-in.
-  externalSubject String?          @unique @map("external_subject")
-  lastSignInAt    DateTime?        @map("last_sign_in_at") @db.Timestamptz(6)
+  externalSubject   String?          @unique @map("external_subject")
+  lastSignInAt      DateTime?        @map("last_sign_in_at") @db.Timestamptz(6)
   /// Why and when the user was last disabled (kept after re-enabling, for the access review).
-  disabledAt      DateTime?        @map("disabled_at") @db.Timestamptz(6)
-  disabledReason  String?          @map("disabled_reason")
-  roles           RoleAssignment[]
-  sessions        AuthSession[]
+  disabledAt        DateTime?        @map("disabled_at") @db.Timestamptz(6)
+  disabledReason    String?          @map("disabled_reason")
+  /// Optional short name for password sign-in, in lower case; the email address works as well (A-PWD-01).
+  username          String?          @unique
+  /// scrypt hash; null while the person signs in only through SynergyOne.
+  passwordHash      String?          @map("password_hash")
+  passwordSetAt     DateTime?        @map("password_set_at") @db.Timestamptz(6)
+  /// Set on a temporary password only: it must be replaced at first use, and before this time.
+  passwordExpiresAt DateTime?        @map("password_expires_at") @db.Timestamptz(6)
+  failedSignIns     Int              @default(0) @map("failed_sign_ins")
+  lockedUntil       DateTime?        @map("locked_until") @db.Timestamptz(6)
+  roles             RoleAssignment[]
+  sessions          AuthSession[]
 
   @@map("users")
 }
 
-/// A FinTrack session opened by single sign-on. Its token carries `sid`; signing out or deactivating the user ends it.
+/// A FinTrack session opened by single sign-on or with a password. Its token carries `sid`; signing out or deactivating the user ends it.
 model AuthSession {
-  id            String    @id @default(uuid()) @db.Uuid
-  userId        String    @map("user_id") @db.Uuid
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
-  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
-  revokedReason String?   @map("revoked_reason")
+  id            String       @id @default(uuid()) @db.Uuid
+  userId        String       @map("user_id") @db.Uuid
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt     DateTime     @map("expires_at") @db.Timestamptz(6)
+  revokedAt     DateTime?    @map("revoked_at") @db.Timestamptz(6)
+  revokedReason String?      @map("revoked_reason")
   /// SHA-256 of the client address, so sessions can be compared without storing the address.
-  addressHash   String?   @map("address_hash")
-  userAgent     String?   @map("user_agent")
+  addressHash   String?      @map("address_hash")
+  userAgent     String?      @map("user_agent")
+  method        SignInMethod @default(SSO)
 
   user User @relation(fields: [userId], references: [id])
 
@@ -420,6 +430,12 @@ enum AccessRequestKind {
   GRANT
   REVOKE
   ENABLE
+  PASSWORD
+}
+
+enum SignInMethod {
+  SSO
+  PASSWORD
 }
 
 enum AccessRequestStatus {

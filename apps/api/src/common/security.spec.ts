@@ -34,6 +34,8 @@ describe('rateTier', () => {
     expect(rateTier('/api/v1/payroll/pay-runs/abc/payment-file')).toBe('heavy');
     expect(rateTier('/api/v1/reports/packs/run')).toBe('heavy');
     expect(rateTier('/api/v1/auth/session')).toBe('heavy');
+    expect(rateTier('/api/v1/auth/password-session')).toBe('heavy');
+    expect(rateTier('/api/v1/auth/password')).toBe('heavy');
     expect(rateTier('/api/v1/auth/me')).toBe('default');
     expect(rateTier('/api/v1/journals')).toBe('default');
   });

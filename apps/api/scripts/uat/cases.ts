@@ -912,7 +912,7 @@ export const CASES: UatCase[] = [
   {
     id: 'X-04', area: 'Access and audit', tester: 'controller', with: 'auditor', control: true, title: 'Sign in and out with SynergyOne',
     why: 'Everyone signs in with their SynergyOne account; FinTrack decides what they may do, and a disabled or signed-out session stops at once.',
-    steps: ['Run this once SynergyOne Identity is connected to the UAT environment (the sign-in page then shows Continue with SynergyOne ID enabled).', 'Sign out. Open Cash position, choose Continue with SynergyOne ID and sign in with your SynergyOne account.', 'Use the Sign out button at the top right, then use the browser Back button.', 'Ask someone with a SynergyOne account but no FinTrack user to try to sign in.', 'As the Internal Auditor, open Audit trail and filter on SIGN_IN, SIGN_OUT and SIGN_IN_REFUSED.'],
+    steps: ['Run this once SynergyOne Identity is connected to the UAT environment (the sign-in page then shows Sign in with SynergyOne ID enabled).', 'Sign out. Open Cash position, choose Sign in with SynergyOne ID and sign in with your SynergyOne account.', 'Use the Sign out button at the top right, then use the browser Back button.', 'Ask someone with a SynergyOne account but no FinTrack user to try to sign in.', 'As the Internal Auditor, open Audit trail and filter on SIGN_IN, SIGN_OUT and SIGN_IN_REFUSED.'],
     expected: ['After step 2 you land on Cash position with the Finance Controller menus; no password is entered in FinTrack.', 'After step 3 you are on the sign-in page and Back does not show FinTrack data.', 'At step 4 the person sees "You do not have a FinTrack account" and gets no access.', 'Step 5 shows each sign-in, sign-out and the refusal with its reason.'],
   },
 ];

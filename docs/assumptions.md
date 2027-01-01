@@ -23,7 +23,7 @@ Items marked *(Inc N)* apply to a later increment but are listed now so policy c
 | A-SEC-02 | Maker cannot approve or post their own journal. Approver may also post. | Enforced | |
 | A-SEC-03 | If no approval limits are configured for a company, role permission alone authorises approval. Once any JOURNAL limit exists, approver must hold a role with limit ≥ journal total (base currency). | Implemented | |
 | A-SEC-04 | Reversals require `journal:reverse` (Finance Controller / Chief Accountant) and post immediately without a second approval. | Implemented | |
-| A-SEC-05 | **Sign-in is SynergyOne single sign-on.** Every screen requires a valid, unexpired FinTrack session; without one the user is sent to `/login` and returned to the page they asked for. Sign-in uses OpenID Connect (authorization code with PKCE), see A-SSO-01 to A-SSO-06. Outside production a seeded JWT can be pasted on the sign-in page instead. A 401 from the API signs the user out. | Implemented (Increment 13) | |
+| A-SEC-05 | **Sign-in is SynergyOne single sign-on, or a FinTrack username and password** (A-PWD-01 to A-PWD-06). Every screen requires a valid, unexpired FinTrack session; without one the user is sent to `/login` and returned to the page they asked for. Sign-in uses OpenID Connect (authorization code with PKCE), see A-SSO-01 to A-SSO-06. Outside production a seeded JWT can be pasted on the sign-in page instead. A 401 from the API signs the user out. | Implemented (Increment 13) | |
 | A-POST-01 | Integration postings (CliniTrack/SupplyTrack/PeopleTrack) are system-approved because approval already happened upstream; FinTrack still validates balance, period and mappings. AP invoices with match exceptions will **not** auto-post *(Inc 2)*. | Implemented | |
 
 ## Single sign-on (Increment 13)
@@ -36,6 +36,17 @@ Items marked *(Inc N)* apply to a later increment but are listed now so policy c
 | A-SSO-04 | **Sessions.** A successful sign-in opens a FinTrack session of `SESSION_TTL_SECONDS` (default 8 hours, at most 24) with no silent renewal. Signing out ends it at once, and also signs out of the provider. Disabling a user, or an administrator ending their sessions (*user:sessions:manage*, held by the System Administrator and Finance Controller), stops their tokens within `AUTH_CHECK_CACHE_MS` (default 15 seconds). Role changes apply at the next sign-in. | Implemented | |
 | A-SSO-05 | **Tokens that did not come through sign-in** (seeded development and UAT tokens) are refused in production once `OIDC_ISSUER` is set, and accepted elsewhere. `AUTH_DIRECT_TOKENS` overrides this. | Implemented | |
 | A-SSO-06 | Every sign-in, refused sign-in (with the reason), sign-out and session revocation is in the audit trail. Sign-in attempts share the tighter rate limit of exports and downloads. | Implemented | |
+
+## Password sign-in
+
+| ID | Assumption | Default | Sign-off |
+|---|---|---|---|
+| A-PWD-01 | **Both ways in.** The sign-in page offers SynergyOne ID and a FinTrack password side by side. A person signs in with their username (optional, lower case) or their work email. Both open the same kind of session, with the same roles. `AUTH_PASSWORD_LOGIN=false` leaves only SynergyOne ID. | Implemented, on by default | |
+| A-PWD-02 | **Two people are needed to give someone a password.** Whoever can reset a password can sign in as that person, so a reset is an access request: asked for by *user:manage*, approved by someone else with *user:approve*, never for oneself. The approver sees a temporary password once and passes it on. It works for 72 hours and must be replaced at first sign-in; the reset ends the person's open sessions. | Implemented | |
+| A-PWD-03 | **Rules.** At least 12 characters with a letter and a number, without the person's name, username or email. No forced periodic change. Stored only as a scrypt hash (N=32768, r=8, p=3). | Implemented, rules to confirm with IT security | |
+| A-PWD-04 | **Lockout.** Five wrong passwords lock password sign-in for 15 minutes; SynergyOne ID still works. The answer is the same for an unknown username, a wrong password and a locked account. | Implemented | |
+| A-PWD-05 | **Changing it.** A person changes their own password on *My account*, which signs out their other sessions. Someone who signed in with SynergyOne can set a first password within 15 minutes of signing in. | Implemented | |
+| A-PWD-06 | **No second factor yet, and leavers.** A password sign-in does not go through SynergyOne, so disabling a person there does not stop it: they must be disabled in FinTrack too. **Confirm whether passwords need a second factor before go-live.** | To confirm | |
 
 ## Users and access (Increment 14)
 

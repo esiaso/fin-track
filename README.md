@@ -139,6 +139,12 @@ FinTrack defines these contracts in `packages/shared` (decision 5); each app own
 * Disabling a leaver, removing a role, ending sessions and unlinking SynergyOne take effect at once; FinTrack refuses any change that would leave nobody able to manage access.
 * Every request and decision is in the audit trail. UAT cases AC-01 to AC-03.
 
+**Password sign-in and the suite's shared sign-in page.**
+
+* People sign in with SynergyOne ID or with a FinTrack username (or email) and password, on the same card layout as SupplyTrack.
+* A password is given like any other access change: one person asks, another approves and passes on a temporary password that must be replaced at first sign-in. Five wrong attempts lock password sign-in for 15 minutes.
+* `AUTH_PASSWORD_LOGIN=false` switches it off.
+
 **Increment 13: SynergyOne sign-in.**
 
 * Sign-in through SynergyOne Identity using OpenID Connect (authorization code with PKCE). FinTrack checks the provider's signed ID token and never handles passwords.

@@ -2,22 +2,27 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, KeyRound, ShieldCheck } from 'lucide-react';
+import { BadgeCheck, HandCoins, KeyRound, LogIn, Scale } from 'lucide-react';
 import { session } from '@/lib/session';
 import { getSsoConfig, SsoConfig, startSignIn } from '@/lib/sso';
 import { Button } from '@/components/ui/button';
-import { Logo, SynergyOneWordmark, Wordmark } from '@/components/layout/logo';
-import { ThemeToggle } from '@/components/layout/theme-toggle';
+import { SynergyOneWordmark } from '@/components/layout/logo';
+import { Alert, PasswordForm } from './password-form';
 
-// SynergyOne single sign-on (OpenID Connect). The API says whether it is configured; sign-in goes to the identity
-// provider and comes back to /login/callback. Outside production a seeded token can also be pasted.
+// The suite's shared sign-in layout (the same card as SupplyTrack), in FinTrack's colours. The API says which ways to
+// sign in are on: SynergyOne single sign-on, username and password, or both. Outside production a seeded token can
+// also be pasted.
 
-const SUITE = ['CliniTrack', 'SupplyTrack', 'LabTrack', 'PeopleTrack', 'RadTrack', 'FinTrack', 'PharmTrack', 'OncoTrack'];
+const HIGHLIGHTS = [
+  { icon: Scale, text: 'Ledger, budgets and cash in one set of books' },
+  { icon: HandCoins, text: 'Payables, claims, payroll and doctors’ fees, matched' },
+  { icon: BadgeCheck, text: 'Maker-checker approvals and a full audit trail' },
+];
 
 export default function LoginPage() {
   const router = useRouter();
-  const [token, setToken] = useState('');
   const [error, setError] = useState('');
+  const [expired, setExpired] = useState(false);
   const [next, setNext] = useState('/');
   const [config, setConfig] = useState<SsoConfig | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,8 +31,11 @@ export default function LoginPage() {
     const p = new URLSearchParams(window.location.search);
     const n = p.get('next');
     if (n && n.startsWith('/') && !n.startsWith('//')) setNext(n);
-    if (p.get('reason') === 'expired') setError('Your session has ended. Sign in again.');
-    getSsoConfig().then(setConfig).catch(() => setConfig({ enabled: false, directTokens: false }));
+    setExpired(p.get('reason') === 'expired');
+    getSsoConfig().then(setConfig).catch(() => {
+      setConfig({ enabled: false, directTokens: false, passwordLogin: true });
+      setError('FinTrack cannot be reached. Check your connection and try again.');
+    });
   }, []);
 
   const sso = async () => {
@@ -40,88 +48,102 @@ export default function LoginPage() {
       setError(e instanceof Error ? e.message : 'Sign-in could not start.');
     }
   };
-  const enabled = !!config?.enabled;
 
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#EEF2F7] p-4 dark:bg-canvas-dark sm:p-8">
+      <div className="grid w-full max-w-[1080px] overflow-hidden rounded-[32px] border border-[#E2E8F0] bg-white shadow-card dark:border-stroke-dark dark:bg-surface-dark dark:shadow-none md:grid-cols-2">
+        <section className="flex min-w-0 flex-col justify-center p-6 sm:p-12 md:p-10 lg:p-14">
+          <div className="mb-8 flex items-center gap-3 sm:mb-10">
+            <img src="/brand/fintrack-icon.png" alt="" width={56} height={52} className="h-[52px] w-14 shrink-0 object-contain" />
+            <div>
+              <div className="font-display text-[28px] font-bold leading-[1.1] tracking-tight"><span className="text-navy dark:text-white">Fin</span><span className="text-primary">Track</span></div>
+              <div className="mt-0.5 whitespace-nowrap text-[13px] font-medium text-dark-4 dark:text-dark-6">Part of the <SynergyOneWordmark /> Suite</div>
+            </div>
+          </div>
+          <h1 className="text-[28px] font-bold leading-tight tracking-tight lg:text-[34px]">Sign in to FinTrack</h1>
+          <p className="mb-8 mt-2 text-base text-dark-5 dark:text-dark-6">Financial Management &amp; Transactions System</p>
+
+          <div className="space-y-4">
+            {expired && !error && <Alert tone="info">Your session has ended. Please sign in again.</Alert>}
+            {error && <Alert tone="error">{error}</Alert>}
+            <div>
+              <Button size="lg" className="h-11 w-full text-[15px]" disabled={!config?.enabled || busy} onClick={sso}><LogIn size={18} /> Sign in with SynergyOne ID</Button>
+              {config && !config.enabled && !error && (
+                <p className="mt-2 text-center text-xs text-dark-5 dark:text-dark-6">{config.issuer ? 'SynergyOne ID cannot be reached right now. Try again shortly.' : 'SynergyOne ID is not connected to this server yet.'}</p>
+              )}
+            </div>
+            {config?.passwordLogin && (
+              <>
+                <div className="flex items-center gap-3 text-xs text-dark-5 dark:text-dark-6">
+                  <span className="h-px flex-1 bg-stroke dark:bg-stroke-dark" />or use your FinTrack password<span className="h-px flex-1 bg-stroke dark:bg-stroke-dark" />
+                </div>
+                <PasswordForm onSignedIn={() => router.replace(next)} />
+              </>
+            )}
+            {config?.directTokens && <TokenForm onSignedIn={() => router.replace(next)} />}
+          </div>
+
+          <footer className="mt-10 flex items-center gap-3 border-t border-stroke pt-6 text-xs text-dark-5 dark:border-stroke-dark dark:text-dark-6 md:mt-12">
+            Developed by
+            {/* The corporate logo is supplied on white: keep it on a white tile in dark mode too. */}
+            <span className="rounded-xl bg-white p-1.5"><img src="/brand/synergy-informatics.png" alt="Synergy Informatics Limited" width={124} height={34} className="h-[34px] w-auto" /></span>
+          </footer>
+        </section>
+
+        <aside
+          className="relative m-3 hidden flex-col justify-between gap-10 overflow-hidden rounded-3xl p-10 text-white md:flex lg:p-12"
+          style={{ background: 'radial-gradient(120% 80% at 100% 0%, rgba(190,24,93,0.55) 0%, rgba(190,24,93,0) 55%), linear-gradient(155deg, #0B65B9 0%, #16345B 70%, #0E2340 100%)' }}
+        >
+          <div aria-hidden="true" className="pointer-events-none absolute -right-40 -top-[140px] h-[420px] w-[420px] rounded-full border border-white/20" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-[120px] -left-[120px] h-[300px] w-[300px] rounded-full border border-white/20 bg-white/[0.06]" />
+          <div className="relative flex items-center gap-3 self-start rounded-3xl bg-white py-2 pl-2.5 pr-4 shadow-[0_6px_20px_rgba(7,12,22,0.25)]">
+            <img src="/brand/synergyone-suite.svg" alt="" width={70} height={44} className="h-11 w-[70px]" />
+            <div className="leading-tight">
+              <div className="font-display text-lg font-bold"><span className="text-navy">Synergy</span><span className="text-suite">One</span></div>
+              <div className="whitespace-nowrap text-[9px] font-semibold uppercase tracking-[0.2em] text-dark-4">Application Suite</div>
+            </div>
+          </div>
+          <div className="relative">
+            <h2 className="mb-3 max-w-[400px] text-[28px] font-bold leading-[1.2] tracking-tight text-white lg:text-[34px]">Every Shilling. Every Posting. In Balance.</h2>
+            <p className="mb-8 max-w-[400px] text-base text-white/80">The financial system of record for the whole hospital.</p>
+            <ul className="space-y-3.5">
+              {HIGHLIGHTS.map((h) => (
+                <li key={h.text} className="flex items-center gap-3 text-sm text-white/90">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-2xl bg-primary/40 text-[#FBCFE8]"><h.icon size={18} /></span>
+                  {h.text}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="relative font-display text-[13px] font-semibold text-white/70">Connected Solutions. Smarter Operations.</p>
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+/** Development and UAT only: the API says when tokens it did not issue at sign-in are accepted. */
+function TokenForm({ onSignedIn }: { onSignedIn: () => void }) {
+  const [token, setToken] = useState('');
+  const [error, setError] = useState('');
   const useToken = () => {
     const claims = parseClaims(token);
     if (!claims) return setError('That is not a valid token.');
     if (claims.exp && claims.exp * 1000 < Date.now()) return setError('That token has expired.');
     session.setToken(token);
     session.setCompanyId(null);
-    router.replace(next);
+    onSignedIn();
   };
-
   return (
-    <div className="flex min-h-screen bg-canvas dark:bg-canvas-dark">
-      {/* Suite panel */}
-      <aside className="relative hidden w-[46%] max-w-[680px] flex-col justify-between overflow-hidden bg-gradient-to-br from-navy via-navy-2 to-suite p-12 text-white lg:flex">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full border-[28px] border-white/5" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-48 -left-32 h-[460px] w-[460px] rounded-full bg-suite/30 blur-3xl" />
-        <div className="relative">
-          <div className="inline-flex rounded-2xl bg-white px-5 py-4 shadow-float">
-            <img src="/brand/synergyone-suite.png" alt="SynergyOne Application Suite" width={190} height={92} className="h-[92px] w-auto" />
-          </div>
-          <h2 className="mt-8 text-4xl font-bold leading-tight text-white"><SynergyOneWordmark invert /> Application Suite</h2>
-          <p className="mt-3 font-display text-lg italic text-white/85">Connected Solutions. Smarter Operations.</p>
-          <p className="mt-6 max-w-md text-sm leading-relaxed text-white/75">
-            One sign-in for every SynergyOne application. FinTrack keeps the hospital&apos;s books: ledger, payables, receivables and claims,
-            payroll liabilities, doctors&apos; fees, budgets and cash.
-          </p>
-        </div>
-        <ul className="relative flex flex-wrap gap-2">
-          {SUITE.map((s) => (
-            <li key={s} className={`rounded-full px-3 py-1 text-xs font-medium ${s === 'FinTrack' ? 'bg-primary text-white' : 'bg-white/10 text-white/80'}`}>{s}</li>
-          ))}
-        </ul>
-      </aside>
-
-      {/* Sign-in */}
-      <main className="flex flex-1 flex-col px-4 py-6 sm:px-8">
-        <div className="flex items-center justify-between">
-          <span className="lg:hidden"><Logo /></span>
-          <span className="hidden lg:block" />
-          <ThemeToggle />
-        </div>
-        <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center py-10">
-          <div className="mb-8 hidden items-center gap-4 lg:flex">
-            <img src="/brand/fintrack-icon.png" alt="" width={64} height={59} className="h-[59px] w-16" />
-            <Wordmark size="lg" />
-          </div>
-          <h1 className="text-2xl font-bold">Sign in</h1>
-          <p className="mt-1.5 text-sm">Use your SynergyOne account. Access follows the roles your administrator assigned.</p>
-
-          {error && <div role="alert" className="mt-5 rounded-lg bg-red-soft px-4 py-3 text-sm text-red">{error}</div>}
-
-          <Button size="lg" className="mt-6 w-full" disabled={!enabled || busy} onClick={sso}>
-            <ShieldCheck size={18} /> Continue with SynergyOne ID <ArrowRight size={18} className="ml-auto" />
-          </Button>
-          {config && !enabled && <p className="mt-2 text-xs">{config.issuer ? 'The SynergyOne sign-in service cannot be reached. Try again shortly.' : 'Single sign-on is not configured on this server (OIDC_ISSUER and OIDC_CLIENT_ID on the API).'}</p>}
-
-          {config?.directTokens && (
-            <>
-              <div className="my-7 flex items-center gap-3 text-xs uppercase tracking-wider text-dark-6">
-                <span className="h-px flex-1 bg-stroke dark:bg-stroke-dark" />Development sign-in<span className="h-px flex-1 bg-stroke dark:bg-stroke-dark" />
-              </div>
-              <label className="label" htmlFor="token">Access token</label>
-              <textarea id="token" className="input min-h-[96px] font-mono text-xs" placeholder="eyJhbGciOi… (printed by prisma db seed)" value={token}
-                onChange={(e) => { setToken(e.target.value.trim()); setError(''); }} />
-              <Button variant="outline" size="lg" className="mt-3 w-full" disabled={!token} onClick={useToken}><KeyRound size={18} /> Sign in with token</Button>
-            </>
-          )}
-          <div className="mt-10 flex items-center gap-3 rounded-xl border border-stroke bg-white p-3 dark:border-stroke-dark dark:bg-surface-dark lg:hidden">
-            <span className="rounded-lg bg-white p-1"><img src="/brand/synergyone-suite.png" alt="SynergyOne Application Suite" width={88} height={43} className="h-[43px] w-auto" /></span>
-            <span className="text-sm leading-snug">Part of the <SynergyOneWordmark /> Application Suite</span>
-          </div>
-        </div>
-        <footer className="flex flex-col items-center gap-3 border-t border-stroke pt-5 text-xs dark:border-stroke-dark sm:flex-row sm:justify-between">
-          <span className="flex items-center gap-3">
-            <span className="rounded-md bg-white px-2 py-1 dark:bg-white/95"><img src="/brand/synergy-informatics.png" alt="Synergy Informatics" width={120} height={33} className="h-[33px] w-auto" /></span>
-            <span>Healthcare &amp; Enterprise Software Solutions</span>
-          </span>
-          <span>© {new Date().getFullYear()} Synergy Informatics Limited</span>
-        </footer>
-      </main>
-    </div>
+    <details className="text-sm">
+      <summary className="cursor-pointer text-center text-xs font-medium text-dark-5 hover:text-primary dark:text-dark-6">Development sign-in</summary>
+      <div className="mt-3 space-y-3">
+        {error && <Alert tone="error">{error}</Alert>}
+        <label className="label" htmlFor="token">Access token</label>
+        <textarea id="token" className="input min-h-[80px] font-mono text-xs" placeholder="eyJhbGciOi… (printed by prisma db seed)" value={token} onChange={(e) => { setToken(e.target.value.trim()); setError(''); }} />
+        <Button variant="outline" className="w-full" disabled={!token} onClick={useToken}><KeyRound size={16} /> Sign in with token</Button>
+      </div>
+    </details>
   );
 }
 

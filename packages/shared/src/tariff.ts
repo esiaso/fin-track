@@ -169,6 +169,9 @@ export function checkPrice(billed: { unitPrice: string | null; quantity: string 
   return { result: diff.gt(0) ? 'ABOVE_TARIFF' : 'BELOW_TARIFF', difference: diff.toFixed(2) };
 }
 
+/** Today's date in Kenya. A hospital day starts there, three hours before the UTC date changes. */
+export const kenyaToday = (now = Date.now()) => new Date(now + 3 * 3_600_000).toISOString().slice(0, 10);
+
 /** When an approved change starts: its requested date, or the approval date if that has already passed (A-TAR-03). */
 export function effectiveOnApproval(requested: string, approvedOn: string): string {
   return requested >= approvedOn ? requested : approvedOn;

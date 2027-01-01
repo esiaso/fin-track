@@ -14,7 +14,7 @@ import { createHash, createHmac, randomUUID } from 'crypto';
 import { writeFileSync } from 'fs';
 import { PrismaClient } from '@prisma/client';
 import { JwtService } from '@nestjs/jwt';
-import { d, payrollCanonical } from '@fintrack/shared';
+import { d, kenyaToday, payrollCanonical } from '@fintrack/shared';
 import { seedReference } from '../../prisma/fixtures';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -953,7 +953,7 @@ async function governance(ref: { facilities: { nbo: { id: string } }; users: Rec
 async function tariff() {
   section('Tariff: chargemaster, costs, price changes with the Tariff Committee, reviews and the billed price check');
   const T = '/tariff';
-  const today = new Date().toISOString().slice(0, 10);
+  const today = kenyaToday();
   const plus = (days: number) => new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10);
   const csv = (rows: string[][]) => Buffer.from(rows.map((r) => r.join(',')).join('\n')).toString('base64');
   // Services from CliniTrack, then the rest of the chargemaster from the go-live import.

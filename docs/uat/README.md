@@ -27,7 +27,7 @@ Use a separate environment with its own database. Never use production.
 4. The build writes `uat-tokens.json`, which holds a sign-in token for every tester (valid 14 days; set `UAT_TOKEN_TTL_SECONDS` to change it).
    * Give each tester only their own token.
    * Delete the file when UAT ends.
-   * Until SynergyOne Identity is connected to the UAT environment (`OIDC_ISSUER`, `OIDC_CLIENT_ID` on the API), testers paste the token on the sign-in page. Once it is, testers sign in with their SynergyOne accounts, provided their emails match the UAT users (or the users' emails are changed to match), and case X-04 can be run.
+   * Until SynergyOne Identity is connected to the UAT environment (`OIDC_ISSUER`, `OIDC_CLIENT_ID` on the API), testers paste the token on the sign-in page, under *Development sign-in*. Once it is, testers sign in with their SynergyOne accounts, provided their emails match the UAT users (or the users' emails are changed to match), and case X-04 can be run.
 
 To rebuild from scratch, use a fresh database. On a database that already has data (a developer's machine), set `UAT_SUFFIX=U1`. The build then creates company `HOSPU1`, and every document number ends in `-U1`.
 
@@ -37,7 +37,7 @@ The demo year is 2026, and most activity falls in October and November. Some ite
 
 | Area | What is there | Left for testers |
 |---|---|---|
-| General ledger | Chart of accounts and mappings; 2026 periods; four posted journals | A validated journal to approve (GL-03) |
+| General ledger | Chart of accounts and mappings; 2026 and 2027 periods; four posted journals | A validated journal to approve (GL-03) |
 | Month-end close | November with real open items: an unposted journal, a match exception, a dead-lettered duplicate, unreconciled accounts, unrevalued USD balances, and haematology reagents (PO-2003) received on 26 Nov with no invoice | The checklist (CL-01), the received-not-invoiced accrual (CL-02), sign-offs and soft-close (CL-03), the statements (CL-04) |
 | Fixed assets | Categories *Medical equipment* (1600/1610/6600) and *Buildings and improvements* (1700/1710/6600); FA-000001 CT scanner brought in from the old system at 1 Oct 2026 (4,800,000, 1,650,000 depreciated); the USD ultrasound probes (SHL-90311, 1,242,624 on 1600) not yet on the register; 1,000,000 of maternity theatre works in 1650 Capital Work in Progress | Capitalisation (FA-01, FA-02), the November depreciation run (FA-03), transfer and sale (FA-04), register vs ledger and the close checks (FA-05) |
 | Accounts payable | 4 suppliers, 6 POs with goods received, 6 invoices (one 6% over the PO price), a resent duplicate (refused), a payment run; a contractor (Jenga Builders) with a paid mobilisation advance ADV-000001 and a first certificate JBL-IPC-01 holding 100,000 retention; 12 boxes of gloves returned (RTN-0412) with KMS-9015 on hold | The price exception (AP-01), a bank result to record (AP-04), invoices to pay (AP-03), the advance to apply (AP-06), retention to release (AP-07), the return to close (AP-08), a deposit to raise (AP-09) |

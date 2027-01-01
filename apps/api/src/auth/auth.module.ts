@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { AuthGuard } from './auth.guard';
 import { AuthController } from './auth.controller';
 import { OidcService } from './oidc.service';
+import { PasswordsService } from './passwords.service';
 import { SessionsService } from './sessions.service';
 
 const issuer = process.env.JWT_ISSUER ?? 'fintrack';
@@ -21,7 +22,7 @@ const algorithm = (process.env.JWT_ALGORITHM ?? 'HS256') as 'HS256' | 'HS384' | 
     }),
   ],
   controllers: [AuthController],
-  providers: [OidcService, SessionsService, { provide: APP_GUARD, useClass: AuthGuard }],
+  providers: [OidcService, SessionsService, PasswordsService, { provide: APP_GUARD, useClass: AuthGuard }],
   exports: [JwtModule, SessionsService],
 })
 export class AuthModule {}

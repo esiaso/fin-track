@@ -1,6 +1,6 @@
 'use client';
 
-// Browser session: the FinTrack session token opened by SynergyOne single sign-on (or, in development, a seeded JWT).
+// Browser session: the FinTrack session token opened by SynergyOne single sign-on or a password (or, in development, a seeded JWT).
 const TOKEN_KEY = 'fintrack.token';
 const COMPANY_KEY = 'fintrack.companyId';
 
@@ -34,7 +34,7 @@ export const session = {
     safeSet(TOKEN_KEY, null);
     if (typeof window !== 'undefined') window.location.href = reason ? `/login?reason=${reason}` : '/login';
   },
-  /** The token is a FinTrack single sign-on session (it carries a session id). */
+  /** The token belongs to a FinTrack session (it carries a session id), not a pasted development token. */
   wasSso(t: string | null) {
     if (!t) return false;
     try {

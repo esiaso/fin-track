@@ -10,7 +10,7 @@
             "description": ""
           }
         },
-        "summary": "Single sign-on settings for the sign-in page (nothing secret)",
+        "summary": "Ways to sign in, for the sign-in page (nothing secret)",
         "tags": [
           "auth"
         ]
@@ -36,6 +36,61 @@
           }
         },
         "summary": "Complete SynergyOne sign-in: exchange the authorization code and open a FinTrack session",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/password-session": {
+      "post": {
+        "operationId": "AuthController_passwordSignIn",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordSignInDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Sign in with a username (or email) and password. A temporary password answers passwordChangeRequired until newPassword is sent with it",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/password": {
+      "post": {
+        "operationId": "AuthController_changePassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change your own password, or set a first one just after signing in with SynergyOne; ends your other sessions",
         "tags": [
           "auth"
         ]
@@ -1339,6 +1394,22 @@
         "operationId": "IntegrationController_list",
         "parameters": [
           {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "RECEIVED",
+                "PROCESSING",
+                "PROCESSED",
+                "IGNORED_DUPLICATE",
+                "FAILED",
+                "DEAD_LETTER"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "name": "sourceSystem",
             "required": false,
             "in": "query",
@@ -1361,22 +1432,6 @@
             "in": "query",
             "description": "Rows to pass over",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "enum": [
-                "RECEIVED",
-                "PROCESSING",
-                "PROCESSED",
-                "IGNORED_DUPLICATE",
-                "FAILED",
-                "DEAD_LETTER"
-              ],
               "type": "string"
             }
           }
@@ -12139,7 +12194,7 @@
             "bearer": []
           }
         ],
-        "summary": "Ask for a role to be granted or removed, or a user to be enabled",
+        "summary": "Ask for a role to be granted or removed, a user to be enabled, or a temporary password",
         "tags": [
           "access"
         ]
@@ -12178,6 +12233,7 @@
             "bearer": []
           }
         ],
+        "summary": "Approve a request. For a PASSWORD request the answer carries temporaryPassword, shown once",
         "tags": [
           "access"
         ]
@@ -17309,6 +17365,42 @@
           "nonce"
         ]
       },
+      "PasswordSignInDto": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "Username or work email",
+            "example": "jwanjiku"
+          },
+          "password": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string",
+            "description": "Needed to replace a temporary password at first sign-in"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "ChangePasswordDto": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "description": "Left out only when setting a first password"
+          },
+          "newPassword": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "newPassword"
+        ]
+      },
       "RevokeSessionsDto": {
         "type": "object",
         "properties": {
@@ -20696,6 +20788,11 @@
           "displayName": {
             "type": "string",
             "example": "Jane Wanjiku"
+          },
+          "username": {
+            "type": "string",
+            "example": "jwanjiku",
+            "description": "For password sign-in; the email works as well"
           }
         },
         "required": [
@@ -20711,6 +20808,10 @@
           },
           "displayName": {
             "type": "string"
+          },
+          "username": {
+            "type": "string",
+            "description": "Empty: no username, the person signs in with their email"
           }
         }
       },
@@ -20726,7 +20827,8 @@
             "enum": [
               "GRANT",
               "REVOKE",
-              "ENABLE"
+              "ENABLE",
+              "PASSWORD"
             ]
           },
           "role": {

@@ -11,7 +11,7 @@ test('signs in through SynergyOne and signs out again', async ({ page, request }
 
   await page.goto('/cash');
   await expect(page).toHaveURL(/\/login\?next=%2Fcash|\/login\?next=\/cash/);
-  await page.getByRole('button', { name: /Continue with SynergyOne ID/ }).click();
+  await page.getByRole('button', { name: /Sign in with SynergyOne ID/ }).click();
   // at the provider
   await expect(page.getByRole('heading', { name: 'SynergyOne sign-in' })).toBeVisible();
   await page.getByLabel('Email').fill(controller.email);
@@ -35,7 +35,7 @@ test('a person FinTrack does not know is told so, and gets no session', async ({
   const config = await (await request.get(`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1'}/auth/config`)).json();
   test.skip(!config.enabled, 'single sign-on is not configured for this run (OIDC_ISSUER)');
   await page.goto('/login');
-  await page.getByRole('button', { name: /Continue with SynergyOne ID/ }).click();
+  await page.getByRole('button', { name: /Sign in with SynergyOne ID/ }).click();
   await page.getByLabel('Email').fill('visitor@example.com');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText('You do not have a FinTrack account')).toBeVisible();

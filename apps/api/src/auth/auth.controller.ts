@@ -1,10 +1,11 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsString, Length, Matches } from 'class-validator';
+import { ApiBearerAuth, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import { IsOptional, IsString, Length, Matches } from 'class-validator';
 import { Request } from 'express';
 import { Permission } from '@fintrack/shared';
 import { CurrentUser, Public, RequirePermissions } from './decorators';
 import { AuthUser } from './auth.types';
+import { PasswordsService, passwordLoginAllowed } from './passwords.service';
 import { SessionsService } from './sessions.service';
 
 export class SignInDto {
@@ -14,6 +15,17 @@ export class SignInDto {
   @ApiProperty({ description: 'The nonce sent with the authorization request' }) @IsString() @Length(16, 256) nonce!: string;
 }
 
+export class PasswordSignInDto {
+  @ApiProperty({ description: 'Username or work email', example: 'jwanjiku' }) @IsString() @Length(1, 254) username!: string;
+  @ApiProperty() @IsString() @Length(1, 200) password!: string;
+  @ApiPropertyOptional({ description: 'Needed to replace a temporary password at first sign-in' }) @IsOptional() @IsString() @Length(1, 200) newPassword?: string;
+}
+
+export class ChangePasswordDto {
+  @ApiPropertyOptional({ description: 'Left out only when setting a first password' }) @IsOptional() @IsString() @Length(1, 200) currentPassword?: string;
+  @ApiProperty() @IsString() @Length(1, 200) newPassword!: string;
+}
+
 export class RevokeSessionsDto {
   @ApiProperty({ example: 'Left the organisation' }) @IsString() @Length(3, 200) reason!: string;
 }
@@ -21,13 +33,16 @@ export class RevokeSessionsDto {
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly sessions: SessionsService) {}
+  constructor(
+    private readonly sessions: SessionsService,
+    private readonly passwords: PasswordsService,
+  ) {}
 
   @Public()
   @Get('config')
-  @ApiOperation({ summary: 'Single sign-on settings for the sign-in page (nothing secret)' })
-  config() {
-    return this.sessions.config();
+  @ApiOperation({ summary: 'Ways to sign in, for the sign-in page (nothing secret)' })
+  async config() {
+    return { ...(await this.sessions.config()), passwordLogin: passwordLoginAllowed() };
   }
 
   @Public()
@@ -35,6 +50,22 @@ export class AuthController {
   @ApiOperation({ summary: 'Complete SynergyOne sign-in: exchange the authorization code and open a FinTrack session' })
   signIn(@Body() dto: SignInDto, @Req() req: Request) {
     return this.sessions.signIn(dto, { address: req.ip, userAgent: req.headers['user-agent'] });
+  }
+
+  @Public()
+  @Post('password-session')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Sign in with a username (or email) and password. A temporary password answers passwordChangeRequired until newPassword is sent with it' })
+  passwordSignIn(@Body() dto: PasswordSignInDto, @Req() req: Request) {
+    return this.passwords.signIn(dto, { address: req.ip, userAgent: req.headers['user-agent'] });
+  }
+
+  @ApiBearerAuth()
+  @Post('password')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Change your own password, or set a first one just after signing in with SynergyOne; ends your other sessions' })
+  changePassword(@CurrentUser() u: AuthUser, @Body() dto: ChangePasswordDto) {
+    return this.passwords.change(u, dto);
   }
 
   @ApiBearerAuth()

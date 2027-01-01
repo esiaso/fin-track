@@ -105,7 +105,8 @@ export interface RateLimitOptions {
 }
 
 /** Sign-in attempts, exports, downloads, payment files and pack builds: expensive, or the main way in or out. */
-const HEAVY = /\/auth\/session$|\/(export|download|payment-file)(\/|$)|\/packs\/run$|\/retention\/run$|\/run-now$/;
+const SIGN_IN = /\/auth\/(session|password-session|password)$/;
+const HEAVY = /\/auth\/(session|password-session|password)$|\/(export|download|payment-file)(\/|$)|\/packs\/run$|\/retention\/run$|\/run-now$/;
 
 export function rateTier(path: string): RateTier | null {
   if (OPS_PATH.test(path)) return null;
@@ -140,6 +141,8 @@ export function rateLimitOptionsFromEnv(): RateLimitOptions {
 
 /** Who is calling: the bearer token when there is one (people behind one hospital NAT get their own budgets). */
 function caller(req: Request): string {
+  // Sign-in attempts always count against the address: a made-up token must not buy a fresh budget of guesses.
+  if (SIGN_IN.test(req.path)) return `a:${req.ip ?? 'unknown'}`;
   const auth = req.headers.authorization;
   if (auth?.startsWith('Bearer ')) return `t:${createHash('sha256').update(auth.slice(7)).digest('hex').slice(0, 32)}`;
   return `a:${req.ip ?? 'unknown'}`;

@@ -12,6 +12,7 @@ import { session } from './session';
 export interface SsoConfig {
   enabled: boolean;
   directTokens: boolean;
+  passwordLogin: boolean;
   issuer?: string;
   clientId?: string;
   scopes?: string;
@@ -67,6 +68,19 @@ export async function completeSignIn(params: URLSearchParams): Promise<string> {
     localStorage.setItem(END_SESSION, JSON.stringify({ url: p.endSession, clientId: p.clientId }));
   } catch { /* ignore */ }
   return safeNext(p.next);
+}
+
+/** Username (or email) and password. A temporary password opens no session until a new one is sent with it. */
+export async function signInWithPassword(input: { username: string; password: string; newPassword?: string }): Promise<{ passwordChangeRequired?: boolean }> {
+  session.setToken(null);
+  const r = await api<{ token?: string; passwordChangeRequired?: boolean }>('/auth/password-session', { method: 'POST', body: JSON.stringify(input) });
+  if (!r.token) return { passwordChangeRequired: true };
+  session.setToken(r.token);
+  session.setCompanyId(null);
+  try {
+    localStorage.removeItem(END_SESSION); // signing out of this session has nothing to end at the provider
+  } catch { /* ignore */ }
+  return {};
 }
 
 /** Ends the FinTrack session, then the provider's, and comes back to the sign-in page. */

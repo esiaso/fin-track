@@ -2104,8 +2104,8 @@ Generated from `apps/api/scripts/uat/cases.ts` by `pnpm --filter @fintrack/api u
 
 **Steps**
 
-1. Run this once SynergyOne Identity is connected to the UAT environment (the sign-in page then shows Continue with SynergyOne ID enabled).
-2. Sign out. Open Cash position, choose Continue with SynergyOne ID and sign in with your SynergyOne account.
+1. Run this once SynergyOne Identity is connected to the UAT environment (the sign-in page then shows Sign in with SynergyOne ID enabled).
+2. Sign out. Open Cash position, choose Sign in with SynergyOne ID and sign in with your SynergyOne account.
 3. Use the Sign out button at the top right, then use the browser Back button.
 4. Ask someone with a SynergyOne account but no FinTrack user to try to sign in.
 5. As the Internal Auditor, open Audit trail and filter on SIGN_IN, SIGN_OUT and SIGN_IN_REFUSED.

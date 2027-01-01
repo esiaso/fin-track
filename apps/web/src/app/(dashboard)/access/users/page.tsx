@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Search } from 'lucide-react';
+import { USERNAME_PATTERN } from '@fintrack/shared';
 import { AccessCatalogue, AccessGrant, AccessUserDetail, AccessUserRow, api, Company } from '@/lib/api';
 import { useCompany } from '@/lib/company';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
@@ -39,8 +40,8 @@ export default function UsersAndAccess() {
   };
 
   const refresh = () => ['access-users', 'access-user', 'access-requests'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
-  const [add, setAdd] = useState({ email: '', displayName: '' });
-  const create = useMutation({ mutationFn: () => api<AccessUserRow>('/access/users', { method: 'POST', body: JSON.stringify(add) }), onSuccess: (u) => { setAdd({ email: '', displayName: '' }); setSelected(u.id); refresh(); } });
+  const [add, setAdd] = useState({ email: '', displayName: '', username: '' });
+  const create = useMutation({ mutationFn: () => api<AccessUserRow>('/access/users', { method: 'POST', body: JSON.stringify({ ...add, username: add.username || undefined }) }), onSuccess: (u) => { setAdd({ email: '', displayName: '', username: '' }); setSelected(u.id); refresh(); } });
   const [grant, setGrant] = useState({ role: '', facilityId: '', allCompanies: false, justification: '' });
   const ask = useMutation({
     mutationFn: (body: Record<string, unknown>) => api('/access/requests', { method: 'POST', body: JSON.stringify(body) }),
@@ -49,8 +50,12 @@ export default function UsersAndAccess() {
   const [reason, setReason] = useState('');
   const act = useMutation({ mutationFn: (x: { path: string; body?: unknown }) => api(x.path, { method: 'POST', body: JSON.stringify(x.body ?? {}) }), onSuccess: () => { setReason(''); refresh(); } });
 
+  const [username, setUsername] = useState<{ id: string; value: string } | null>(null);
+  const rename = useMutation({ mutationFn: (x: { id: string; value: string }) => api(`/access/users/${x.id}`, { method: 'PATCH', body: JSON.stringify({ username: x.value }) }), onSuccess: () => { setUsername(null); refresh(); } });
+
   const d = detail.data;
-  const err = users.error ?? cat.error ?? detail.error ?? create.error ?? ask.error ?? act.error;
+  const typedUsername = username && username.id === d?.id ? username.value : d?.username ?? '';
+  const err = users.error ?? cat.error ?? detail.error ?? create.error ?? ask.error ?? act.error ?? rename.error;
   const requestGrant = () => ask.mutate({ userId: sel, kind: 'GRANT', role: grant.role, companyId: grant.allCompanies ? undefined : companyId, facilityId: grant.allCompanies || !grant.facilityId ? undefined : grant.facilityId, justification: grant.justification });
   const requestRevoke = (g: AccessGrant) => ask.mutate({ userId: sel, kind: 'REVOKE', role: g.role, companyId: g.companyId ?? undefined, facilityId: g.facilityId ?? undefined, justification: reason || 'No longer needed in this job' });
 
@@ -88,7 +93,7 @@ export default function UsersAndAccess() {
               <tbody>
                 {paged.rows.map((u) => (
                   <TR key={u.id} className={`cursor-pointer ${sel === u.id ? 'bg-primary/[0.06] dark:bg-white/5' : 'hover:bg-gray-1 dark:hover:bg-white/[0.02]'}`} onClick={() => setSelected(u.id)}>
-                    <TD className="font-medium text-dark dark:text-white">{u.displayName}<div className="text-xs font-normal">{u.email}</div></TD>
+                    <TD className="font-medium text-dark dark:text-white">{u.displayName}<div className="text-xs font-normal">{u.email}{u.username ? ` · ${u.username}` : ''}</div></TD>
                     <TD className="max-w-[260px] whitespace-normal">{u.roles.map((g) => <span key={g.id} className="mb-1 mr-1 inline-flex rounded-full bg-gray-2 px-2.5 py-0.5 text-xs dark:bg-white/5">{label.get(g.role) ?? g.role}{g.companyId !== companyId || g.facilityId ? <span className="ml-1 text-dark-6">({scope(g)})</span> : null}</span>)}{u.pendingRequests ? <span className="text-xs text-primary">{u.pendingRequests} awaiting approval</span> : null}</TD>
                     <TD>{u.lastSignInAt ? formatDate(u.lastSignInAt) : 'Never'}<div className="text-xs">{u.linked ? 'SynergyOne linked' : 'Not linked yet'}{u.openSessions ? ` · ${u.openSessions} open` : ''}</div></TD>
                     <TD><StatusBadge status={u.active ? 'ACTIVE' : 'DISABLED'} label={u.active ? 'Active' : 'Disabled'} /></TD>
@@ -132,7 +137,17 @@ export default function UsersAndAccess() {
                 )}
 
                 <div className="space-y-2">
-                  <label className="label" htmlFor="acc-reason">Reason (for removing, disabling or unlinking)</label>
+                  <h4 className="font-medium text-dark dark:text-white">Password sign-in</h4>
+                  <p className="text-xs">{!d.passwordSetAt ? 'No password.' : d.passwordExpiresAt ? (new Date(d.passwordExpiresAt) > new Date() ? `Temporary password, not used yet. Works until ${when(d.passwordExpiresAt)}.` : 'The temporary password expired unused.') : `Password set ${formatDate(d.passwordSetAt)}.`} To give one, write a reason below and choose Ask for a password; whoever approves it sees a temporary password to pass on.{d.roles.length ? '' : ' They need an approved role first.'}</p>
+                  <label className="label" htmlFor="acc-username">Username (optional; their email always works)</label>
+                  <div className="flex gap-2">
+                    <input id="acc-username" className="input" autoCapitalize="none" spellCheck={false} placeholder="e.g. jwanjiku" value={typedUsername} onChange={(e) => setUsername({ id: d.id, value: e.target.value.trim().toLowerCase() })} />
+                    <Button size="sm" variant="outline" className="h-auto" disabled={typedUsername === (d.username ?? '') || (!!typedUsername && !USERNAME_PATTERN.test(typedUsername)) || rename.isPending} onClick={() => rename.mutate({ id: d.id, value: typedUsername })}>Save</Button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="label" htmlFor="acc-reason">Reason (for removing, disabling, unlinking or a new password)</label>
                   <input id="acc-reason" className="input" placeholder="e.g. Left the organisation on 30 Nov" value={reason} onChange={(e) => setReason(e.target.value)} />
                   <div className="flex flex-wrap gap-2">
                     {d.active ? (
@@ -141,6 +156,7 @@ export default function UsersAndAccess() {
                       <Button size="sm" variant="outline" disabled={reason.trim().length < 5 || ask.isPending} onClick={() => ask.mutate({ userId: d.id, kind: 'ENABLE', justification: reason })}>Ask to enable</Button>
                     )}
                     <Button size="sm" variant="ghost" disabled={!d.sessions.some((s) => !s.revokedAt && new Date(s.expiresAt) > new Date()) || reason.trim().length < 3 || act.isPending} onClick={() => act.mutate({ path: `/auth/users/${d.id}/revoke-sessions`, body: { reason } })}>End sessions</Button>
+                    {d.active && <Button size="sm" variant="ghost" disabled={!d.roles.length || reason.trim().length < 5 || ask.isPending} onClick={() => ask.mutate({ userId: d.id, kind: 'PASSWORD', justification: reason })}>Ask for a password</Button>}
                     <Button size="sm" variant="ghost" disabled={!d.linked || reason.trim().length < 3 || act.isPending} onClick={() => act.mutate({ path: `/access/users/${d.id}/unlink`, body: { reason } })}>Unlink SynergyOne</Button>
                   </div>
                 </div>
@@ -149,7 +165,7 @@ export default function UsersAndAccess() {
                   <h4 className="mb-2 font-medium text-dark dark:text-white">Requests</h4>
                   {d.requests.slice(0, 8).map((r) => (
                     <div key={r.id} className="flex items-start justify-between gap-3 border-b border-stroke py-2 last:border-0 dark:border-stroke-dark">
-                      <span>{r.kind === 'ENABLE' ? 'Enable' : `${r.kind === 'GRANT' ? 'Grant' : 'Remove'} ${label.get(r.role ?? '') ?? r.role}`} <span className="text-xs">by {r.requester?.displayName ?? '—'} {formatDate(r.requestedAt)}{r.decider ? `, ${r.status.toLowerCase()} by ${r.decider.displayName}` : ''}</span></span>
+                      <span>{r.kind === 'ENABLE' ? 'Enable' : r.kind === 'PASSWORD' ? 'New password' : `${r.kind === 'GRANT' ? 'Grant' : 'Remove'} ${label.get(r.role ?? '') ?? r.role}`} <span className="text-xs">by {r.requester?.displayName ?? '—'} {formatDate(r.requestedAt)}{r.decider ? `, ${r.status.toLowerCase()} by ${r.decider.displayName}` : ''}</span></span>
                       <StatusBadge status={r.status} />
                     </div>
                   ))}
@@ -160,18 +176,19 @@ export default function UsersAndAccess() {
                 <div>
                   <h4 className="mb-2 font-medium text-dark dark:text-white">Recent sessions</h4>
                   {d.sessions.map((s) => <div key={s.id} className="text-xs">{when(s.createdAt)} · {s.revokedAt ? `ended ${when(s.revokedAt)} (${(s.revokedReason ?? '').toLowerCase().replace(/_/g, ' ')})` : new Date(s.expiresAt) > new Date() ? `open until ${when(s.expiresAt)}` : 'expired'}</div>)}
-                  {!d.sessions.length && <p className="text-xs">No single sign-on sessions yet.</p>}
+                  {!d.sessions.length && <p className="text-xs">No sessions yet.</p>}
                 </div>
               </CardBody>
             </Card>
           ) : null}
 
           <Card>
-            <CardHeader title="Add a person" subtitle="Use the email of their SynergyOne account, so their first sign-in links to this user." />
+            <CardHeader title="Add a person" subtitle="Use the email of their SynergyOne account, so their first sign-in links to this user. A username is only for signing in with a password." />
             <CardBody className="grid gap-3">
               <div><label className="label" htmlFor="acc-name">Name</label><input id="acc-name" className="input" value={add.displayName} onChange={(e) => setAdd({ ...add, displayName: e.target.value })} /></div>
               <div><label className="label" htmlFor="acc-email">Email</label><input id="acc-email" type="email" className="input" value={add.email} onChange={(e) => setAdd({ ...add, email: e.target.value })} /></div>
-              <Button disabled={add.displayName.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(add.email) || create.isPending} onClick={() => create.mutate()}>Add person</Button>
+              <div><label className="label" htmlFor="acc-new-username">Username (optional)</label><input id="acc-new-username" className="input" autoCapitalize="none" spellCheck={false} value={add.username} onChange={(e) => setAdd({ ...add, username: e.target.value.trim().toLowerCase() })} /></div>
+              <Button disabled={(!!add.username && !USERNAME_PATTERN.test(add.username)) || add.displayName.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(add.email) || create.isPending} onClick={() => create.mutate()}>Add person</Button>
             </CardBody>
           </Card>
         </div>

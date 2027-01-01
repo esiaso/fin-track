@@ -11,6 +11,7 @@ export * from './reports';
 export * from './privacy';
 export * from './fx';
 export * from './access';
+export * from './passwords';
 export * from './assets';
 export * from './payer-files';
 export * from './fop';
